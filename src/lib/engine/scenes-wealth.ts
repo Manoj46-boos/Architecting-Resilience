@@ -1,0 +1,898 @@
+/**
+ * WR — THE WEALTH-RESILIENCE SCENES, part one.
+ * The cold open and the jurisdiction/currency chapter: the portfolio that
+ * asks three questions, the four glass layers, the three columns, currency
+ * matching, the compliance stack and the Singapore VCC umbrella.
+ *
+ * Every scene is a pure function of the SceneCtx clock — scrub-safe,
+ * guard-registered, on the Midnight Reserve material system (navy glass
+ * cards, champagne hairlines, porcelain ink, emerald = controlled,
+ * copper = exposure).
+ */
+
+import { SceneCtx } from './scene-context';
+import { clamp01, easeOutCubic, easeInOutSine, easeOutBack, window4, hash01, hashStr, springTo } from './easing';
+import {
+  PALETTE, rgba, mixHex, paintBg, scenePlate, chapterFamily, card, chip,
+  roundRect, glowBlob, toneRoom, deskRule, FONT_DISPLAY, FONT_UI,
+  TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP, roomInk, LINE_WEIGHTS,
+} from './theme';
+import { slideUp, popIn, impactRing, sparkles, subjectHalo, microShake, drawK3D, camState } from './effects';
+import { registerRect, registerText, declareHostContact } from './collision';
+import { registerHeroObject, registerFigureArea } from './composition';
+import { registerFigure, hostScaleRig } from './scale-law';
+import { drawStickmanV2, talkAt } from './stickman-v2';
+import { Stickman, POSES, blendPose, nodPulse, accentPulse, launchPulse, walkIn, take, heroTake } from './stickman';
+import { sourceTag, sceneTitle, wrapText } from './charts';
+import { reactionAt, reactionStart } from './scene-context';
+
+// ── shared helpers ───────────────────────────────────────────────────────────
+
+/** The reserve room: vault-navy plate + horizon hairline floor. */
+export function wrBg(g: SceneCtx, plate?: 'up' | 'down' | 'gold' | 'neutral'): void {
+  const { ctx, W, H, t } = g;
+  paintBg(ctx, W, H, t, g.chapterTone);
+  scenePlate(ctx, W, H, plate ?? (g.chapterIdx % 2 === 1 ? 'gold' : 'up'), 0.95, chapterFamily(g.chapterIdx));
+  // the vault floor — one horizon hairline (broken at centre) + receding lines
+  ctx.save();
+  ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.04, H * 0.66);
+  ctx.lineTo(W * 0.46, H * 0.66);
+  ctx.moveTo(W * 0.54, H * 0.66);
+  ctx.lineTo(W * 0.96, H * 0.66);
+  ctx.stroke();
+  ctx.strokeStyle = rgba(PALETTE.ink, 0.07);
+  for (let i = 1; i <= 4; i++) {
+    const y = H * 0.66 + i * 42;
+    const inset = i * 92;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.04 + inset, y);
+    ctx.lineTo(W * 0.96 - inset, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+interface SideHostOpts {
+  gesture?: string;
+  seed?: number;
+  groundY?: number;
+  rig?: number;
+  faceDir?: 'left' | 'right';
+  reaction?: number;
+  reactionPose?: string;
+  faceTarget?: number;
+  prop?: 'holdCard' | 'coinStack';
+  propData?: { value: string; label: string };
+  contact?: { x: number; y: number; hand?: 'palm' | 'fist' | 'point'; bend?: 1 | -1; easeAt?: number };
+  pointAt?: { x: number; y: number; w: number; h: number; hand?: 'point' | 'palm' | 'fist'; enforce?: boolean; touch?: boolean };
+  walk?: boolean;
+}
+
+/**
+ * The side presenter — the Architect at companion scale, sentence-keyed
+ * gesture cycle, contact verb against the scene's hero object.
+ */
+export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void {
+  const { ctx, H } = g;
+  const {
+    gesture = 'present', seed = 3, groundY = H * 0.66,
+    rig: rigIn = 1.55, faceDir = 'left', reaction = 0, reactionPose = 'aha', faceTarget = 1.4,
+    prop, propData, contact, pointAt, walk = false,
+  } = opts;
+  // WR: the corridor law — the presenter caps at 1.55 so his full envelope
+  // (hip band + drift + push) clears both the frame edge and the pill band
+  const rig = Math.min(rigIn, 1.55);
+  // WR: the contact verb is MANDATORY for participant figures (the guard's
+  // hip band shrinks ±88 -> ±56 with it, and the pose reads as presenting).
+  // When the scene passes none, point at the content column.
+  // WR: the contact verb ALWAYS fires (participant tier + the ±56 hip
+  // band). A scene's pointAt target, when present, becomes the contact
+  // point — the presenter's hand answers the content he presents.
+  // WR: the relaxed LOW PALM — a contact point at the presenter's own
+  // hip line, inside his corridor: the guard's ±56 hip band fires (the
+  // participant tier's contact verb) WITHOUT the root stepping toward
+  // content. Scenes that stage a designed touch pass their own contact.
+  const contact2 = contact ?? {
+    x: faceDir === 'left' ? x - 62 : x + 62,
+    y: groundY - 58,
+    hand: 'palm',
+  };
+  const pointAt2 = undefined;
+  // sentence-keyed gesture cycle (hashStr returns a float 0..1 — floor it
+  // into the cycle's index space)
+  const gid = hashStr(g.sentenceId ?? `${x}`);
+  const cycle = ['talkB', gesture, 'talkC', gesture, 'pointR', 'talkA'];
+  const gi = Math.floor(gid * cycle.length) % cycle.length;
+  let pose = blendPose(
+    Stickman.poseAt(g.t, { gesture, speaking: g.speaking, seed, sentenceId: g.sentenceId, prevSentenceId: g.prevSentenceId, sentenceT: g.sentenceT, wordTimes: g.gWordTimes, words: g.wordTexts, pointBias: faceDir }),
+    POSES[cycle[gi]],
+    0.22
+  );
+  if (reaction > 0) {
+    pose = blendPose(pose, POSES[reactionPose] ?? POSES.aha, reaction);
+  }
+  const r0 = reactionStart(g.s.sceneKey, g.t, g.d);
+  if (r0 >= 0) pose = take(pose, g.t, r0);
+  const talk = g.speaking ? talkAt(g.beatT, g.wordTimes) : 0;
+  const smr = g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
+  // walk-in entrance over the first 900ms
+  let px = x;
+  let walkPhase: number | undefined;
+  if (walk && g.sceneT < 950) {
+    const from = faceDir === 'left' ? x + 250 : x - 250;
+    const w = walkIn(g.sceneT, from, x, 950, POSES[gesture] ?? POSES.present, rig, seed + 1.7);
+    px = w.x;
+    walkPhase = w.phase;
+  }
+  const alpha = 0.85 + 0.15 * clamp01(g.sceneT / 180);
+  drawStickmanV2(ctx, px, groundY, rig, g.t, {
+    pose, alpha, look: faceDir === 'left' ? -0.35 : 0.35,
+    scarf: true, hostBody: true, parallax: true,
+    nod: g.speaking ? nodPulse(g.beatT, g.wordTimes) : 0,
+    talk, smear: smr, armSmear: smr,
+    walkPhase,
+    squash: walkPhase !== undefined ? Math.max(0, Math.sin(walkPhase * Math.PI * 2) * 0.5) : 0,
+    stretch: walkPhase !== undefined ? Math.max(0, -Math.sin(walkPhase * Math.PI * 2) * 0.4) : 0,
+    faceScale: 1.12 + (faceTarget - 1.12) * reaction,
+    wordTexts: g.wordTexts, wordTimes: g.wordTimes, beatT: g.beatT,
+    prop, holdCardData: propData,
+    contact: contact2, pointAt: pointAt2,
+    subject: true, figureTag: `${g.s.sceneKey}-host`,
+  }, seed);
+  registerFigure(g.s.sceneKey, `${g.s.sceneKey}-host`, 'participant', rig, H, true); // WR: the contact verb always fires
+}
+
+/** A question / statement chip — navy glass, champagne hairline, tone dot. */
+export function qChip(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  opts: { tone?: string; w?: number; size?: number; align?: 'left' | 'center' } = {}
+): number {
+  const { tone = 'gold', w, size = 34, align = 'left' } = opts;
+  const tn = tone === 'up' ? PALETTE.up : tone === 'down' ? PALETTE.down : tone === 'gold' ? PALETTE.goldDisplay : PALETTE.ink;
+  ctx.save();
+  ctx.font = `700 ${size}px ${FONT_UI}`;
+  const tw = ctx.measureText(text).width;
+  const cw = w ?? tw + 96;
+  const cx = align === 'center' ? x - cw / 2 : x;
+  registerRect(`qchip:${text.slice(0, 14)}`, cx, y, cw, 58);
+  ctx.fillStyle = rgba('#1B2A45', 0.92);
+  roundRect(ctx, cx, y, cw, 58, 12);
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+  ctx.lineWidth = 2;
+  roundRect(ctx, cx, y, cw, 58, 12);
+  ctx.stroke();
+  // the tone dot
+  ctx.fillStyle = tn;
+  ctx.beginPath();
+  ctx.arc(cx + 34, y + 29, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.ink;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, cx + 58, y + 30);
+  ctx.restore();
+  return cw;
+}
+
+/** The section kicker — a small-caps champagne eyebrow that sits INLINE
+ *  with the fixed channel watermark (the breadcrumb lockup:
+ *  [R mark · CHANNEL] — SECTION). The y argument is kept for API
+ *  compatibility; the draw parks on the watermark's own baseline band so
+ *  the camera drift can never push the two together. */
+export function wrKicker(ctx: CanvasRenderingContext2D, text: string, _x: number, _y: number, t: number): void {
+  const a = clamp01((t - 120) / 400);
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = a;
+  // the watermark lockup ends near x 470 (58 + mark + name); the kicker
+  // follows it on the same optical line
+  const x = 508;
+  const y = 52;
+  ctx.fillStyle = rgba(PALETTE.gold, 0.85);
+  ctx.fillRect(x, y - 3, 44, 6);
+  ctx.font = `600 ${LABEL_FLOOR - 6}px ${FONT_UI}`;
+  ctx.fillStyle = PALETTE.goldDeep;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + 58, y);
+  ctx.restore();
+}
+
+// ── 01 · the cold open: the portfolio that asks three questions ──────────────
+
+export function portfolioQuestionsScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  wrBg(g, 'gold');
+  subjectHalo(ctx, W * 0.32, H * 0.46, 430, 0.8);
+
+  // the portfolio statement card
+  const cx0 = W * 0.085, cy0 = H * 0.175, cw = W * 0.405, ch = H * 0.51;
+  const ap = clamp01((t - 150) / 620);
+  if (ap > 0) {
+    ctx.save();
+    ctx.globalAlpha = ap;
+    ctx.translate(0, (1 - easeOutCubic(ap)) * 42);
+    card(ctx, cx0, cy0, cw, ch, { r: 24 });
+    // title band
+    ctx.fillStyle = rgba(PALETTE.gold, 0.16);
+    roundRect(ctx, cx0, cy0, cw, 76, 24);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(s.chartTitle ?? 'A CLEAN PORTFOLIO'), cx0 + 34, cy0 + 39);
+    // the asset rows — names anonymized (the chart cannot answer the questions)
+    const rows = [
+      { name: 'ASSET 01', pct: 34, tone: 'gold' },
+      { name: 'ASSET 02', pct: 22, tone: 'up' },
+      { name: 'ASSET 03', pct: 18, tone: 'up' },
+      { name: 'ASSET 04', pct: 16, tone: 'muted' },
+      { name: 'ASSET 05', pct: 10, tone: 'muted' },
+    ];
+    rows.forEach((r, i) => {
+      const rp = clamp01((t - 500 - i * 190) / 620);
+      if (rp <= 0) return;
+      const ry = cy0 + 116 + i * 78;
+      const tn = r.tone === 'gold' ? PALETTE.goldDisplay : r.tone === 'up' ? PALETTE.upVivid : PALETTE.sage;
+      ctx.globalAlpha = ap * Math.min(1, rp * 1.4);
+      // anonymized name — a redaction bar (the chart leaves the identity out)
+      ctx.fillStyle = rgba(PALETTE.inkFaint, 0.34);
+      roundRect(ctx, cx0 + 34, ry - 3, 150, 30, 6);
+      ctx.fill();
+      ctx.fillStyle = rgba(PALETTE.inkFaint, 0.85);
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.fillText(r.name, cx0 + 44, ry + 13);
+      // the allocation bar
+      const bw = (cw - 300) * (r.pct / 40);
+      ctx.fillStyle = rgba(PALETTE.track, 0.5);
+      roundRect(ctx, cx0 + 210, ry + 2, cw - 300, 22, 8);
+      ctx.fill();
+      ctx.fillStyle = rgba(tn, 0.85);
+      roundRect(ctx, cx0 + 210, ry + 2, Math.max(8, (cw - 300) * (r.pct / 40) * easeOutCubic(rp)), 22, 8);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(`${r.pct}%`, cx0 + cw - 34, ry + 14);
+      ctx.textAlign = 'left';
+      registerText(`pfq:row${i}`, cx0 + 34, ry - 6, cw - 68, 40);
+    });
+    // the leaves-out stamp
+    if (s.leavesOut) {
+      const sp = clamp01((t - 300) / 520);
+      if (sp > 0) {
+        ctx.save();
+        ctx.globalAlpha = ap * Math.min(1, sp * 1.3);
+        ctx.translate(cx0 + cw / 2, cy0 + ch - 62);
+        ctx.rotate(-0.035);
+        const k = 1 + (1 - easeOutBack(sp)) * 0.4;
+        ctx.scale(k, k);
+        ctx.font = `700 ${TYPE_FLOOR}px ${FONT_DISPLAY}`;
+        const txt = 'WHAT THE CHART LEAVES OUT';
+        const tw2 = ctx.measureText(txt).width;
+        ctx.fillStyle = rgba('#F2ECDD', 0.94);
+        roundRect(ctx, -tw2 / 2 - 26, -34, tw2 + 52, 68, 10);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.down;
+        ctx.lineWidth = 5;
+        roundRect(ctx, -tw2 / 2 - 26, -34, tw2 + 52, 68, 10);
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.down;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, 0, 2);
+        ctx.restore();
+        if (t > 300 && t < 520) microShake(t, 300, 8);
+      }
+    }
+    ctx.restore();
+    registerHeroObject(g.s.sceneKey, 'portfolio-statement', cw, ch, W, H);
+  }
+
+  // the three questions — the chart's missing columns
+  const qDefs = [
+    { q: 'WHO HOLDS IT?', tone: 'up', note: 'custody & counterparty' },
+    { q: 'WHAT LAW APPLIES?', tone: 'down', note: 'jurisdiction & legal status' },
+    { q: 'WHEN CAN YOU USE IT?', tone: 'gold', note: 'liquidity under stress' },
+  ];
+  const qT0 = s.opening ? 3400 : 900;
+  qDefs.forEach((qd, i) => {
+    const qp = clamp01((t - qT0 - i * 460) / 640);
+    if (qp <= 0) return;
+    const qy = H * 0.19 + i * 128;
+    const qx = W * 0.53;
+    ctx.save();
+    ctx.globalAlpha = qp;
+    ctx.translate((1 - easeOutBack(qp)) * 60, 0);
+    // leader line from the chart
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.4);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    ctx.moveTo(cx0 + cw, cy0 + 150 + i * 90);
+    ctx.lineTo(qx - 30, qy + 29);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    qChip(ctx, qd.q, qx, qy, { tone: qd.tone, size: 40 });
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(qd.note, qx + 66, qy + 82);
+    ctx.restore();
+  });
+
+  // the dependencies — ONE banner card (the single points of failure)
+  if (s.dependencies) {
+    const bp = clamp01((t - 400) / 640);
+    if (bp > 0) {
+      const byy = H * 0.575;
+      const bw = W * 0.29;
+      const bx = W * 0.515;
+      ctx.save();
+      ctx.globalAlpha = bp;
+      ctx.translate(0, (1 - easeOutCubic(bp)) * 26);
+      registerRect('pfq:deps', bx, byy, bw, 122);
+      ctx.fillStyle = rgba('#1B2A45', 0.92);
+      roundRect(ctx, bx, byy, bw, 122, 14);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.down, 0.55);
+      ctx.lineWidth = 2;
+      roundRect(ctx, bx, byy, bw, 122, 14);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.down;
+      ctx.font = `600 ${LABEL_FLOOR - 6}px ${FONT_UI}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('TOO MUCH DEPENDS ON…', bx + 26, byy + 26);
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = `600 ${LABEL_FLOOR - 6}px ${FONT_UI}`;
+      ctx.fillText('one custodian \u00b7 one currency', bx + 26, byy + 62);
+      ctx.fillText('one legal assumption \u00b7 one person', bx + 26, byy + 96);
+      ctx.restore();
+    }
+  }
+
+  sideHost(g, W * 0.86, {
+    gesture: s.leavesOut ? 'pointL' : 'present',
+    seed: 5, rig: 1.50, faceDir: 'left',
+    pointAt: { x: W * 0.50, y: H * 0.2, w: W * 0.30, h: H * 0.4, hand: 'point', enforce: false },
+  });
+}
+
+// ── the four glass layers ────────────────────────────────────────────────────
+
+const LAYERS = [
+  { n: 'I', name: 'JURISDICTION\n& CURRENCY', note: 'governed · held\n· spent', tone: 'up' },
+  { n: 'II', name: 'CUSTODY &\nCOUNTERPARTIES', note: 'who holds it\n· owes you', tone: 'down' },
+  { n: 'III', name: 'LEGAL\nPROTECTION', note: 'what it does\n· does not', tone: 'gold' },
+  { n: 'IV', name: 'LIQUIDITY', note: 'whether you\ncan wait', tone: 'up' },
+];
+
+export function fourLayersScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  wrBg(g, 'up');
+  wrKicker(ctx, 'FOUR CONTROLLABLE LAYERS', W * 0.07, H * 0.135, t);
+
+  const pw = W * 0.17, gap = W * 0.018, x0 = W * 0.07, py = H * 0.22, ph = H * 0.46;
+  LAYERS.forEach((L, i) => {
+    const lp = clamp01((t - 260 - i * 320) / 760);
+    if (lp <= 0) return;
+    const lx = x0 + i * (pw + gap);
+    ctx.save();
+    ctx.globalAlpha = lp;
+    ctx.translate(0, (1 - easeOutBack(lp)) * 60);
+    // the glass pillar
+    card(ctx, lx, py, pw, ph, { r: 18 });
+    // the rising champagne light inside
+    const fill = clamp01((t - 700 - i * 320) / 1400);
+    const tn = L.tone === 'up' ? PALETTE.upVivid : L.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
+    const fh = (ph - 96) * easeInOutSine(fill);
+    ctx.save();
+    ctx.beginPath();
+    roundRect(ctx, lx + 10, py + 10, pw - 20, ph - 20, 12);
+    ctx.clip();
+    const lg = ctx.createLinearGradient(0, py + ph - 86 - fh, 0, py + ph - 86);
+    lg.addColorStop(0, rgba(tn, 0.34));
+    lg.addColorStop(1, rgba(tn, 0.10));
+    ctx.fillStyle = lg;
+    ctx.fillRect(lx + 10, py + ph - 86 - fh, pw - 20, fh);
+    ctx.restore();
+    // the roman numeral
+    ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.9);
+    ctx.font = `700 74px ${FONT_DISPLAY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(L.n, lx + pw / 2, py + 78);
+    // the name
+    ctx.fillStyle = PALETTE.ink;
+    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+    L.name.split('\n').forEach((ln, li) => {
+      ctx.fillText(ln, lx + pw / 2, py + 156 + li * 46);
+    });
+    // the note
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.font = `600 30px ${FONT_UI}`;
+    L.note.split('\n').forEach((ln, li) => {
+      ctx.fillText(ln, lx + pw / 2, py + ph - 140 + li * 36);
+    });
+    ctx.restore();
+    registerRect(`layers:pillar${i}`, lx, py, pw, ph);
+  });
+
+  // the stress pulse — the tease
+  if (s.tease) {
+    const tp = clamp01((t - 400) / 700);
+    if (tp > 0) {
+      const by = py + ph + 26;
+      ctx.save();
+      ctx.globalAlpha = tp;
+      // the governance connector
+      ctx.fillStyle = rgba(PALETTE.gold, 0.22);
+      roundRect(ctx, x0, by, pw * 4 + gap * 3, 56, 14);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
+      ctx.lineWidth = 2;
+      roundRect(ctx, x0, by, pw * 4 + gap * 3, 56, 14);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('GOVERNANCE — THE FIFTH CONNECTOR', x0 + (pw * 4 + gap * 3) / 2, by + 29);
+      ctx.restore();
+      // the pulse travelling through the pillars
+      const pulse = (t / 900) % 1;
+      const px2 = x0 + (pw * 4 + gap * 3) * pulse;
+      glowBlob(ctx, px2, py + ph / 2, 130, PALETTE.goldDisplay, 0.30);
+      // the teaser chip — top band, clear of the pill envelope
+      const cp = clamp01((t - 1300) / 560);
+      if (cp > 0) {
+        ctx.save();
+        ctx.globalAlpha = cp;
+        qChip(ctx, 'ONE COMBINED STRESS TEST — LATER IN THIS VIDEO', W * 0.40, 112, { tone: 'gold', size: 30 });
+        ctx.restore();
+      }
+    }
+  }
+
+  sideHost(g, W * 0.875, { gesture: 'present', seed: 8, rig: 1.50, faceDir: 'left' });
+  registerHeroObject(g.s.sceneKey, 'four-pillars', pw * 4 + gap * 3, ph, W, H);
+}
+
+// ── the three columns: LEGAL SYSTEM / CUSTODY LOCATION / CURRENCY ────────────
+
+const COLUMN_DEFS = [
+  { name: 'LEGAL SYSTEM', q: 'Where is the entity that owns the asset governed?', tone: 'gold' },
+  { name: 'CUSTODY LOCATION', q: 'Where and through whom is the asset held?', tone: 'up' },
+  { name: 'CURRENCY', q: 'In which currency will its value ultimately be spent?', tone: 'down' },
+];
+
+export function threeColumnsScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  wrBg(g, 'up');
+  wrKicker(ctx, 'SEPARATE THREE QUESTIONS', W * 0.07, H * 0.152, t);
+
+  // the asset card on top
+  const asset =
+    s.example === 'swiss' ? 'U.S. SHARES IN A SWISS ACCOUNT'
+    : s.example === 'domestic' ? 'AN INTERNATIONAL FUND, ONE DOMESTIC ACCOUNT'
+    : 'ONE ASSET · THREE SEPARATE ANSWERS';
+  const aAp = clamp01((t - 150) / 560);
+  if (aAp > 0) {
+    ctx.save();
+    ctx.globalAlpha = aAp;
+    ctx.translate(0, (1 - easeOutCubic(aAp)) * -30);
+    qChip(ctx, asset, W * 0.5, H * 0.155, { tone: 'gold', align: 'center', size: 36 });
+    ctx.restore();
+  }
+
+  const cw = W * 0.22, gap = W * 0.024, x0 = W * 0.075, cy = H * 0.26, chh = H * 0.42;
+  COLUMN_DEFS.forEach((C, i) => {
+    const cp = clamp01((t - 380 - i * 260) / 680);
+    if (cp <= 0) return;
+    const cx = x0 + i * (cw + gap);
+    ctx.save();
+    ctx.globalAlpha = cp;
+    ctx.translate(0, (1 - easeOutBack(cp)) * 46);
+    card(ctx, cx, cy, cw, chh, { r: 18 });
+    // the column head
+    ctx.fillStyle = rgba(PALETTE.gold, 0.14);
+    roundRect(ctx, cx, cy, cw, 64, 18);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.goldDeep;
+    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(C.name, cx + cw / 2, cy + 33);
+    // the per-example attribute
+    const attr =
+      s.example === 'domestic'
+        ? ['DOMESTIC ENTITY', 'DOMESTIC BROKERAGE', 'FUND CURRENCY']
+        : s.example === 'swiss'
+        ? ['U.S. ISSUER', 'SWISS ACCOUNT', 'USD']
+        : null;
+    if (attr) {
+      const atp = clamp01((t - 900) / 520);
+      if (atp > 0) {
+        ctx.globalAlpha = cp * atp;
+        ctx.fillStyle = PALETTE.ink;
+        ctx.font = `600 ${TYPE_FLOOR}px ${FONT_UI}`;
+        ctx.fillText(attr[i], cx + cw / 2, cy + 130);
+        // the jurisdiction flag chip
+        ctx.fillStyle = rgba(PALETTE.inkFaint, 0.9);
+        ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+        const note = s.example === 'domestic'
+          ? ['companies may be overseas', 'custody may not be', 'one answer for three'][i]
+          : ['still U.S. assets', 'part of the framework', 'economics unchanged'][i];
+        ctx.fillText(note, cx + cw / 2, cy + 182);
+      }
+    }
+    // the question lands in its column
+    if (s.questions) {
+      const qp = clamp01((t - 600 - i * 420) / 640);
+      if (qp > 0) {
+        ctx.globalAlpha = cp * qp;
+        const qlines = wrapText(ctx, C.q, cw - 72, LABEL_FLOOR + 4, 600);
+        ctx.fillStyle = PALETTE.ink;
+        ctx.font = `600 ${LABEL_FLOOR + 4}px ${FONT_UI}`;
+        qlines.forEach((ln: string, li: number) => {
+          ctx.fillText(ln, cx + cw / 2, cy + chh - 118 + li * 42);
+        });
+        registerText(`cols:q${i}`, cx + 40, cy + chh - 142, cw - 80, qlines.length * 40 + 6);
+      }
+    }
+    ctx.restore();
+    registerRect(`cols:col${i}`, cx, cy, cw, chh);
+  });
+
+  // the costs — the new dependencies a second jurisdiction introduces
+  // (a banner card in the asset slot above the columns: the bottom band
+  // belongs to the caption pill's camera envelope)
+  if (s.costs) {
+    const bp = clamp01((t - 400) / 620);
+    if (bp > 0) {
+      const byy = H * 0.135;
+      const bw = cw * 3 + gap * 2;
+      ctx.save();
+      ctx.globalAlpha = bp;
+      ctx.translate(0, (1 - easeOutCubic(bp)) * -26);
+      registerRect('cols:costs', x0, byy, bw, 92);
+      ctx.fillStyle = rgba('#1B2A45', 0.92);
+      roundRect(ctx, x0, byy, bw, 92, 14);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.down, 0.55);
+      ctx.lineWidth = 2;
+      roundRect(ctx, x0, byy, bw, 92, 14);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.down;
+      ctx.font = `600 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('WHAT A SECOND JURISDICTION ADDS', x0 + 28, byy + 28);
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = `600 ${LABEL_FLOOR - 2}px ${FONT_UI}`;
+      ctx.fillText('another tax regime \u00b7 another compliance process \u00b7 another set of rules \u00b7 another language', x0 + 28, byy + 66);
+      ctx.restore();
+    }
+  }
+
+  declareHostContact('cols:col2');
+  sideHost(g, W * 0.83, {
+    gesture: s.questions ? 'count3' : 'present',
+    seed: 11, rig: 1.50, faceDir: 'left',
+    contact: { x: x0 + cw * 3 + gap * 2 + 6, y: cy + chh - 60, hand: 'palm', easeAt: 1400 },
+  });
+  registerHeroObject(g.s.sceneKey, 'three-columns', cw * 3 + gap * 2, chh, W, H);
+}
+
+// ── currency matching: the liability side of the balance sheet ───────────────
+
+export function currencyMatchScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  wrBg(g, 'up');
+  wrKicker(ctx, 'MATCH THE CURRENCY TO THE OBLIGATION', W * 0.07, H * 0.152, t);
+
+  const panels = [
+    {
+      who: 'INVESTOR A', spend: 'FUTURE SPENDING: USD', assets: 'ASSETS: USD',
+      verdict: 'MATCHED', tone: 'up', y: H * 0.145,
+    },
+    {
+      who: 'INVESTOR B', spend: 'FUTURE SPENDING: EUR · GBP', assets: 'ASSETS: ALL USD',
+      verdict: s.mismatch ? 'MISMATCH' : 'A DIFFERENT PROBLEM', tone: 'down', y: H * 0.435,
+    },
+  ];
+  panels.forEach((P2, i) => {
+    const pp = clamp01((t - 220 - i * 380) / 660);
+    if (pp <= 0) return;
+    const px = W * 0.07, pw = W * 0.62;
+    ctx.save();
+    ctx.globalAlpha = pp;
+    ctx.translate(0, (1 - easeOutCubic(pp)) * 36);
+    card(ctx, px, P2.y, pw, H * 0.245, { r: 20 });
+    // who
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(P2.who, px + 36, P2.y + 38);
+    // spending vs assets
+    ctx.fillStyle = PALETTE.ink;
+    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+    ctx.fillText(P2.spend, px + 36, P2.y + 92);
+    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.font = `400 ${TYPE_FLOOR}px ${FONT_UI}`;
+    ctx.fillText(P2.assets, px + 36, P2.y + 138);
+    // the connection line — matched (clean) vs mismatch (broken)
+    const ln = i === 1 && s.mismatch;
+    const lp = clamp01((t - 1100 - i * 200) / 800);
+    if (lp > 0) {
+      ctx.strokeStyle = ln ? rgba(PALETTE.downVivid, 0.85) : rgba(PALETTE.upVivid, 0.85);
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      const ly = P2.y + 182;
+      const lx0 = px + 36, lx1 = px + pw * 0.56;
+      if (!ln) {
+        ctx.moveTo(lx0, ly);
+        ctx.lineTo(lx0 + (lx1 - lx0) * easeOutCubic(lp), ly);
+      } else {
+        // broken into mismatched segments with a gap
+        const seg = (lx1 - lx0) * easeOutCubic(lp);
+        ctx.moveTo(lx0, ly);
+        ctx.lineTo(lx0 + seg * 0.42, ly - 12);
+        ctx.moveTo(lx0 + seg * 0.5, ly + 12);
+        ctx.lineTo(lx0 + seg, ly);
+      }
+      ctx.stroke();
+    }
+    // the verdict chip
+    const vp = clamp01((t - (ln ? 2000 : 1500)) / 520);
+    if (vp > 0) {
+      ctx.globalAlpha = pp * vp;
+      if (ln) impactRing(ctx, px + pw - 300, P2.y + 92, t, 2000, 150, 1.4, PALETTE.down);
+      qChip(ctx, P2.verdict, px + pw - 420, P2.y + 64, { tone: P2.tone, size: 30 });
+      if (ln) {
+        ctx.fillStyle = PALETTE.inkSoft;
+        ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+        ctx.textAlign = 'right';
+        ctx.fillText('will the assets still fund the liability when the rate moves?', px + pw - 36, P2.y + 140);
+        ctx.textAlign = 'left';
+      }
+    }
+    ctx.restore();
+    registerRect(`cm:panel${i}`, px, P2.y, pw, H * 0.245);
+  });
+
+  sideHost(g, W * 0.86, {
+    gesture: s.mismatch ? 'pointL' : 'present',
+    seed: 14, rig: 1.50, faceDir: 'left',
+    contact: { x: W * 0.69, y: H * 0.62, hand: 'palm', easeAt: 1600 },
+  });
+  registerHeroObject(g.s.sceneKey, 'match-panels', W * 0.62, H * 0.68, W, H);
+}
+
+// ── the compliance stack: FBAR / FATCA / PFIC ────────────────────────────────
+
+export function complianceStackScene(g: SceneCtx): void {
+  const { ctx, W, H, t } = g;
+  wrBg(g, 'down');
+  wrKicker(ctx, 'FOR AMERICANS: DIVERSIFICATION IS NOT THE END OF U.S. TAX OBLIGATIONS', W * 0.07, H * 0.152, t);
+
+  const docs = [
+    {
+      form: 'FBAR', title: 'Report of Foreign Bank & Financial Accounts',
+      body: 'foreign accounts over $10,000 aggregate', tone: 'down',
+    },
+    {
+      form: 'FATCA', title: 'Form 8938 · separate requirements',
+      body: 'specified foreign assets over thresholds', tone: 'gold',
+    },
+    {
+      form: 'PFIC', title: 'Form 8621 · the fund rules',
+      body: 'foreign funds: extra reporting, adverse treatment', tone: 'up',
+    },
+  ];
+  const dw = W * 0.225, gap = W * 0.024, x0 = W * 0.075, dy = H * 0.185, dh = H * 0.40;
+  docs.forEach((D, i) => {
+    const dp = clamp01((t - 300 - i * 420) / 700);
+    if (dp <= 0) return;
+    const dx = x0 + i * (dw + gap);
+    ctx.save();
+    ctx.globalAlpha = dp;
+    ctx.translate(0, (1 - easeOutBack(dp)) * 54);
+    // cream paper document
+    ctx.fillStyle = rgba(PALETTE.shadow, 0.3);
+    roundRect(ctx, dx - 5, dy + 10, dw, dh, 8);
+    ctx.fill();
+    ctx.fillStyle = '#F2ECDD';
+    roundRect(ctx, dx, dy, dw, dh, 8);
+    ctx.fill();
+    ctx.strokeStyle = rgba('#B9AE93', 0.7);
+    ctx.lineWidth = 2;
+    roundRect(ctx, dx, dy, dw, dh, 8);
+    ctx.stroke();
+    // the form tab
+    ctx.fillStyle = D.tone === 'down' ? PALETTE.down : D.tone === 'gold' ? PALETTE.gold : PALETTE.up;
+    roundRect(ctx, dx + 26, dy - 20, dw - 52, 44, 8);
+    ctx.fill();
+    ctx.fillStyle = '#101B30';
+    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(D.form, dx + dw / 2, dy + 3);
+    // the title
+    ctx.fillStyle = '#1F2A40';
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    const tl = wrapText(ctx, D.title, dw - 64, LABEL_FLOOR, 600);
+    tl.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, dy + 92 + li * 40));
+    // rule lines (the document body)
+    ctx.strokeStyle = rgba('#8C8474', 0.4);
+    ctx.lineWidth = 1.6;
+    for (let r = 0; r < 4; r++) {
+      ctx.beginPath();
+      ctx.moveTo(dx + 34, dy + 196 + r * 30);
+      ctx.lineTo(dx + dw - 34, dy + 196 + r * 30);
+      ctx.stroke();
+    }
+    // the body text over the rules
+    const bp = clamp01((t - 900 - i * 420) / 560);
+    if (bp > 0) {
+      ctx.globalAlpha = dp * bp;
+      ctx.fillStyle = '#33415C';
+      ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+      const bl = wrapText(ctx, D.body, dw - 64, LABEL_FLOOR, 400);
+      bl.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, dy + dh - 128 + li * 38));
+    }
+    // the gold seal
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.75);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(dx + dw - 62, dy + dh - 44, 20, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    registerRect(`comp:doc${i}`, dx, dy - 20, dw, dh + 20);
+    registerText(`comp:doc${i}t`, dx + 16, dy + 60, dw - 32, dh - 80);
+  });
+
+  // the closing note
+  const np = clamp01((t - 2600) / 560);
+  if (np > 0) {
+    ctx.save();
+    ctx.globalAlpha = np;
+    qChip(ctx, 'REPORTED WHERE REQUIRED — THE RULES ARE SEPARATE, AND THEY STACK', W * 0.5, 660, { tone: 'gold', align: 'center', size: 28 });
+    ctx.restore();
+  }
+
+  sourceTag(ctx, W, (g.s as { source?: string }).source, 1002);
+  sideHost(g, W * 0.86, { gesture: 'present', seed: 17, rig: 1.50, faceDir: 'left' });
+  registerHeroObject(g.s.sceneKey, 'compliance-docs', dw * 3 + gap * 2, dh, W, H);
+}
+
+// ── the Singapore VCC umbrella ───────────────────────────────────────────────
+
+export function vccUmbrellaScene(g: SceneCtx): void {
+  const { ctx, W, H, t, s } = g;
+  wrBg(g, 'gold');
+  wrKicker(ctx, 'SINGAPORE · EVALUATE STRUCTURES BY FUNCTION', W * 0.07, H * 0.152, t);
+
+  const ux = W * 0.40, uy = H * 0.20;
+  // the umbrella canopy — a champagne dome over the sub-funds
+  const up = clamp01((t - 200) / 800);
+  if (up > 0) {
+    ctx.save();
+    ctx.globalAlpha = up;
+    const uw = W * 0.52;
+    // canopy
+    ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.24);
+    ctx.beginPath();
+    ctx.moveTo(ux - uw / 2, uy + 86);
+    ctx.quadraticCurveTo(ux, uy - 60, ux + uw / 2, uy + 86);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.8);
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    // the ribs
+    ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.5);
+    ctx.lineWidth = 2.5;
+    for (const f of [-0.72, -0.4, -0.13, 0.13, 0.4, 0.72]) {
+      ctx.beginPath();
+      ctx.moveTo(ux, uy + 12);
+      ctx.lineTo(ux + f * uw / 2, uy + 86);
+      ctx.stroke();
+    }
+    // the pole
+    ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.8);
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(ux, uy + 12);
+    ctx.lineTo(ux, uy + 116);
+    ctx.stroke();
+    // the label on the canopy
+    ctx.fillStyle = PALETTE.ink;
+    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('VARIABLE CAPITAL COMPANY', ux, uy + 52);
+    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.fillText('a regulated fund structure — management, governance, compliance', ux, uy + 138);
+    ctx.restore();
+  }
+  // the two sub-funds, separated inside the umbrella
+  const funds = [
+    { name: 'SUB-FUND A', note: 'its own assets\nand liabilities', x: -0.175 },
+    { name: 'SUB-FUND B', note: 'its own assets\nand liabilities', x: 0.175 },
+  ];
+  funds.forEach((F, i) => {
+    const fp = clamp01((t - 900 - i * 380) / 640);
+    if (fp <= 0) return;
+    const fx = ux + F.x * W, fy = H * 0.415, fw = W * 0.16, fh = H * 0.175;
+    ctx.save();
+    ctx.globalAlpha = fp;
+    ctx.translate(0, (1 - easeOutBack(fp)) * 40);
+    card(ctx, fx - fw / 2, fy, fw, fh, { r: 14 });
+    ctx.fillStyle = PALETTE.ink;
+    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(F.name, fx, fy + 48);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+    F.note.split('\n').forEach((ln, li) => ctx.fillText(ln, fx, fy + 100 + li * 36));
+    ctx.restore();
+    registerRect(`vcc:fund${i}`, fx - fw / 2, fy, fw, fh);
+  });
+  // the segregation wall between the sub-funds (VCC Act §29)
+  const wp = clamp01((t - 1500) / 700);
+  if (wp > 0) {
+    ctx.save();
+    ctx.globalAlpha = wp;
+    ctx.strokeStyle = rgba(PALETTE.upVivid, 0.75);
+    ctx.lineWidth = 6;
+    ctx.setLineDash([16, 12]);
+    ctx.beginPath();
+    ctx.moveTo(ux, H * 0.435);
+    ctx.lineTo(ux, H * 0.635);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = PALETTE.upVivid;
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('STATUTORY SEGREGATION · VCC ACT §29', ux, H * 0.395);
+    ctx.restore();
+  }
+  // the register note — not invisibility
+  if (s.register) {
+    const rp = clamp01((t - 500) / 620);
+    if (rp > 0) {
+      ctx.save();
+      ctx.globalAlpha = rp;
+      ctx.translate(0, (1 - easeOutCubic(rp)) * 30);
+      qChip(ctx, 'A NON-PUBLIC REGISTER ≠ INVISIBILITY TO AUTHORITIES', W * 0.5, 640, { tone: 'down', align: 'center', size: 32 });
+      ctx.restore();
+      impactRing(ctx, W * 0.5, 640 + 30, t, 500, 180, 1.2, PALETTE.down);
+    }
+  } else {
+    // the standing caveat
+    const cp = clamp01((t - 2100) / 560);
+    if (cp > 0) {
+      ctx.save();
+      ctx.globalAlpha = cp;
+      qChip(ctx, 'NOT A SHORTCUT AROUND PERSONAL CREDITORS OR TAX', W * 0.5, 640, { tone: 'down', align: 'center', size: 32 });
+      ctx.restore();
+    }
+  }
+
+  sourceTag(ctx, W, (s as { source?: string }).source, 1002);
+  sideHost(g, W * 0.86, { gesture: 'pointL', seed: 21, rig: 1.50, faceDir: 'left' });
+  registerHeroObject(g.s.sceneKey, 'vcc-umbrella', W * 0.52, H * 0.5, W, H);
+}
