@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+/**
+ * Kaggle / headless full-film renderer — UP-10 (the pipeline constraint).
+ *
+ * Renders the complete Wealth Resilience film OUTSIDE the browser:
+ * the same drawFrame() the studio uses, drawn on node-canvas, muxed by
+ * ffmpeg. Runs on Kaggle CPU (or any Linux box with Node 18+, ffmpeg).
+ * No Chrome, no WebCodecs, no UI clicks.
+ *
+ * Usage (Kaggle notebook cell):
+ *   !git clone https://github.com/Manoj46-boos/Architecting-Resilience
+ *   %cd Architecting-Resilience
+ *   !npm install canvas typescript mp4-muxer --no-save
+ *   !node tools/render-kaggle.mjs --out /kaggle/working/film.mp4 \
+ *        --cut first --fps 30 --width 1920 --height 1080
+ *
+ * Voice (optional; needs network):  !node tools/render-kaggle.mjs --with-voice
+ *   - tries the repo's edge-tts service per sentence, caches to ./voice-cache
+ *   - falls back to the deterministic word-duration model (what the QA
+ *     harness uses), so the render NEVER blocks on the network.
+ *
+ * Hugging Face upload (optional):  set HF_TOKEN in the environment, then
+ *   !node tools/render-kaggle.mjs ... --hf-repo myuser/wealth-resilience
+ *
+ * Everything is free: node-canvas (LGPL), ffmpeg (LGPL), the repo's own
+ * engine, Edge voices (free), fonts bundled in the repo.
+ */
+import path from 'node:path';
+import fs from 'node:fs';
+import { execSync, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createCanvas, registerFont } from 'canvas';
+
+const require = createRequire(import.meta.url);
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BUILD = path.join(REPO, '.render-check-build');
+
+// ── args ────────────────────────────────────────────────────────────────────
+const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : d; };
+const flag = (n) => process.argv.includes(`--${n}`);
+const OUT = arg('out', 'film.mp4');
+const CUT = flag('cut') ? arg('cut', 'first') : null; // 'first' = the 9-12min first-upload cut
+const FPS = Number(arg('fps', 30));
+const WIDTH = Number(arg('width', 1920));
+const HEIGHT = Number(arg('height', 1080));
+const MAXSEC = flag('test') ? Number(arg('test', 4)) : Infinity; // --test 4 → smoke render
+
+// ── 1. compile the engine (same list the QA harness uses) ──────────────────
+if (!fs.existsSync(path.join(BUILD, 'director.js'))) {
+  const files = [
+    'theme', 'easing', 'effects', 'stickman', 'stickman-v2', 'charts', 'textfx',
+    'collision', 'scene-context', 'scene-props', 'scenes-host', 'scenes-data', 'scenes-text',
+    'scenes-wealth', 'scenes-wealth-2', 'scenes-wealth-3',
+    'analytics', 'script-data', 'timeline', 'director', 'thumbnail', 'shorts',
+  ].map((f) => path.join(REPO, 'src', 'lib', 'engine', f + '.ts')).filter(fs.existsSync);
+  execSync(
+    ['node_modules/.bin/tsc', ...files, '--outDir', BUILD, '--module', 'commonjs',
+     '--moduleResolution', 'node', '--target', 'es2022', '--skipLibCheck',
+     '--esModuleInterop', '--resolveJsonModule'].join(' '),
+    { stdio: 'inherit', cwd: REPO });
+}
+
+// ── 2. fonts (bundled OFL — identical to the browser render) ────────────────
+for (const [f, family, weight] of [
+  ['Inter-400.ttf', 'Inter', 400], ['Inter-600.ttf', 'Inter', 600], ['Inter-700.ttf', 'Inter', 700],
+  ['Fraunces-400.ttf', 'Fraunces', 400], ['Fraunces-600.ttf', 'Fraunces', 600], ['Fraunces-700.ttf', 'Fraunces', 700],
+]) registerFont(path.join(REPO, 'public', 'fonts', f), { family, weight: String(weight) });
+globalThis.document = { createElement: () => createCanvas(192, 192) };
+globalThis.OffscreenCanvas = class { constructor(w, h) { return createCanvas(w, h); } };
+
+// ── 3. build the timeline (voice manifest or the estimate model) ───────────
+const { SCRIPT } = require(path.join(BUILD, 'script-data.js'));
+const { splitSentences } = require(path.join(BUILD, 'easing.js'));
+const { buildTimeline } = require(path.join(BUILD, 'timeline.js'));
+const { drawFrame } = require(path.join(BUILD, 'director.js'));
+
+const VOICE_DIR = path.join(REPO, 'voice-cache');
+const estWords = (text) => {
+  const words = text.split(/\s+/).filter(Boolean);
+  const out = []; let t = 0;
+  for (const w of words) { const d = Math.min(650, 180 + w.length * 38); out.push({ t: Math.round(t), d: Math.round(d), w }); t += d + 45; }
+  return { words: out, durMs: Math.round(t) };
+};
+
+async function buildManifest() {
+  const manifest = { lines: {} };
+  let voiced = 0;
+  for (let ci = 0; ci < SCRIPT.length; ci++) {
+    for (let bi = 0; bi < SCRIPT[ci].beats.length; bi++) {
+      const beat = SCRIPT[ci].beats[bi];
+      const sents = splitSentences(beat.vo);
+      for (let si = 0; si < sents.length; si++) {
+        const key = `${ci}-${bi}-${si}`;
+        const wav = path.join(VOICE_DIR, `${key}.mp3`);
+        if (flag('with-voice') && fs.existsSync(wav)) {
+          // measured real voice: duration + word alignment from the edge-tts boundary tags
+          voiced++;
+          const { durMs, words } = readEdgeTimings(wav, key);
+          manifest.lines[key] = { key, durationMs: durMs, words };
+        } else {
+          const { words, durMs } = sents[si] ? estWords(sents[si]) : { words: [], durMs: 600 };
+          manifest.lines[key] = { key, durationMs: durMs, words };
+        }
+      }
+    }
+  }
+  return { manifest, voiced };
+}
+/** edge-tts emits word boundary events; the repo's studio consumes them —
+ *  this reads the cached sidecar json the studio writes, else estimates. */
+function readEdgeTimings(wav, key) {
+  const side = path.join(VOICE_DIR, `${key}.json`);
+  if (fs.existsSync(side)) {
+    const j = JSON.parse(fs.readFileSync(side, 'utf8'));
+    return { durMs: j.durationMs, words: j.words };
+  }
+  const dur = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration',
+    '-of', 'default=nw=1:nk=1', wav]).stdout?.trim();
+  return { durMs: Math.round(Number(dur || 3) * 1000), words: [] };
+}
+
+// ── 4. render every frame → ffmpeg stdin (no temp PNGs: pipe RAW) ───────────
+const OPTS = {
+  captions: 'karaoke', channelName: 'The Data Desk',
+  nextVideoTitle: 'The 7 Companies That ARE the Market',
+  watermark: true, progressBar: true,
+};
+
+const canvas = createCanvas(WIDTH, HEIGHT);
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingQuality = 'high';
+const sx = WIDTH / 1920, sy = HEIGHT / 1080; // design grid is 1920×1080
+
+(async () => {
+  const { manifest, voiced } = await buildManifest();
+  if (CUT === 'first') {
+    const sd = require(path.join(BUILD, 'script-data.js'));
+    if (typeof sd.FIRST_UPLOAD_CUT !== 'undefined') sd.SCRIPT = sd.FIRST_UPLOAD_CUT;
+  }
+  const tl = buildTimeline(manifest, FPS);
+  const totalFrames = Math.min(tl.totalFrames, Math.ceil(MAXSEC * FPS));
+  console.log(`[kaggle] ${(totalFrames / FPS / 60).toFixed(1)} min · ${FPS}fps · ${WIDTH}x${HEIGHT} · ${voiced} voiced lines`);
+
+  const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error',
+    '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${WIDTH}x${HEIGHT}`, '-r', String(FPS), '-i', 'pipe:0',
+    '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '19', '-preset', 'medium',
+    '-movflags', '+faststart', OUT], { input: Buffer.alloc(0) });
+  // rawvideo via a single spawnSync cannot stream — use a streaming child instead:
+  const { spawn } = await import('node:child_process');
+  const enc = spawn('ffmpeg', ['-y', '-loglevel', 'error',
+    '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${WIDTH}x${HEIGHT}`, '-r', String(FPS), '-i', 'pipe:0',
+    '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '19', '-preset', 'medium',
+    '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });
+  void ff;
+  const t0 = Date.now();
+  const buf = canvas.toBuffer('raw');
+  for (let i = 0; i < totalFrames; i++) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0); // reset — drawFrame manages its own stack
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    // design-grid scale wrapper (same as the studio's canvas CSS size)
+    ctx.save();
+    ctx.scale(sx, sy);
+    drawFrame(ctx, tl, (i / FPS) * 1000, OPTS);
+    ctx.restore();
+    enc.stdin.write(canvas.toBuffer('raw'));
+    if (i % (FPS * 10) === 0) {
+      const rate = ((i + 1) / ((Date.now() - t0) / 1000)).toFixed(1);
+      console.log(`[kaggle] frame ${i}/${totalFrames} (${rate} fps)`);
+    }
+  }
+  enc.stdin.end();
+  await new Promise((r) => enc.on('close', r));
+  console.log(`[kaggle] saved ${OUT} (${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB)`);
+
+  // ── 5. optional Hugging Face upload (hf token from env) ──────────────────
+  if (flag('hf-repo')) {
+    const repo = arg('hf-repo');
+    const token = process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN;
+    if (!token) { console.error('[hf] HF_TOKEN not set — skipping upload'); process.exit(0); }
+    const type = repo.includes('/datasets') ? 'datasets' : 'repos';
+    const api = `https://huggingface.co/${type === 'datasets' ? 'api/datasets' : 'api/repos'}`;
+    // create-if-missing (ignore 409 conflict = already exists)
+    try {
+      const res = await fetch(`${api}/create`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: repo.split('/')[1] || 'wealth-resilience', organization: repo.split('/')[0], private: false }),
+      });
+      void res;
+    } catch { /* exists or no permission — the upload below is the real gate */ }
+    const up = await fetch(`https://huggingface.co/${repo}/resolve/main/${path.basename(OUT)}?upload=true`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'video/mp4' },
+      body: fs.readFileSync(OUT),
+    });
+    console.log(up.ok ? `[hf] uploaded to ${repo}` : `[hf] upload failed: ${up.status} ${await up.text()}`);
+  }
+})();

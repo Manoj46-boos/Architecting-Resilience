@@ -340,7 +340,9 @@ export function at1TimelineScene(g: SceneCtx): void {
   if (kp > 0) {
     ctx.save();
     ctx.globalAlpha = kp;
-    qChip(ctx, 'DO NOT PRESENT THE WRITE-DOWN AS A FINAL JUDICIAL OUTCOME — THE DISPUTE CONTINUED', W * 0.42, 640, { tone: 'gold', align: 'center', size: 26 });
+    // UP-9: the chip sat at y=640 — INSIDE event-2's below-line card
+    // (603–745). It now sits below the cards, clear of the caption band.
+    qChip(ctx, 'DO NOT PRESENT THE WRITE-DOWN AS A FINAL JUDICIAL OUTCOME — THE DISPUTE CONTINUED', W * 0.42, 792, { tone: 'gold', align: 'center', size: 26 });
     ctx.restore();
   }
 
@@ -743,7 +745,11 @@ export function legitLineScene(g: SceneCtx): void {
         ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
         ctx.font = `400 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
         ctx.textAlign = 'center';
-        ctx.fillText('when the statutory conditions are met — including actual intent to hinder, delay or defraud a creditor', (bx0 + bx1) / 2, by - 44);
+        // UP-8: was drawn at by-44 — the SAME band as 'A CLAIM ARISES'
+        // (by-34) and 'THE TEN-YEAR LOOK-BACK' (by-34): three full text
+        // layers printed over each other. The intent line moves BELOW the
+        // tick labels, clear of every other element.
+        ctx.fillText('when the statutory conditions are met — including actual intent to hinder, delay or defraud a creditor', (bx0 + bx1) / 2, by + 78);
       }
       ctx.restore();
     }

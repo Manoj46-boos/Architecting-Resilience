@@ -95,12 +95,27 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   // hip line, inside his corridor: the guard's ±56 hip band fires (the
   // participant tier's contact verb) WITHOUT the root stepping toward
   // content. Scenes that stage a designed touch pass their own contact.
-  const contact2 = contact ?? {
-    x: faceDir === 'left' ? x - 62 : x + 62,
-    y: groundY - 58,
-    hand: 'palm',
-  };
-  const pointAt2 = undefined;
+  const contact2 = contact ?? (pointAt
+    ? {
+        // UP-1 (interaction fix): a scene's pointAt rect becomes the contact
+        // target — the near hand IK-solves onto the CONTENT's near edge
+        // (not the host's own hip). faceDir 'left' = host right of content
+        // → the rect's right edge is near.
+        x: faceDir === 'left' ? pointAt.x + (pointAt.w ?? 0) - 26 : pointAt.x + 26,
+        y: pointAt.y + (pointAt.h ?? 0) * 0.55,
+        hand: pointAt.hand ?? 'point',
+      }
+    : {
+        x: faceDir === 'left' ? x - 62 : x + 62,
+        y: groundY - 58,
+        hand: 'palm',
+      });
+  // UP-1 (interaction fix): the scene's pointAt is now honored — it was
+  // destructured then discarded (`pointAt2 = undefined`), so 26 call sites
+  // passed a dead parameter and every "contact verb" was a low palm at the
+  // host's own hip. The drawStickmanV2 IK (clearance band, out-of-reach
+  // straighten, touch mode) now actually receives it.
+  const pointAt2 = pointAt;
   // sentence-keyed gesture cycle (hashStr returns a float 0..1 — floor it
   // into the cycle's index space)
   const gid = hashStr(g.sentenceId ?? `${x}`);
@@ -134,8 +149,14 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     nod: g.speaking ? nodPulse(g.beatT, g.wordTimes) : 0,
     talk, smear: smr, armSmear: smr,
     walkPhase,
-    squash: walkPhase !== undefined ? Math.max(0, Math.sin(walkPhase * Math.PI * 2) * 0.5) : 0,
-    stretch: walkPhase !== undefined ? Math.max(0, -Math.sin(walkPhase * Math.PI * 2) * 0.4) : 0,
+    // UP-2 (animation principles): body squash on word accents (the volume-
+    // preserving dip that makes a gesture land with weight) + launch stretch
+    // on the beat's first word (the rise before the settle). Both are pure
+    // f(t) envelopes already computed — they just never reached the body.
+    squash: (walkPhase !== undefined ? Math.max(0, Math.sin(walkPhase * Math.PI * 2) * 0.5) : 0)
+      + smr * 0.08,
+    stretch: (walkPhase !== undefined ? Math.max(0, -Math.sin(walkPhase * Math.PI * 2) * 0.4) : 0)
+      + (g.speaking ? launchPulse(g.beatT, g.wordTimes) * 0.5 : 0),
     faceScale: 1.12 + (faceTarget - 1.12) * reaction,
     wordTexts: g.wordTexts, wordTimes: g.wordTimes, beatT: g.beatT,
     prop, holdCardData: propData,

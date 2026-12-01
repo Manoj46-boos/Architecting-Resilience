@@ -500,7 +500,7 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.goldDisplay;
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'center';
-    ctx.fillText('THE FIRST TWO PROTECT DECISIONS. THE THIRD SHOULD NEVER COMPETE WITH THEM.', W * 0.5, 648);
+    ctx.fillText('THE FIRST TWO PROTECT DECISIONS. THE THIRD SHOULD NEVER COMPETE WITH THEM.', W * 0.5, 812); // UP-6: was 648 — struck through the buckets' outlines
     ctx.restore();
   }
 
@@ -704,13 +704,25 @@ export function stressTestScene(g: SceneCtx): void {
     ctx.lineWidth = 4;
     ctx.stroke();
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.font = `700 ${TYPE_FLOOR - 4}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('GOVERNANCE', hx, hy - 12);
+    // UP-3 (hub legibility fix): 'GOVERNANCE' at 36px is ~223px wide — it
+    // overran the 176px hub circle into the spokes. Auto-shrink to fit the
+    // circle's usable chord (150px), floor 24px.
+    let gs = TYPE_FLOOR - 4;
+    ctx.font = `700 ${gs}px ${FONT_UI}`;
+    while (ctx.measureText('GOVERNANCE').width > 150 && gs > 24) {
+      gs -= 2;
+      ctx.font = `700 ${gs}px ${FONT_UI}`;
+    }
+    ctx.fillText('GOVERNANCE', hx, hy - 14);
     ctx.fillStyle = PALETTE.upVivid;
-    ctx.font = `600 ${LABEL_FLOOR - 6}px ${FONT_UI}`;
-    ctx.fillText('holds the system together', hx, hy + 30);
+    // UP-3: the subtitle at 28px was ~340px wide — it spilled far past the
+    // hub circle onto the spokes and slab borders. It now wraps INSIDE the
+    // circle's chord on two 20px lines.
+    ctx.font = `600 20px ${FONT_UI}`;
+    ctx.fillText('holds the system', hx, hy + 16);
+    ctx.fillText('together', hx, hy + 38);
     // the four layer slabs around the hub
     layers.forEach((L, i) => {
       const a = -Math.PI / 2 + (i * Math.PI) / 2;
@@ -943,12 +955,13 @@ export function exposureMapScene(g: SceneCtx): void {
       roundRect(ctx, mx + 38, ry - 14, 30, 30, 6);
       ctx.stroke();
       // the row text
+      // UP-4: the repeated 'List:' prefix read as a typo on every row
+      // ('List:custodians…'). The worksheet intent survives in the title;
+      // rows are clean.
       ctx.fillStyle = '#26324B';
-      ctx.font = `400 ${TYPE_FLOOR - 2}px ${FONT_UI}`;
-      ctx.textAlign = 'left';
-      ctx.fillText('List:', mx + 88, ry + 1);
       ctx.font = `600 ${TYPE_FLOOR - 2}px ${FONT_UI}`;
-      ctx.fillText(R, mx + 158, ry + 1);
+      ctx.textAlign = 'left';
+      ctx.fillText(R, mx + 88, ry + 1);
       registerText(`map:row${i}`, mx + 30, ry - 22, mw - 60, 44);
     });
     // the combined scenario footer on the sheet
@@ -957,7 +970,12 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.globalAlpha = mp * fp2;
       ctx.fillStyle = '#1F2A40';
       ctx.font = `600 ${LABEL_FLOOR - 2}px ${FONT_UI}`;
-      ctx.fillText('COMBINED STRESS: CUSTODIAN 30 DAYS OUT \u00b7 CURRENCY MOVES \u00b7 MARKETS FALL \u00b7 CALLS ARRIVE \u00b7 PRINCIPAL UNAVAILABLE', mx + 38, my + mh - 44);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      // UP-5: the single-line footer measured wider than the sheet's usable
+      // width — the tail clipped at the paper edge. It wraps now.
+      const fl = wrapText(ctx, 'COMBINED STRESS: CUSTODIAN 30 DAYS OUT · CURRENCY MOVES · MARKETS FALL · CALLS ARRIVE · PRINCIPAL UNAVAILABLE', mw - 76, LABEL_FLOOR - 2, 600);
+      fl.forEach((ln: string, li: number) => ctx.fillText(ln, mx + 38, my + mh - 96 + li * 44));
     }
     ctx.restore();
     registerRect('map:sheet', mx, my, mw, mh);
@@ -1026,6 +1044,6 @@ export function exposureMapScene(g: SceneCtx): void {
     }
   }
 
-  sideHost(g, W * 0.86, { gesture: s.saveCard ? 'pointL' : 'present', seed: 78, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.84, { gesture: s.saveCard ? 'pointL' : 'present', seed: 78, rig: 1.50, faceDir: 'left' }); // UP-7: 0.86 cropped the figure at the frame edge under the exit camera
   registerHeroObject(g.s.sceneKey, 'exposure-map', mw, mh, W, H);
 }
