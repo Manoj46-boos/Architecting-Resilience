@@ -45,6 +45,8 @@ const FPS = Number(arg('fps', 30));
 const WIDTH = Number(arg('width', 1920));
 const HEIGHT = Number(arg('height', 1080));
 const MAXSEC = flag('test') ? Number(arg('test', 4)) : Infinity; // --test 4 → smoke render
+const FROM = Number(arg('from', 0));      // chunked render: first frame index
+const TO = Number(arg('to', Infinity));   // chunked render: last frame index (exclusive)
 
 // ── 1. compile the engine (same list the QA harness uses) ──────────────────
 if (!fs.existsSync(path.join(BUILD, 'director.js'))) {
@@ -140,22 +142,20 @@ const sx = WIDTH / 1920, sy = HEIGHT / 1080; // design grid is 1920×1080
   }
   const tl = buildTimeline(manifest, FPS);
   const totalFrames = Math.min(tl.totalFrames, Math.ceil(MAXSEC * FPS));
-  console.log(`[kaggle] ${(totalFrames / FPS / 60).toFixed(1)} min · ${FPS}fps · ${WIDTH}x${HEIGHT} · ${voiced} voiced lines`);
+  const f0 = Math.max(0, Math.min(FROM, totalFrames));
+  const f1 = Math.min(totalFrames, TO === Infinity ? totalFrames : Math.min(TO, totalFrames));
+  console.log(`[kaggle] ${(totalFrames / FPS / 60).toFixed(1)} min · ${FPS}fps · ${WIDTH}x${HEIGHT} · ${voiced} voiced lines` + (f0 > 0 || f1 < totalFrames ? ` · CHUNK frames ${f0}..${f1}` : ''));
 
-  const ff = spawnSync('ffmpeg', ['-y', '-loglevel', 'error',
-    '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${WIDTH}x${HEIGHT}`, '-r', String(FPS), '-i', 'pipe:0',
-    '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '19', '-preset', 'medium',
-    '-movflags', '+faststart', OUT], { input: Buffer.alloc(0) });
-  // rawvideo via a single spawnSync cannot stream — use a streaming child instead:
+  // rawvideo streamed into ffmpeg (H.264). Chunked verification renders use
+  // -preset veryfast; the final unattended Kaggle render keeps 'medium'.
   const { spawn } = await import('node:child_process');
   const enc = spawn('ffmpeg', ['-y', '-loglevel', 'error',
     '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${WIDTH}x${HEIGHT}`, '-r', String(FPS), '-i', 'pipe:0',
-    '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '19', '-preset', 'medium',
+    '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '19', '-preset', process.env.X264_PRESET || 'medium',
     '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });
-  void ff;
   const t0 = Date.now();
   const buf = canvas.toBuffer('raw');
-  for (let i = 0; i < totalFrames; i++) {
+  for (let i = f0; i < f1; i++) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); // reset — drawFrame manages its own stack
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
     // design-grid scale wrapper (same as the studio's canvas CSS size)
@@ -163,7 +163,13 @@ const sx = WIDTH / 1920, sy = HEIGHT / 1080; // design grid is 1920×1080
     ctx.scale(sx, sy);
     drawFrame(ctx, tl, (i / FPS) * 1000, OPTS);
     ctx.restore();
-    enc.stdin.write(canvas.toBuffer('raw'));
+    // BACKPRESSURE (the OOM fix): 8.3MB raw frames queued faster than x264
+    // drains them ballooned the heap to 3.5GB and OOM-killed the render on
+    // small boxes (Kaggle included). The writer now awaits the pipe's
+    // drain event — the render throttles to the encoder's own pace.
+    if (!enc.stdin.write(canvas.toBuffer('raw'))) {
+      await new Promise((r) => enc.stdin.once('drain', r));
+    }
     if (i % (FPS * 10) === 0) {
       const rate = ((i + 1) / ((Date.now() - t0) / 1000)).toFixed(1);
       console.log(`[kaggle] frame ${i}/${totalFrames} (${rate} fps)`);

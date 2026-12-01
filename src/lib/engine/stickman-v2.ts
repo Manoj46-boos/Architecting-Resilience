@@ -2197,7 +2197,11 @@ export function drawStickmanV2(
     // every variant; the silhouette read (shoulders > chest > waist > hem)
     // is now monotone - trousers, not a gown.
     const wH = prof ? 18.1 : worker ? 17.1 : 15.6, wW = prof ? 15.3 : worker ? 14.5 : 13;
-    const wC = (prof ? 28.3 : worker ? 27.0 : 26) * chestBreathe, wS = (prof ? 23.6 : worker ? 23.0 : 22.4) * chestBreathe;
+    const wC = (prof ? 28.3 : worker ? 27.0 : 26) * chestBreathe, wS = (prof ? 23.6 : worker ? 23.0 : 25.8) * chestBreathe;
+    // R6 (the banker silhouette at 320px): the host's shoulder line widens
+    // ~15% (22.4 → 25.8) — the jacket's shoulder trapezoid. The silhouette
+    // reads triangular-masculine (shoulders > chest > waist) instead of a
+    // tube; the vision panel's "gymnast singlet" verdict dies here.
     const rX = (h: number, w: number) => tdx * h + tnx * w;
     const rY = (h: number, w: number) => ty0 + tdy * h + tny * w;
     const lX = (h: number, w: number) => tdx * h - tnx * w;
@@ -2358,6 +2362,32 @@ export function drawStickmanV2(
       ctx.lineTo(rX(0.68, wC * 0.62), rY(0.68, wC * 0.62));
       ctx.closePath();
       ctx.fill();
+      // R6 — THE TIE: a champagne ribbon from the collar knot down the
+      // vest's center to the waistband (the old "tie" was only the scarf
+      // rig's short backward flick — the suited read was a singlet). The
+      // tip sways ±1.5 rig units, and R5's follow-through drives it: the
+      // cloth LAGS the torso dip (squash) and trails the stride.
+      {
+        const tieSway = Math.max(-1.5, Math.min(1.5,
+          Math.sin(t / 2100 + seed * 2.3) * 0.5
+          + (r.walkPhase !== undefined ? Math.sin(r.walkPhase * Math.PI * 2 + 0.9) * 1.0 : 0)
+          + (r.squash ?? 0) * 2.0
+          + (r.smear ?? 0) * 1.2));
+        const tieTop = 0.965, tieBot = 0.46;
+        const tw0 = 1.9, tw1 = 3.1;
+        ctx.fillStyle = PALETTE.gold;
+        ctx.beginPath();
+        ctx.moveTo(rX(tieTop, -tw0), rY(tieTop, -tw0));
+        ctx.lineTo(rX(tieTop, tw0), rY(tieTop, tw0));
+        ctx.lineTo(rX(tieBot, tw1 + tieSway), rY(tieBot, tw1 + tieSway));
+        ctx.lineTo(rX(tieBot - 0.05, tieSway), rY(tieBot - 0.05, tieSway));
+        ctx.lineTo(rX(tieBot, -tw1 + tieSway), rY(tieBot, -tw1 + tieSway));
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.goldDeep;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
       // C3 FIX (market review §2.1 — THE VEST MONOGRAM): the small K
       // monogram is retired. Below rig 2 it is unreadable noise; at hero
       // rigs gold-on-gold. The K brand lives on the big set pieces where it
@@ -2553,6 +2583,18 @@ export function drawStickmanV2(
       pose.rAU = ik.aU;
       pose.rAL = ik.aL;
       if (r.contact.hand) pose.rHand = r.contact.hand;
+    }
+    // R5 (overlap — THE WRIST SETTLE): once the IK lands the fingertip, the
+    // wrist relaxes through a 120ms decaying settle (a small lower-arm
+    // rotation that overshoots ~4° and recovers) — the take() grammar's
+    // hold-overshoot-settle, at the wrist. The touch reads as WEIGHT
+    // arriving on the object, not a servo locking.
+    if (r.contact.easeAt !== undefined) {
+      const arrival = r.contact.easeAt + 480;
+      const sp2 = (t - arrival) / 120;
+      if (sp2 >= 0 && sp2 < 1) {
+        pose.rAL += Math.sin(sp2 * Math.PI) * 4 * (1 - sp2) * (r.contact.bend ?? 1);
+      }
     }
     // the hand's scene-space rect — guard-visible ('contact'), so it can
     // never plate the caption pill or the watermark even mid-gesture
@@ -3077,6 +3119,13 @@ export function drawStickmanV2(
 
   // head — tilt + eye glints + subtle cheek warmth
   const tiltR = (pose.lean + pose.headTilt) * D2R;
+  // R5 (follow-through — THE HEAD DRAG): on walk strides the skull lags
+  // the hips by ~2 frames (the phase offset 0.06 ≈ one swing window) and
+  // recovers on the settle — the mass tell that makes a walk read as a
+  // BODY arriving, not shapes gliding. nodPulse's clock rides on top.
+  const headDrag = r.walkPhase !== undefined
+    ? Math.sin((r.walkPhase - 0.06) * Math.PI * 2) * 2.4
+    : 0;
   // AUDIT-ROUND-2 (fix 11 — HEAD YAW AT CONTENT): the whole head pivots
   // about the NECK joint by pose.headYaw (±14°, set by the same pointBias
   // the arms use in Stickman.poseAt). The head displaces toward the
@@ -3085,7 +3134,7 @@ export function drawStickmanV2(
   // (eyeDX below), exactly as the audit specified: "the audience reads
   // connection through the head yaw first, eyes second".
   const yawR = (pose.headYaw ?? 0) * D2R;
-  const headCX = neckX + Math.sin(tiltR) * (10 + 24);
+  const headCX = neckX + Math.sin(tiltR) * (10 + 24) + headDrag;
   const headCY = neckY - Math.cos(tiltR) * (10 + 24);
   bbTouch(headCX, headCY, 31 * (r.faceScale ?? 1) + 6); // FP0: the shrunken egg + crest
   // AUDIT-ROUND-2 (fix 14): nod pulse 4 → 7px — the word-accent nod

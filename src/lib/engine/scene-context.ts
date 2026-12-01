@@ -89,7 +89,17 @@ export function captionDuplicatesHeadline(windowWords: string[]): boolean {
   const head = new Set(headlineWords);
   let hits = 0;
   for (const w of ws) if (head.has(w)) hits++;
-  return hits / ws.length >= DEDUP_THRESHOLD;
+  if (hits / ws.length >= DEDUP_THRESHOLD) return true;
+  // S10 fix (paraphrase drift): the old word-overlap ratio missed the case
+  // where the serif and the pill were the SAME sentence at different
+  // trims — the pill read "...control the next crisis" while the 88px
+  // serif read "control the crisis" (two simultaneous texts disagreeing).
+  // The registry now also fires on CONTAINMENT: when every headline word
+  // is already inside the caption window, the serif carries the line and
+  // the pill stands down — no two texts on screen can disagree again.
+  let inside = 0;
+  for (const w of headlineWords) if (head.size && ws.includes(w)) inside++;
+  return headlineWords.length > 0 && inside === headlineWords.length;
 }
 
 // ── PANEL-12 / P2-6 (report §14.6): REACTION SHOTS ───────────────────────────

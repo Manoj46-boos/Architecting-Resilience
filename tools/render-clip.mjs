@@ -7,7 +7,7 @@ import { execSync } from 'node:child_process';
 const require = createRequire(import.meta.url);
 const REPO = '/home/z/my-project/Architecting-Resilience';
 const BUILD = path.join(REPO, '.render-check-build');
-const OUT = '/home/z/my-project/download/render-frames';
+const OUT = process.env.CLIP_OUT ?? '/home/z/my-project/download/render-frames';
 
 for (const [f, family, weight] of [
   ['Inter-400.ttf', 'Inter', 400], ['Inter-600.ttf', 'Inter', 600], ['Inter-700.ttf', 'Inter', 700],
@@ -60,6 +60,7 @@ const SEGS = [
   ['coldopen', 0, 16000, 30],
   ['host-control', 0, 0, 30], // placeholder - find the c1-control host beat
 ];
+if (process.env.CLIP_SHORT === '1') { SEGS[0][2] = 9000; }
 // find the c1-control host beat time
 const hostBeat = tl.beats.find((b) => b.beat.scene.sceneKey === 'c1-control');
 if (hostBeat) { SEGS[1][1] = hostBeat.startMs; SEGS[1][2] = Math.min(14000, hostBeat.endMs - hostBeat.startMs); }

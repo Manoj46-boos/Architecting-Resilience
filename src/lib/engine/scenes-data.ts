@@ -3813,10 +3813,19 @@ export function statCardsScene(g: SceneCtx): void {
   if (heroP > 0) {
     ctx.save();
     ctx.globalAlpha = heroP;
-    // the numeral — 190px, fitted to the card's body (floor: 100px — a
-    // HERO numeral never approaches the READ floor)
+    // the numeral — S5 fix ("a large, mostly-empty dark plate"): the hero
+    // numeral GROWS to own the card (short stats scale UP to ~62% of the
+    // card width, cap 252px) before it ever shrinks — the money-shot fills
+    // its plate, the dead right region dies
     let bigSize = 190;
     setFont(ctx, bigSize, 700);
+    const targetW = (hw - 160) * 0.62;
+    if (ctx.measureText(hero.big).width < targetW) {
+      while (ctx.measureText(hero.big).width < targetW && bigSize < 252) {
+        bigSize += 4;
+        setFont(ctx, bigSize, 700);
+      }
+    }
     while (ctx.measureText(hero.big).width > hw - 160 && bigSize > 100) {
       bigSize -= 4;
       setFont(ctx, bigSize, 700);
@@ -3863,7 +3872,7 @@ export function statCardsScene(g: SceneCtx): void {
     const cp2 = clamp01((t - 1500 - i * 550) / 700);
     if (cp2 <= 0) return;
     const ct = TONE(c.tone || 'up');
-    const cx2 = 180 + i * (hw / 2);
+    const cx2 = 180 + i * (hw / 2 + 20); // S5 fix: the pair stops crowding
     const cy2 = hy0 + hh + 6; // WR: tightened — the mapped bottom clears the pill band
     ctx.save();
     ctx.globalAlpha = cp2;
@@ -3879,17 +3888,17 @@ export function statCardsScene(g: SceneCtx): void {
     // rect in all three.
     if (valuePlane === 'card') {
       ctx.fillStyle = PALETTE.white;
-      roundRect(ctx, cx2, cy2, hw / 2 - 40, 84, 42);
+      roundRect(ctx, cx2, cy2, hw / 2 - 60, 84, 42);
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = rgba(ct.main, 0.5);
-      roundRect(ctx, cx2, cy2, hw / 2 - 40, 84, 42);
+      roundRect(ctx, cx2, cy2, hw / 2 - 60, 84, 42);
       ctx.stroke();
     } else if (valuePlane === 'room') {
       // the room slab, one register down (theme.toneRoom's mix) and sharp —
       // unmistakably NOT a pill
       ctx.fillStyle = roomFill(String(c.tone || 'up'));
-      roundRect(ctx, cx2, cy2, hw / 2 - 40, 84, 3);
+      roundRect(ctx, cx2, cy2, hw / 2 - 60, 84, 3);
       ctx.fill();
       // 100-JUDGE VISUAL AUDIT (Fix 2 — THE GHOST CHIP): the bare room slab
       // on the toned plate measured near-invisible, so the demoted numeral
@@ -3897,13 +3906,13 @@ export function statCardsScene(g: SceneCtx): void {
       // rule anchor the chip: a deliberate entry, not a stray number.
       ctx.lineWidth = 2;
       ctx.strokeStyle = rgba(PALETTE.ink, 0.28);
-      roundRect(ctx, cx2, cy2, hw / 2 - 40, 84, 3);
+      roundRect(ctx, cx2, cy2, hw / 2 - 60, 84, 3);
       ctx.stroke();
       ctx.fillStyle = PALETTE.gold;
       roundRect(ctx, cx2 + 30, cy2 + 16, 44 * easeOutCubic(cp2), 5, 2.5);
       ctx.fill();
     } else {
-      deskRule(ctx, cx2 + 8, cy2 + 8, hw / 2 - 56, easeOutCubic(cp2), 1);
+      deskRule(ctx, cx2 + 8, cy2 + 8, hw / 2 - 76, easeOutCubic(cp2), 1);
     }
     setFont(ctx, 62, 700);
     ctx.textAlign = 'left';
@@ -3918,10 +3927,12 @@ export function statCardsScene(g: SceneCtx): void {
     // grammar as the fundSplit chips: wrap at LABEL_FLOOR, max 2 rows,
     // baselines y+40/y+70; a label that cannot fit two rows inside the
     // column yields (the VO carries the full text).
+    // crop-verify fix: the label drops the whisper alpha — FULL ink, and
+    // the wrap yields a floor of 2 rows that fit the chip's own width
     setFont(ctx, 34, 600);
-    ctx.fillStyle = valuePlane === 'room' ? PALETTE.ink : PALETTE.inkSoft;
+    ctx.fillStyle = valuePlane === 'room' ? PALETTE.ink : rgba(PALETTE.ink, 0.98);
     const short = String(c.label ?? '').split(' · ')[0];
-    const maxLW = cx2 + (hw / 2 - 40) - 24 - (cx2 + 34 + bw + 22);
+    const maxLW = cx2 + (hw / 2 - 60) - 24 - (cx2 + 34 + bw + 22);
     if (maxLW > 140) {
       const gl = wrapText(ctx, short, maxLW, 34, 600).slice(0, 2);
       const baseY = gl.length > 1 ? cy2 + 40 : cy2 + 54;

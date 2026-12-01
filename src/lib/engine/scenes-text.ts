@@ -168,11 +168,11 @@ export function bigTextScene(g: SceneCtx): void {
       const scale = 0.9 + HERO.blockTravel * easeOutBack(ap);
       // v10 (panel TYPE-2): EDITORIAL SIZE HIERARCHY — line 1 is the statement
       // in inkDeep (the display ink, 11.9:1), line 2 the punchline in goldDeep.
-      // v10.1 (panel 11 re-review): the v10 step (108 → 88, a 19% ratio) still
-      // read as "two lines near-equal in scale" — a couplet, not a headline.
-      // The hierarchy is now unambiguous: line 1 at 118px (auto-fit to 1660),
-      // line 2 at 62px/600 — a 1.9× editorial ratio, statement + kicker.
-      const size = i === 0 ? 118 : 62;
+      // S5 fix ("mid-size text floating center with huge margins — 80% empty
+      // wall"): the statement block GROWS to own the room — line 1 fits the
+      // column UPWARD from 148px (the old 118px base left whole quadrants
+      // empty), line 2 at 72px — a 2× editorial ratio.
+      const size = i === 0 ? 148 : 72;
       // PHASE-0 round 3 (bigText's residual 27% band measured at y 0-48 of
       // 180 — the zone ABOVE line 1's cap): line 1's baseline moves to
       // 0.30H (cap top ~0.21H); line 2 to 0.49H; underline 0.62H; host
@@ -182,8 +182,19 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.scale(scale, scale);
       if (i === 0) {
         setFont(ctx, size, 700, FONT_DISPLAY);
+        // S5 fix: the fit loop now GROWS short statements up to the column
+        // (capped 190px) before it ever shrinks — the wall fills, the type
+        // never floats with huge margins
+        const w0 = ctx.measureText(ln).width;
+        if (w0 < 1480) {
+          let s3 = size;
+          while (ctx.measureText(ln).width < 1480 && s3 < 190) {
+            s3 += 2;
+            setFont(ctx, s3, 700, FONT_DISPLAY);
+          }
+        }
         let s2 = size;
-        while (ctx.measureText(ln).width > 1660 && s2 > 72) {
+        while (ctx.measureText(ln).width > 1660 && s2 > 84) {
           s2 -= 2;
           setFont(ctx, s2, 700, FONT_DISPLAY);
         }
@@ -265,6 +276,10 @@ export function bigTextScene(g: SceneCtx): void {
   // alpha keys to BEAT time (a 12s-cap re-split group no longer replays his
   // entrance mid-count) and commits to the 0.85 floor / 180ms ramp — he
   // arrives after the slam at full presence instead of condensing.
+  // S5 fix ("the side figure is tiny"): the count host joins the presence
+  // band — rig 1.17 → 1.45, staged 40px right so the wider body keeps the
+  // certified clearances (body core right of the underline's end, feet
+  // clear of the 2-row pill band).
   const hp = g.beatT < 2200 ? 0 : 0.85 + 0.15 * clamp01((g.beatT - 2200) / 180);
   if (hp > 0) {
     const pose = Stickman.poseAt(t, { gesture: 'count2', speaking: false });
@@ -294,7 +309,7 @@ export function bigTextScene(g: SceneCtx): void {
     // gesture is work; the sleeves roll. Driven inside drawStickmanV2
     // from the pose's own rHand count glyph (cuff at the forearm, on
     // the body's ivory) so every count host inherits it.
-      drawStickmanV2(ctx, 1400, H * 0.681, 1.17, t, { pose, alpha: hp, look: -0.6, parallax: true, squash, contact: { x: 1160, y: 632, hand: 'palm' } }, 31);
+      drawStickmanV2(ctx, 1440, H * 0.675, 1.45, t, { pose, alpha: hp, look: -0.6, parallax: true, squash, contact: { x: 1160, y: 632, hand: 'palm' } }, 31);
   }
 }
 
@@ -650,14 +665,16 @@ export function quoteCardScene(g: SceneCtx): void {
       ctx.moveTo(ruleX, footY);
       ctx.lineTo(ruleX + (blockR - ruleX) * e, footY);
       ctx.stroke();
-      // the icon stamp — the asterisk/shield glyph inside a thin ring,
-      // pinned at the eyebrow row's RIGHT end (the footnote-marker
-      // position; the first pass clipped the quote's last row)
+      // the icon stamp — S5 fix ("the right-rail vertical rule + circled
+      // glyph read as disconnected decoration"): the glyph moves to the
+      // foot rule's FAR END — the hairline LEADS the eye to it, the stamp
+      // closes the quote's own column (the footnote-marker position, at
+      // the block's right edge, ON the rule it terminates)
       const ip = clamp01((t - 620) / 400);
       if (ip > 0) {
         ctx.globalAlpha = ap * ip;
-        const ix = blockR - 44;
-        const iy = 226;
+        const ix = ruleX + (blockR - ruleX) * e - 44;
+        const iy = footY;
         const pop = 0.6 + 0.4 * easeOutBack(ip);
         ctx.save();
         ctx.translate(ix, iy);
@@ -1174,57 +1191,68 @@ export function commentPromptScene(g: SceneCtx): void {
     'the market side, honestly', 'a bit of both, honestly', 'sentiment side 100%',
     'gas prices got me', 'my portfolio disagrees with my mood',
   ];
-  // B2 (market review — BUBBLES PACK, NOT COLLIDE): the per-index slot put
-  // two clamped bubbles into the same region of one row, printing one
-  // comment through another. Each row now packs LEFT-ALIGNED from measured
-  // widths — real comment-field grammar — and the row yields to the
-  // presenter's envelope like every other resident.
-  const rowX = [40, 40];
+  // B2 (market review — BUBBLES PACK, NOT COLLIDE): each row packs
+  // LEFT-ALIGNED from measured widths. S5 fix ("stray prompt chips at
+  // varying baselines look misplaced"): the vertical float wobble is GONE
+  // — bubbles sit on FIXED row baselines, and each row's block CENTER-aligns
+  // under the question so the comment field reads as one designed unit.
+  const rowComments: string[][] = [[], []];
+  const rowW = [0, 0];
   comments.forEach((c, i) => {
-    const bp = clamp01((t - 600 - i * 500) / 800);
-    if (bp <= 0) return;
-    setFont(ctx, 34, 600); // v9 (D-07): floor
+    setFont(ctx, 34, 600);
     const tw = ctx.measureText(c).width;
-    const AV = 30; // avatar column
-    const halfBW = tw / 2 + 26 + AV;
+    const AV = 30;
     const plateW = tw + 52 + AV;
     const row = i % 2;
-    const hostLeftEdge = W * 0.805 - 150;
-    let x = rowX[row] + halfBW;
-    if (x + halfBW > hostLeftEdge - 20) return; // the row is full — the comment stays in the VO, never prints under the host
-    rowX[row] = x + halfBW + 28;
-    const y = H * (0.52 + row * 0.14) + Math.cos(t / 1100 + i) * 10;
-    const toneCol = i % 2 ? PALETTE.up : PALETTE.gold;
-    ctx.save();
-    ctx.globalAlpha = bp * 0.95;
-    ctx.fillStyle = i % 2 ? PALETTE.upSoft : PALETTE.goldWash;
-    roundRect(ctx, x - tw / 2 - 26 - AV, y - 34, tw + 52 + AV, 62, 30);
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = rgba(toneCol, 0.6);
-    roundRect(ctx, x - tw / 2 - 26 - AV, y - 34, tw + 52 + AV, 62, 30);
-    ctx.stroke();
-    // tail — anchors the bubble into the field
-    ctx.beginPath();
-    ctx.moveTo(x - 12, y + 26);
-    ctx.lineTo(x - 2, y + 44);
-    ctx.lineTo(x + 10, y + 26);
-    ctx.closePath();
-    ctx.fillStyle = i % 2 ? PALETTE.upSoft : PALETTE.goldWash;
-    ctx.fill();
-    // sender avatar — a tone dot with a white core
-    ctx.beginPath();
-    ctx.arc(x - tw / 2 - 26 - AV + 30, y - 3, 11, 0, Math.PI * 2);
-    ctx.fillStyle = rgba(toneCol, 0.85);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x - tw / 2 - 26 - AV + 30, y - 3, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    ctx.fillStyle = PALETTE.ink;
-    ctx.textAlign = 'left';
-    ctx.fillText(c, x - tw / 2 + 6, y + 6);
-    ctx.restore();
+    if (rowW[row] + plateW + (rowComments[row].length ? 28 : 0) > W * 0.62) return;
+    rowW[row] += plateW + (rowComments[row].length ? 28 : 0);
+    rowComments[row].push(c);
+  });
+  rowComments.forEach((rowC, row) => {
+    const y = H * (0.52 + row * 0.14); // fixed baselines — no wobble
+    let bx = W / 2 - rowW[row] / 2;
+    rowC.forEach((c, k) => {
+      const i = row + k * 2;
+      const bp = clamp01((t - 600 - k * 500) / 800);
+      if (bp <= 0) return;
+      setFont(ctx, 34, 600);
+      const tw = ctx.measureText(c).width;
+      const AV = 30;
+      const plateW = tw + 52 + AV;
+      const x = bx + plateW / 2;
+      bx += plateW + 28;
+      const toneCol = i % 2 ? PALETTE.up : PALETTE.gold;
+      ctx.save();
+      ctx.globalAlpha = bp * 0.95;
+      ctx.fillStyle = i % 2 ? PALETTE.upSoft : PALETTE.goldWash;
+      roundRect(ctx, x - plateW / 2, y - 34, plateW, 62, 30);
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = rgba(toneCol, 0.6);
+      roundRect(ctx, x - plateW / 2, y - 34, plateW, 62, 30);
+      ctx.stroke();
+      // tail — anchors the bubble into the field
+      ctx.beginPath();
+      ctx.moveTo(x - 12, y + 26);
+      ctx.lineTo(x - 2, y + 44);
+      ctx.lineTo(x + 10, y + 26);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 ? PALETTE.upSoft : PALETTE.goldWash;
+      ctx.fill();
+      // sender avatar — a tone dot with a white core
+      ctx.beginPath();
+      ctx.arc(x - plateW / 2 + 30, y - 3, 11, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(toneCol, 0.85);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x - plateW / 2 + 30, y - 3, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.fillStyle = PALETTE.ink;
+      ctx.textAlign = 'left';
+      ctx.fillText(c, x - tw / 2 + 6, y + 6);
+      ctx.restore();
+    });
   });
   const pose = Stickman.poseAt(t, { gesture: 'pointR', speaking: false });
   // v3 (panel P0-3): v2 renderer
@@ -1354,6 +1382,8 @@ export function endScreenScene(g: SceneCtx): void {
         ctx.fill();
       }
       // the value badge — the chart's one number, data-true
+      // S2-class fix: the badge's bottom edge sat exactly ON the plot's
+      // top boundary where the line climbed — it now parks 18px above
       const bp3 = clamp01((t - 900) / 400);
       if (bp3 > 0) {
         ctx.globalAlpha *= bp3;
@@ -1361,11 +1391,11 @@ export function endScreenScene(g: SceneCtx): void {
         const bt2 = '+22% · 12 mo';
         const bw2 = ctx.measureText(bt2).width;
         ctx.fillStyle = PALETTE.up;
-        roundRect(ctx, px1 - bw2 - 26, py0 - 34, bw2 + 26, 34, 17);
+        roundRect(ctx, px1 - bw2 - 26, py0 - 52, bw2 + 26, 34, 17);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'left';
-        ctx.fillText(bt2, px1 - bw2 - 13, py0 - 11);
+        ctx.fillText(bt2, px1 - bw2 - 13, py0 - 29);
         ctx.globalAlpha /= Math.max(bp3, 1e-6);
       }
     }
@@ -1433,7 +1463,9 @@ export function endScreenScene(g: SceneCtx): void {
     if (ap > 0) {
       ctx.save();
       ctx.globalAlpha = ap;
-      const ax = nx + 350; // v10: centred under the (wider) card
+      const ax = nx + 300; // v10: centred under the (wider) card; S5 fix:
+      // pulled 50px left so the chip's right end clears the host's body
+      // zone — the click target no longer floats INTO the figure's feet
       // P0 defect sweep (SUBSCRIBE VS CAPTION PILL): the row rode at
       // ~y790 — straddling CAPTION_ZONE_TOP (800), the karaoke pill plated
       // the click target. The row now RESERVES the caption strip the way
@@ -1573,18 +1605,26 @@ export function endScreenScene(g: SceneCtx): void {
     }
   }
 
-  // ── channel name + tagline, top band above the card ──
+  // ── channel name + tagline — crop-verify fix: the bottom-left band ran
+  // under the 2-row caption pill (the lockup's tail clipped behind it). The
+  // lockup owns the free TOP-LEFT band, balancing the subscribe box at
+  // top-right (x 748+), clear of the teaser card (y 270+)
   const tp = clamp01((t - 500) / 700);
   if (tp > 0) {
+    // crop-verify fix 2: the lockup drew INSIDE the camera transform — the
+    // exit camera pushed it off the frame edge. Like the source tag and
+    // the watermark, it is fixed furniture: identity transform, it can
+    // never drift.
     ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = tp;
-    ctx.textAlign = 'center';
-    setFont(ctx, 48, 700);
+    ctx.textAlign = 'left';
+    setFont(ctx, 44, 700);
     ctx.fillStyle = PALETTE.ink;
-    ctx.fillText(channelName.toUpperCase(), W * 0.28, H * 0.155);
-    setFont(ctx, 34, 600);
+    ctx.fillText(channelName.toUpperCase(), 40, 120);
+    setFont(ctx, 30, 600);
     ctx.fillStyle = PALETTE.inkSoft;
-    ctx.fillText('data-driven breakdowns, every week', W * 0.28, H * 0.155 + 46);
+    ctx.fillText('data-driven breakdowns, every week', 40, 166);
     ctx.restore();
   }
 

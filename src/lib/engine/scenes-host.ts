@@ -4,7 +4,7 @@
  */
 
 import { clamp01, easeInOutSine, easeOutCubic, easeOutQuad, hashStr, lerp, seamArrival, landPulse } from './easing';
-import { PALETTE, TONE, card, chip, chipWidth, rgba, roundRect, setFont, glowBlob, paintBg, scenePlate, chapterFamily, FONT_DISPLAY, CAPTION_ZONE_TOP, TYPE_FLOOR } from './theme';
+import { PALETTE, TONE, card, chip, chipWidth, rgba, roundRect, setFont, glowBlob, paintBg, scenePlate, chapterFamily, FONT_DISPLAY, CAPTION_ZONE_TOP, TYPE_FLOOR, LABEL_FLOOR } from './theme';
 import { bokehField, drawK3D, drawK, softBloom, kMotifs, lightRays, slideUp, subjectHalo, microShake, impactRing, depthShift } from './effects';
 import { Stickman, POSES, blendPose, walkIn, nodPulse, accentPulse, launchPulse, walkSmear, take, heroTake } from './stickman';
 import { camState } from './effects';
@@ -182,7 +182,12 @@ function hostStage(g: SceneCtx, side: 'center' | 'left' | 'right'): void {
   // same full-bleed tone plate as the data scenes, so the presenter stands
   // in a lit space instead of on a lightbox.
   scenePlate(ctx, W, H, g.chapterTone ?? 'up', 0.95, chapterFamily(g.chapterIdx));
-  kMotifs(ctx, W, H, g.t, 0.18);
+  // S4/R8 (the ghost R watermark): the 0.18-alpha drifting drawK3D was
+  // flagged by three blind vision passes as "a rendering error" — the
+  // repo's own audit law ("a brand watermark either declares or
+  // disappears; the middle is noise") executes: the drifting ghost is
+  // GONE; the brand declares in the fixed top-left lockup only.
+  kMotifs(ctx, W, H, g.t, 0);
 
   const stage = g.s.stage as string;
   const hx = HOST_X(W, side);
@@ -598,7 +603,8 @@ export function hostSceneV2(g: SceneCtx): void {
   paintBg(ctx, W, H, t, g.chapterTone);
   // P1-2 (report §12.2): the editorial host's room — same plate, his tone.
   scenePlate(ctx, W, H, g.chapterTone ?? 'up', 0.95, chapterFamily(g.chapterIdx));
-  kMotifs(ctx, W, H, t, 0.18);
+  // S4/R8: the drifting ghost R retires here too (see the hostStage note)
+  kMotifs(ctx, W, H, t, 0);
   // P1-6 (report): the editorial host's halo — the close-up composition
   // gets the strongest lift (his face is the film's recurring close shot)
   subjectHalo(ctx, W * 0.28, H * 0.46, 520, 0.85) // AUDIT-ROUND-3 (Fix 3): the bright value plane behind the host;
@@ -882,14 +888,11 @@ export function hostSceneV2(g: SceneCtx): void {
       // §6 Phase 2: "the pointing hand physically covers the word 'news' of
       // its own headline — the gesture destroys its own target"). The
       // presenting arm + its accent strikes now ENFORCE the clearance rule
-      // against the headline column's bounding box: the hand animates
-      // freely everywhere, and the moment a strike would cross into the
-      // 40-60px band (or the words themselves) the arm solves to the
-      // boundary — the gesture flattens against the column's edge, never
-      // plates its own text. The fingertip registers cls 'contact'; the
-      // headline registers as reading text below — the guard's hand-vs-text
-      // pass verifies the rule on every sweep frame.
-      pointAt: { x: hx2, y: 240, w: W - hx2 - 180, h: 320, enforce: true },
+      // against the text column's bounding box — which now STARTS at the
+      // kicker chip's band (168): the raised hand that crossed the kicker
+      // badge at camera-push extremes (S6 evidence, 6.5s frame) flattens
+      // against the column edge instead.
+      pointAt: { x: hx2, y: 168, w: W - hx2 - 180, h: 392, enforce: true },
     },
     11
   );
@@ -1021,48 +1024,59 @@ export function hostSceneV2(g: SceneCtx): void {
     ctx.save();
     ctx.globalAlpha = fp;
     ctx.translate(0, (1 - easeOutCubic(fp)) * 24);
-    const fx0 = hx2 + 12; // P0-5 panel note: +12 — optical alignment, the rounded card's edge against the flush text column
+    const fx0 = hx2 + 110; // crop-verify fix: the panel's slabs sat inside
+    // the presenter's flattened-arm clearance band (the pointing hand parked
+    // ON the first slab) — the panel shifts right, clear of the arm's cone
     const fy0 = 604;
     // Panel fix (guard sweep, 692s): the right margin widens 180 → 240 so
     // the card survives the worst exit camera (truck + 1.06 push) without
     // crossing the frame edge — the wider column shift demanded it.
+    // S5 fix ("empty floor band below the stack panel"): the panel deepens
+    // 152 → 188 — the 2×2 resilience grid + the governance brace own the
+    // band down to 792, clear of the caption zone.
     const fw = W - hx2 - 240;
-    const fh = 152;
+    const fh = 188;
     registerRect('hostV2:kfig', fx0, fy0, fw, fh);
     card(ctx, fx0, fy0, fw, fh, { r: 24 });
     // WR — THE RESILIENCE STACK: this film's own editorial figure — the
     // four controllable layers as a braced stack of slabs, the motif every
     // chapter returns to (replaces the K film's MARKETS/MAIN STREET fork)
+    // S3/R4 fix: the labels were 22px sub-floor type — unreadable at the
+    // feed. The stack re-lays as a 2×2 grid at 34px (the label floor),
+    // fully inside the same panel.
     const names = ['JURISDICTION', 'CUSTODY', 'PROTECTION', 'LIQUIDITY'];
     const tones = [PALETTE.upVivid, PALETTE.downVivid, PALETTE.goldDisplay, PALETTE.upVivid];
-    const stackX = fx0 + 56;
-    const stackW = fw - 96;
-    const slabH = 22;
-    const slabGap = 6;
+    const stackX = fx0 + 44;
+    const stackW = fw - 88;
+    const slabW = (stackW - 14) / 2;
+    const slabH = 44;
     names.forEach((nm, i) => {
-      const sy = fy0 + 22 + i * (slabH + slabGap);
+      const col = i % 2, row = Math.floor(i / 2);
+      const sy = fy0 + 24 + row * (slabH + 10);
+      const sx = stackX + col * (slabW + 14);
       // the slab — glass with the layer's tone edge
       ctx.fillStyle = rgba('#1B2A45', 0.9);
-      roundRect(ctx, stackX, sy, stackW, slabH, 6);
+      roundRect(ctx, sx, sy, slabW, slabH, 8);
       ctx.fill();
       ctx.strokeStyle = rgba(tones[i], 0.75);
       ctx.lineWidth = 2;
-      roundRect(ctx, stackX, sy, stackW, slabH, 6);
+      roundRect(ctx, sx, sy, slabW, slabH, 8);
       ctx.stroke();
       // the tone tick
       ctx.fillStyle = tones[i];
-      roundRect(ctx, stackX + 8, sy + 5, 12, slabH - 10, 3);
+      roundRect(ctx, sx + 8, sy + 9, 12, slabH - 18, 3);
       ctx.fill();
-      setFont(ctx, 22, 700);
+      setFont(ctx, LABEL_FLOOR, 700);
       ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
       ctx.fillStyle = PALETTE.ink;
-      ctx.fillText(nm, stackX + 32, sy + slabH / 2 + 1);
+      ctx.fillText(nm, sx + 30, sy + slabH / 2 + 1);
     });
-    // the brace — governance holds the stack together
-    setFont(ctx, 26, 700);
+    // the brace — governance holds the stack together (S3/R4: 26px → floor)
+    setFont(ctx, LABEL_FLOOR, 700);
     ctx.textAlign = 'right';
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText('GOVERNANCE · THE FIFTH CONNECTOR', fx0 + fw - 20, fy0 + fh - 16);
+    ctx.fillText('GOVERNANCE · THE FIFTH CONNECTOR', fx0 + fw - 20, fy0 + fh - 20);
     ctx.restore();
   }
   // D9: on chartstand beats the presented exhibit lives in the SAME
@@ -1098,7 +1112,7 @@ export function hostSceneV2(g: SceneCtx): void {
       const mx = 40;
       const fxp = (u: number): number => px0 + (u / mx) * (px1 - px0);
       const fyp = (v: number): number => py1 - ((v - vmin) / (vmax - vmin)) * (py1 - py0);
-      setFont(ctx, 30, 700);
+      setFont(ctx, LABEL_FLOOR, 700);
       ctx.textAlign = 'left';
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.fillText('COLLATERAL vs THE LOAN', fx0 + 40, fy0 + 36);

@@ -800,8 +800,12 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
         return area;
       };
       const rowCands: number[] = [lyRaw, belowLy, aboveLy];
-      for (let k = 1; k <= 6; k++) rowCands.push(belowLy + 30 * k, aboveLy - 30 * k);
-      const dxCands = [0, 80, -80, 160, -160, 240, -240, 320, -320, 400, -400, 480, -480];
+      // S5/B-fix ("the 'collateral spiral' annotation collides with the
+      // plotted line"): the escape grid widens — 10 row steps (±300px)
+      // and dx slides to ±640px, so a fast-climbing stroke can always be
+      // out-flanked instead of shipping the least-harm graze
+      for (let k = 1; k <= 10; k++) rowCands.push(belowLy + 30 * k, aboveLy - 30 * k);
+      const dxCands = [0, 80, -80, 160, -160, 240, -240, 320, -320, 400, -400, 480, -480, 560, -560, 640, -640];
       // the slide-search right bound — the scene's certified camera-safe
       // plate edge (default: the chart's own right edge, the v1 bound)
       const slideRight = opts.slideRightMax ?? (x + w);
@@ -830,9 +834,9 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
         // degenerate chart — the stroke spans every reachable band. Ship the
         // candidate with the smallest residual overlap (the v1 behaviour was
         // the blind first candidate; this is the least-harm placement).
-        for (const dx of [0, 160, -160, 320, -320]) {
+        for (const dx of [0, 160, -160, 320, -320, 480, -480, 640, -640]) {
           const lxS = Math.min(Math.max(px + dx, x + half), Math.max(x + half, slideRight - half));
-          for (const cand of [lyRaw, belowLy, aboveLy]) {
+          for (const cand of rowCands) {
             const cr = clampRow(cand);
             if (coversPoint(cr)) continue;
             const area = strokeOverlap(cr, lxS)
@@ -1187,12 +1191,14 @@ export function pieChart(
     ctx.globalAlpha = ap;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    setFont(ctx, Math.round(r * 0.52), 700);
+    // S5 fix ("the donut center label crowds the hole"): the value and its
+    // caption size to the hole's own chord with air on both rows
+    setFont(ctx, Math.round(r * 0.38), 700); // crop-verify: 0.46 spilled onto the ring
     ctx.fillStyle = PALETTE.ink;
-    ctx.fillText(opts.centerBig, cx, cy - 6);
-    setFont(ctx, Math.round(r * 0.13), 600);
+    ctx.fillText(opts.centerBig, cx, cy - 10);
+    setFont(ctx, Math.max(26, Math.round(r * 0.115)), 600);
     ctx.fillStyle = PALETTE.inkSoft;
-    ctx.fillText('of the whole', cx, cy + r * 0.26);
+    ctx.fillText('of the whole', cx, cy + r * 0.30);
     ctx.restore();
   }
   void t;

@@ -28,11 +28,13 @@ import { reactionAt, reactionStart } from './scene-context';
 
 // ── shared helpers ───────────────────────────────────────────────────────────
 
-/** The reserve room: vault-navy plate + horizon hairline floor. */
-export function wrBg(g: SceneCtx, plate?: 'up' | 'down' | 'gold' | 'neutral'): void {
+/** The reserve room: vault-navy plate + horizon hairline floor. R6/S5:
+ * `furniture:false` lets a scene retire the window prop when it grazes
+ * content (fourLayers' card IV — the Part 2 scene report). */
+export function wrBg(g: SceneCtx, plate?: 'up' | 'down' | 'gold' | 'neutral', furniture = true): void {
   const { ctx, W, H, t } = g;
   paintBg(ctx, W, H, t, g.chapterTone);
-  scenePlate(ctx, W, H, plate ?? (g.chapterIdx % 2 === 1 ? 'gold' : 'up'), 0.95, chapterFamily(g.chapterIdx));
+  scenePlate(ctx, W, H, plate ?? (g.chapterIdx % 2 === 1 ? 'gold' : 'up'), 0.95, chapterFamily(g.chapterIdx), { furniture });
   // the vault floor — one horizon hairline (broken at centre) + receding lines
   ctx.save();
   ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
@@ -69,6 +71,12 @@ interface SideHostOpts {
   contact?: { x: number; y: number; hand?: 'palm' | 'fist' | 'point'; bend?: 1 | -1; easeAt?: number };
   pointAt?: { x: number; y: number; w: number; h: number; hand?: 'point' | 'palm' | 'fist'; enforce?: boolean; touch?: boolean };
   walk?: boolean;
+  /** R1(c): 'beat' walks in on the BEAT clock (the cold open's post-cut
+   * beat), 'group' (default) on the group clock. */
+  walkFor?: 'beat' | 'group';
+  /** R6 (banker at 320px): the host carries his briefcase on walk
+   * entrances — the prop rides the far hand (stickman-v2:1577). */
+  briefcase?: boolean;
 }
 
 /**
@@ -80,7 +88,7 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   const {
     gesture = 'present', seed = 3, groundY = H * 0.66,
     rig: rigIn = 1.55, faceDir = 'left', reaction = 0, reactionPose = 'aha', faceTarget = 1.4,
-    prop, propData, contact, pointAt, walk = false,
+    prop, propData, contact, pointAt, walk = false, walkFor = 'group', briefcase,
   } = opts;
   // WR: the corridor law — the presenter caps at 1.55 so his full envelope
   // (hip band + drift + push) clears both the frame edge and the pill band
@@ -133,12 +141,15 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   if (r0 >= 0) pose = take(pose, g.t, r0);
   const talk = g.speaking ? talkAt(g.beatT, g.wordTimes) : 0;
   const smr = g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
-  // walk-in entrance over the first 900ms
+  // walk-in entrance over the first 900ms (group clock by default; the
+  // 'beat' clock for scenes whose visible beat starts mid-group — the
+  // cold open's post-cut beat)
+  const walkClock = walkFor === 'beat' ? g.beatT : g.sceneT;
   let px = x;
   let walkPhase: number | undefined;
-  if (walk && g.sceneT < 950) {
+  if (walk && walkClock < 950) {
     const from = faceDir === 'left' ? x + 250 : x - 250;
-    const w = walkIn(g.sceneT, from, x, 950, POSES[gesture] ?? POSES.present, rig, seed + 1.7);
+    const w = walkIn(walkClock, from, x, 950, POSES[gesture] ?? POSES.present, rig, seed + 1.7);
     px = w.x;
     walkPhase = w.phase;
   }
@@ -161,6 +172,7 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     wordTexts: g.wordTexts, wordTimes: g.wordTimes, beatT: g.beatT,
     prop, holdCardData: propData,
     contact: contact2, pointAt: pointAt2,
+    briefcase: briefcase ?? (walk || undefined), // R6: the case rides the far hand on walk entrances
     subject: true, figureTag: `${g.s.sceneKey}-host`,
   }, seed);
   registerFigure(g.s.sceneKey, `${g.s.sceneKey}-host`, 'participant', rig, H, true); // WR: the contact verb always fires
@@ -215,7 +227,7 @@ export function wrKicker(ctx: CanvasRenderingContext2D, text: string, _x: number
   // the watermark lockup ends near x 470 (58 + mark + name); the kicker
   // follows it on the same optical line
   const x = 508;
-  const y = 52;
+  const y = 72; // review fix: 52 clipped under the 1.05 camera push — 72 survives with margin
   ctx.fillStyle = rgba(PALETTE.gold, 0.85);
   ctx.fillRect(x, y - 3, 44, 6);
   ctx.font = `600 ${LABEL_FLOOR - 6}px ${FONT_UI}`;
@@ -230,12 +242,65 @@ export function wrKicker(ctx: CanvasRenderingContext2D, text: string, _x: number
 
 export function portfolioQuestionsScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
+  // ── R3 (hook rebuild — the retention cliff): the cold open's FIRST beat
+  // opens on the host's FACE at the close-up register (rig 2.65, the
+  // certified reaction staging — the frame-zero thumbnail asset), then
+  // HARD-CUTS to the wide portfolio staging on the beat boundary. The
+  // first two seconds are no longer an empty rectangle: the swipe-decision
+  // seconds carry a face, the hook line, and the karaoke sweep.
+  // R3 review fix (the face-shot bug): the director merges the GROUP's
+  // first-beat props under every beat of the run — `s.opening` is true on
+  // beats 2/3 as well, so the OLD condition held the face for the whole
+  // 24s opening group. The face now holds ONLY while the group's FIRST
+  // sentence is active (no previous sentence yet); the hard cut lands at
+  // the sentence seam (~5.2s — the manifest duration of the opening line,
+  // verified with the timeline dump), the wide owns the rest.
+  // NB: the discriminator is the BEAT'S OWN spec (`g.beat.scene.opening`),
+  // not the merged `s` — the director merges the group-first-beat's props
+  // under every beat of the run, so `s.opening` is true on beats 2/3 too
+  // (the face held for the whole 24s group before this check). The face owns
+  // ALL of beat 1 (sentence + landing pause); beat 2 enters the wide with a
+  // fresh beat clock — the entrances animate once, no mid-beat snap (B18).
+  const inFirstLine = !!(g.beat.scene as { opening?: boolean }).opening;
+  if (inFirstLine) {
+    wrBg(g, 'gold');
+    subjectHalo(ctx, W * 0.42, H * 0.50, 470, 0.92);
+    const pose = Stickman.poseAt(t, {
+      // R3 hook: 'talkB' keeps the gesture cone HIGH — the hands stay clear
+      // of the karaoke pill band instead of dropping into it
+      gesture: 'talkB', speaking: g.speaking,
+      wordTimes: g.gWordTimes, pointBias: 'left',
+    });
+    const talk = g.speaking ? talkAt(g.beatT, g.wordTimes) : 0;
+    const nod = g.speaking ? nodPulse(g.beatT, g.wordTimes) : 0;
+    const smr = g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
+    drawStickmanV2(ctx, W * 0.44, H * 1.12, 2.65, t, {
+      pose, alpha: 0.85 + 0.15 * clamp01(g.sceneT / 180), look: -0.3,
+      scarf: true, hostBody: true, parallax: true,
+      nod, talk, smear: smr, armSmear: smr,
+      wordTexts: g.wordTexts, wordTimes: g.wordTimes, beatT: g.beatT,
+      // R5 (animation principles on the hook): launch stretch on the beat's
+      // first word + the 8% accent-squash — the face shot breathes.
+      squash: smr * 0.08,
+      stretch: g.speaking ? launchPulse(g.beatT, g.wordTimes) * 0.5 : 0,
+      subject: true, figureTag: `${g.s.sceneKey}-face`,
+    }, 5);
+    registerFigure(g.s.sceneKey, `${g.s.sceneKey}-face`, 'participant', 2.65, H, true);
+    return; // the wide staging enters on the hard cut at the beat boundary
+  }
   wrBg(g, 'gold');
-  subjectHalo(ctx, W * 0.32, H * 0.46, 430, 0.8);
+  // R3: entrance clocks are BEAT-relative (g.t IS the beat clock — B18):
+  // the hard cut lands at the beat boundary and the wide's card, bars and
+  // chips animate IN on beat 2's own clock, exactly once.
+  const at = t;
+  subjectHalo(ctx, W * 0.29, H * 0.40, 380, 0.7);
 
   // the portfolio statement card
   const cx0 = W * 0.085, cy0 = H * 0.175, cw = W * 0.405, ch = H * 0.51;
-  const ap = clamp01((t - 150) / 620);
+  // R3 (pre-populated card): the card enters in 180ms and the five asset
+  // bars count up inside 300ms of the cut — the statement is populated on
+  // arrival, never an empty rectangle for 1.4s.
+  const ap = clamp01(at / 180);
   if (ap > 0) {
     ctx.save();
     ctx.globalAlpha = ap;
@@ -250,7 +315,15 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(s.chartTitle ?? 'A CLEAN PORTFOLIO'), cx0 + 34, cy0 + 39);
-    // the asset rows — names anonymized (the chart cannot answer the questions)
+    // the redaction note — the anonymized identities read as a DESIGN
+    // choice, not a template placeholder (Part 2: "generic filler labels")
+    ctx.textAlign = 'right';
+    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.font = `600 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
+    ctx.fillText('IDENTITIES REDACTED', cx0 + cw - 34, cy0 + 39);
+    // the asset rows — names anonymized (the chart cannot answer the
+    // questions): a redaction bar as the name, the allocation bar and the
+    // pct carry the content (R3: rows land within 300ms, staggered 60ms)
     const rows = [
       { name: 'ASSET 01', pct: 34, tone: 'gold' },
       { name: 'ASSET 02', pct: 22, tone: 'up' },
@@ -259,18 +332,19 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
       { name: 'ASSET 05', pct: 10, tone: 'muted' },
     ];
     rows.forEach((r, i) => {
-      const rp = clamp01((t - 500 - i * 190) / 620);
+      const rp = clamp01((at - i * 60) / 300);
       if (rp <= 0) return;
       const ry = cy0 + 116 + i * 78;
       const tn = r.tone === 'gold' ? PALETTE.goldDisplay : r.tone === 'up' ? PALETTE.upVivid : PALETTE.sage;
       ctx.globalAlpha = ap * Math.min(1, rp * 1.4);
-      // anonymized name — a redaction bar (the chart leaves the identity out)
+      // anonymized name — a redaction bar (the chart leaves the identity out);
+      // the ROW NUMBER rides the bar's own face at label floor
       ctx.fillStyle = rgba(PALETTE.inkFaint, 0.34);
       roundRect(ctx, cx0 + 34, ry - 3, 150, 30, 6);
       ctx.fill();
-      ctx.fillStyle = rgba(PALETTE.inkFaint, 0.85);
-      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-      ctx.fillText(r.name, cx0 + 44, ry + 13);
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      ctx.font = `600 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
+      ctx.fillText('REDACTED', cx0 + 44, ry + 13);
       // the allocation bar
       const bw = (cw - 300) * (r.pct / 40);
       ctx.fillStyle = rgba(PALETTE.track, 0.5);
@@ -288,7 +362,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     });
     // the leaves-out stamp
     if (s.leavesOut) {
-      const sp = clamp01((t - 300) / 520);
+      const sp = clamp01((at - 300) / 520);
       if (sp > 0) {
         ctx.save();
         ctx.globalAlpha = ap * Math.min(1, sp * 1.3);
@@ -324,9 +398,9 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     { q: 'WHAT LAW APPLIES?', tone: 'down', note: 'jurisdiction & legal status' },
     { q: 'WHEN CAN YOU USE IT?', tone: 'gold', note: 'liquidity under stress' },
   ];
-  const qT0 = s.opening ? 3400 : 900;
+  const qT0 = 600; // R3: the three questions land by ~1.2s (was 3400ms staggered to 4.5s)
   qDefs.forEach((qd, i) => {
-    const qp = clamp01((t - qT0 - i * 460) / 640);
+    const qp = clamp01((at - qT0 - i * 180) / 480);
     if (qp <= 0) return;
     const qy = H * 0.19 + i * 128;
     const qx = W * 0.53;
@@ -348,11 +422,12 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.fillText(qd.note, qx + 66, qy + 82);
     ctx.restore();
+    registerText(`pfq:q${i}`, qx, qy, 640, 92);
   });
 
   // the dependencies — ONE banner card (the single points of failure)
   if (s.dependencies) {
-    const bp = clamp01((t - 400) / 640);
+    const bp = clamp01((at - 400) / 620);
     if (bp > 0) {
       const byy = H * 0.575;
       const bw = W * 0.29;
@@ -381,11 +456,14 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     }
   }
 
-  sideHost(g, W * 0.86, {
+  sideHost(g, W * 0.85, {
     gesture: s.leavesOut ? 'pointL' : 'present',
     seed: 5, rig: 1.50, faceDir: 'left',
-    pointAt: { x: W * 0.50, y: H * 0.2, w: W * 0.30, h: H * 0.4, hand: 'point', enforce: false },
+    // R1: the near hand IK-solves onto the portfolio card's near edge
+    pointAt: { x: cx0, y: cy0, w: cw, h: ch, hand: 'point', enforce: false, touch: true },
+    walk: true, walkFor: 'beat', // R1(c): the host walks in on the cut instead of teleporting
   });
+  registerHeroObject(g.s.sceneKey, 'portfolio-statement', cw, ch, W, H);
 }
 
 // ── the four glass layers ────────────────────────────────────────────────────
@@ -399,7 +477,8 @@ const LAYERS = [
 
 export function fourLayersScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
-  wrBg(g, 'up');
+  // S5/window-prop fix: the room window grazed pillar IV — furniture off
+  wrBg(g, 'up', false);
   wrKicker(ctx, 'FOUR CONTROLLABLE LAYERS', W * 0.07, H * 0.135, t);
 
   const pw = W * 0.17, gap = W * 0.018, x0 = W * 0.07, py = H * 0.22, ph = H * 0.46;
@@ -440,9 +519,9 @@ export function fourLayersScene(g: SceneCtx): void {
     });
     // the note
     ctx.fillStyle = PALETTE.inkSoft;
-    ctx.font = `600 30px ${FONT_UI}`;
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`; // S3/R4: 30px sub-floor → label floor
     L.note.split('\n').forEach((ln, li) => {
-      ctx.fillText(ln, lx + pw / 2, py + ph - 140 + li * 36);
+      ctx.fillText(ln, lx + pw / 2, py + ph - 148 + li * 40);
     });
     ctx.restore();
     registerRect(`layers:pillar${i}`, lx, py, pw, ph);
@@ -478,13 +557,18 @@ export function fourLayersScene(g: SceneCtx): void {
       if (cp > 0) {
         ctx.save();
         ctx.globalAlpha = cp;
-        qChip(ctx, 'ONE COMBINED STRESS TEST — LATER IN THIS VIDEO', W * 0.40, 112, { tone: 'gold', size: 30 });
+        qChip(ctx, 'ONE COMBINED STRESS TEST — LATER IN THIS VIDEO', W * 0.40, 112, { tone: 'gold' });
         ctx.restore();
       }
     }
   }
 
-  sideHost(g, W * 0.875, { gesture: 'present', seed: 8, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.86, {
+    gesture: 'present', seed: 8, rig: 1.45, faceDir: 'left',
+    // R1: point at the pillar run's near edge (the fourth pillar)
+    pointAt: { x: x0, y: py, w: pw * 4 + gap * 3, h: ph, hand: 'point', touch: true },
+    walk: true, groundY: H * 0.64,
+  });
   registerHeroObject(g.s.sceneKey, 'four-pillars', pw * 4 + gap * 3, ph, W, H);
 }
 
@@ -550,10 +634,13 @@ export function threeColumnsScene(g: SceneCtx): void {
         // the jurisdiction flag chip
         ctx.fillStyle = rgba(PALETTE.inkFaint, 0.9);
         ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+        // crop-verify fix: the note wraps to the card's interior (the
+        // longest note ran to the card's left border)
         const note = s.example === 'domestic'
           ? ['companies may be overseas', 'custody may not be', 'one answer for three'][i]
           : ['still U.S. assets', 'part of the framework', 'economics unchanged'][i];
-        ctx.fillText(note, cx + cw / 2, cy + 182);
+        const noteLines = wrapText(ctx, note, cw - 68, LABEL_FLOOR, 400);
+        noteLines.forEach((ln: string, li: number) => ctx.fillText(ln, cx + cw / 2, cy + 182 + li * 40));
       }
     }
     // the question lands in its column
@@ -606,10 +693,11 @@ export function threeColumnsScene(g: SceneCtx): void {
   }
 
   declareHostContact('cols:col2');
-  sideHost(g, W * 0.83, {
+  sideHost(g, W * 0.825, {
     gesture: s.questions ? 'count3' : 'present',
     seed: 11, rig: 1.50, faceDir: 'left',
     contact: { x: x0 + cw * 3 + gap * 2 + 6, y: cy + chh - 60, hand: 'palm', easeAt: 1400 },
+    walk: true, groundY: H * 0.645,
   });
   registerHeroObject(g.s.sceneKey, 'three-columns', cw * 3 + gap * 2, chh, W, H);
 }
@@ -693,10 +781,11 @@ export function currencyMatchScene(g: SceneCtx): void {
     registerRect(`cm:panel${i}`, px, P2.y, pw, H * 0.245);
   });
 
-  sideHost(g, W * 0.86, {
+  sideHost(g, W * 0.845, {
     gesture: s.mismatch ? 'pointL' : 'present',
     seed: 14, rig: 1.50, faceDir: 'left',
     contact: { x: W * 0.69, y: H * 0.62, hand: 'palm', easeAt: 1600 },
+    groundY: H * 0.635,
   });
   registerHeroObject(g.s.sceneKey, 'match-panels', W * 0.62, H * 0.68, W, H);
 }
@@ -789,12 +878,16 @@ export function complianceStackScene(g: SceneCtx): void {
   if (np > 0) {
     ctx.save();
     ctx.globalAlpha = np;
-    qChip(ctx, 'REPORTED WHERE REQUIRED — THE RULES ARE SEPARATE, AND THEY STACK', W * 0.5, 660, { tone: 'gold', align: 'center', size: 28 });
+    qChip(ctx, 'REPORTED WHERE REQUIRED — THE RULES ARE SEPARATE, AND THEY STACK', W * 0.5, 660, { tone: 'gold', align: 'center' });
     ctx.restore();
   }
 
   sourceTag(ctx, W, (g.s as { source?: string }).source, 1002);
-  sideHost(g, W * 0.86, { gesture: 'present', seed: 17, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.86, {
+    gesture: 'present', seed: 17, rig: 1.45, faceDir: 'left',
+    // R1: the near hand points at the document run's near edge
+    pointAt: { x: x0, y: dy, w: dw * 3 + gap * 2, h: dh, hand: 'point', touch: true },
+  });
   registerHeroObject(g.s.sceneKey, 'compliance-docs', dw * 3 + gap * 2, dh, W, H);
 }
 
@@ -885,10 +978,14 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     ctx.lineTo(ux, H * 0.635);
     ctx.stroke();
     ctx.setLineDash([]);
+    // S2-class fix: the banner sat ON the dashed wall's top (both centered
+    // at ux) — the label moves to the LEFT of the wall, clear of the line
+    // and at the label floor.
     ctx.fillStyle = PALETTE.upVivid;
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-    ctx.textAlign = 'center';
-    ctx.fillText('STATUTORY SEGREGATION · VCC ACT §29', ux, H * 0.395);
+    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('STATUTORY SEGREGATION · VCC ACT §29', ux - 46, H * 0.40);
     ctx.restore();
   }
   // the register note — not invisibility
@@ -898,7 +995,7 @@ export function vccUmbrellaScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = rp;
       ctx.translate(0, (1 - easeOutCubic(rp)) * 30);
-      qChip(ctx, 'A NON-PUBLIC REGISTER ≠ INVISIBILITY TO AUTHORITIES', W * 0.5, 640, { tone: 'down', align: 'center', size: 32 });
+      qChip(ctx, 'A NON-PUBLIC REGISTER ≠ INVISIBILITY TO AUTHORITIES', W * 0.5, 640, { tone: 'down', align: 'center' });
       ctx.restore();
       impactRing(ctx, W * 0.5, 640 + 30, t, 500, 180, 1.2, PALETTE.down);
     }
@@ -908,12 +1005,16 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     if (cp > 0) {
       ctx.save();
       ctx.globalAlpha = cp;
-      qChip(ctx, 'NOT A SHORTCUT AROUND PERSONAL CREDITORS OR TAX', W * 0.5, 640, { tone: 'down', align: 'center', size: 32 });
+      qChip(ctx, 'NOT A SHORTCUT AROUND PERSONAL CREDITORS OR TAX', W * 0.5, 640, { tone: 'down', align: 'center' });
       ctx.restore();
     }
   }
 
   sourceTag(ctx, W, (s as { source?: string }).source, 1002);
-  sideHost(g, W * 0.86, { gesture: 'pointL', seed: 21, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.86, {
+    gesture: 'pointL', seed: 21, rig: 1.45, faceDir: 'left',
+    // R1: the umbrella's canopy rect is the contact target
+    pointAt: { x: ux - W * 0.26, y: uy, w: W * 0.52, h: H * 0.45, hand: 'point', touch: true },
+  });
   registerHeroObject(g.s.sceneKey, 'vcc-umbrella', W * 0.52, H * 0.5, W, H);
 }

@@ -6,7 +6,8 @@
  */
 
 import { clamp01, easeInQuad, easeInOutSine, easeOutCubic, hash01 , hashStr } from './easing';
-import { PALETTE, paintBg, rgba, FONT_DISPLAY, FONT_UI, drawRoomRail, drawChapterRoom, getRoomFamily, setRoomFamily, setWashChapter, setRoomLook } from './theme';
+import { PALETTE, paintBg, rgba, FONT_DISPLAY, FONT_UI, setFont, drawRoomRail, drawChapterRoom, getRoomFamily, setRoomFamily, setWashChapter, setRoomLook } from './theme';
+import { wrapText } from './charts';
 import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, fgBokeh, dofPass, chapterAccent, drawK3D } from './effects';
 import { drawParticles, emitterKindFor } from './particles';
 import { drawCaptions, drawChapterCard, drawChapterLabel, drawProgressBar, drawWatermark } from './textfx';
@@ -150,7 +151,16 @@ function computeGroups(tl: Timeline): Group[] {
   // exactly the reframe/reset machinery the camera grammar, exits,
   // bokeh/particle phase and reaction clock already run on at every
   // group start. Deterministic: a pure function of the timeline.
+  // R3/S8 (retention pacing — the Kurzgesagt-class cut rhythm): the
+  // 12s ceiling drops to 8s on the data families. bigText / stampCard /
+  // quoteCard / statCards / pieChart keep their tripod-stillness register
+  // (12s — the statement slam and the flagship stat own their hold); every
+  // other family (the wealth scenes, charts, the host's data beats) now
+  // re-frames at most every 8s, and the repo's own interrupt-sweep tool
+  // measures the resulting event cadence for free. Deterministic.
   const SCENE_CAP_MS = 12000;
+  const STILL_TYPES = new Set(['bigText', 'stampCard', 'quoteCard', 'statCards', 'pieChart']);
+  const capFor = (type?: string): number => (type && STILL_TYPES.has(type) ? SCENE_CAP_MS : 8000);
   // pass 1 — build the run of consecutive beats sharing a sceneKey,
   // collecting all sentence seams as candidate boundaries.
   let i = 0;
@@ -169,12 +179,14 @@ function computeGroups(tl: Timeline): Group[] {
     // rhythm IS the anti-swipe rhythm (a visible event every ~2s), and the
     // absolute choreography must never reset. Pure function of the script.
     const noCap = tl.beats.slice(i, end + 1).some((b) => (b.beat.scene as any).opening === true);
+    // R3/S8: the per-family cap (8s on data families, 12s on the stills)
+    const SCENE_CAP = capFor(tl.beats[i].beat.scene.type);
     // the seam candidates for this run (absolute ms, ascending)
     const seams: number[] = [];
     for (let b = i; b <= end; b++) {
       const beat = tl.beats[b];
       seams.push(beat.startMs);
-      if (beat.endMs - beat.startMs > SCENE_CAP_MS) {
+      if (beat.endMs - beat.startMs > SCENE_CAP) {
         // long beat: its sentence starts are the inner seams (skip the
         // first — it is beat.startMs, already pushed)
         for (const s of beat.sentences.slice(1)) {
@@ -201,11 +213,11 @@ function computeGroups(tl: Timeline): Group[] {
       let gTo = gFrom;
       for (let si = 0; si < seams.length; si++) {
         const cand = seams[si];
-        if (cand > gFrom && cand - gFrom <= SCENE_CAP_MS) {
+        if (cand > gFrom && cand - gFrom <= SCENE_CAP) {
           gTo = cand;
         }
       }
-      if (runEnd - gFrom <= SCENE_CAP_MS) {
+      if (runEnd - gFrom <= SCENE_CAP) {
         gTo = runEnd; // the whole tail fits
       }
       if (gTo <= gFrom) {
@@ -971,17 +983,39 @@ export function drawFrame(
   } catch (err) {
     // PANEL-9 R5 (silent white frames): a throwing scene used to render a
     // blank background with NO trace — in a 35,049-frame render that is a
-    // silent defect shipped to YouTube. The frame still renders (a bad
-    // frame beats a dead render on an 8 GB laptop), but the failure is now
-    // counted, logged once per scene, and surfaced to the studio UI via
-    // __sceneRenderErrors so the render summary can list them.
+    // silent defect shipped to YouTube. S9 fix: the failure now has an
+    // IN-FRAME design — (1) one masked retry (transient guard/camera state
+    // can poison a single frame), then (2) a styled interstitial that
+    // carries the beat's own headline sentence as a statement card. The
+    // viewer sees content, never a dead room; the error is still counted,
+    // logged once per scene, and surfaced to the studio UI.
     const sceneId = `ch${beat.chapter + 1}·${beat.beat.scene.type}@${(t / 1000).toFixed(1)}s`;
     if (!sceneRenderErrors.some((e) => e.scene === sceneId)) {
       const msg = err instanceof Error ? err.message : String(err);
       sceneRenderErrors.push({ scene: sceneId, message: msg });
       console.warn(`[director] scene render error (${sceneId}):`, msg);
     }
-    paintBg(ctx, 1920, 1080, gt, chapterTone);
+    let recovered = false;
+    try {
+      g.chapterTone = chapterTone;
+      drawer(g); // retry 1: the same pure drawer, fresh frame state
+      recovered = true;
+    } catch { /* falls through to the interstitial */ }
+    if (!recovered) {
+      paintBg(ctx, 1920, 1080, gt, chapterTone);
+      // the designed fallback: the beat's first VO sentence as a statement
+      const fallback = ((beat.beat as { vo?: string }).vo || '').split(/(?<=[.?!])\s+/)[0] || 'THE PICTURE CONTINUES';
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      setFont(ctx, 64, 700, FONT_DISPLAY);
+      const fl = wrapText(ctx, fallback, 1480, 64, 700);
+      fl.forEach((ln, li) => ctx.fillText(ln, 960, 470 + li * 82));
+      setFont(ctx, 34, 600);
+      ctx.fillStyle = 'rgba(120, 130, 150, 0.9)';
+      ctx.fillText('—', 960, 470 + fl.length * 82 + 26);
+      ctx.restore();
+    }
   }
   // 100-JUDGE PANEL / Phase 3 item 1 — THE EMITTER PARTICLE LAYER (report
   // §6 Phase 3, p.17): world atmosphere between the scene drawer and the

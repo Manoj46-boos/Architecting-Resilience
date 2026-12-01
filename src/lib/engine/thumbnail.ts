@@ -50,6 +50,8 @@ function taper(
 export interface ThumbVariant {
   /** punchline lines (rendered top-to-bottom, left-aligned) */
   punch: string[];
+  /** R7: the 3-word consequence under the number (replaces '...for who?') */
+  sub?: string;
   /** plated number badge */
   badge: { big: string; label: string };
 }
@@ -97,12 +99,14 @@ export const THUMB_VARIANTS: ThumbVariant[] = [
   // JURISDICTION / CUSTODY / PROTECTION / LIQUIDITY. Recommended copy:
   // OWNED ≠ ACCESSIBLE. Alternative: TEST THE STRUCTURE." Loss-first,
   // ≤3 words per line, the number completes in the video.
-  { punch: ['OWNED', '≠ ACCESSIBLE'],        badge: { big: '2 in 3',  label: 'feel exposed' } },
-  { punch: ['OWNED', '≠ ACCESSIBLE'],        badge: { big: '30 DAYS', label: 'custodian out' } },
-  { punch: ['TEST THE', 'STRUCTURE.'],            badge: { big: '4',       label: 'layers' } },
-  { punch: ['ONE MISSING', 'SIGNATURE.'],         badge: { big: '42.9%',   label: 'LTV' } },
-  { punch: ['CAN YOU', 'WAIT?'],                  badge: { big: '2%',      label: 'per month' } },
-  { punch: ['OWNED', '≠ ACCESSIBLE'],        badge: { big: '10 YRS',  label: 'look-back' } },
+  // R7: the weak-grammar completion ('...for who?') retires — every
+  // variant carries a 3-word CONSEQUENCE (the click the panel asked for).
+  { punch: ['OWNED', '≠ ACCESSIBLE'], sub: "...and can't touch it.", badge: { big: '2 in 3',  label: 'feel exposed' } },
+  { punch: ['OWNED', '≠ ACCESSIBLE'], sub: "...but can't get it.", badge: { big: '30 DAYS', label: 'custodian out' } },
+  { punch: ['TEST THE', 'STRUCTURE.'],            sub: "...and can't touch it.", badge: { big: '4',       label: 'layers' } },
+  { punch: ['ONE MISSING', 'SIGNATURE.'],         sub: "...but can't get it.", badge: { big: '42.9%',   label: 'LTV' } },
+  { punch: ['CAN YOU', 'WAIT?'],                  sub: "...and can't touch it.", badge: { big: '2%',      label: 'per month' } },
+  { punch: ['OWNED', '≠ ACCESSIBLE'], sub: "...but can't get it.", badge: { big: '10 YRS',  label: 'look-back' } },
 ];
 
 /**
@@ -245,6 +249,10 @@ export function drawThumbnail(
     }
   } else {
     // ── C: number-led — the coral field, the giant number, the reactor ────
+    // R7: variant 0's shipped composition — the number leads, the FACE
+    // sells the click at ~40% of frame height (the small reactor retired:
+    // "the character is too small to sell the click"), the plate carries
+    // the consequence ONCE (the duplicated number dies)
     const gc = ctx.createLinearGradient(0, 0, W, H);
     gc.addColorStop(0, '#13233C');
     gc.addColorStop(1, '#0F1B30');
@@ -267,21 +275,10 @@ export function drawThumbnail(
     ctx.restore();
   }
 
-  if (layout === 'A' || layout === 'D') {
-    // ── CHARACTER FIRST (fix 5; U17: layout D reuses the face-led bust -
-    // the certified shock close-up IS the click asset): the worried host,
-    // LARGE, standing ACROSS the
-    // seam — one foot on the teal field, one on the coral — his contact
-    // shadow crossing both color fields. The split IS the K-shape; the man
-    // standing astride it is the film. Chibi head (r 62) so the worry reads
-    // at 100px feed height; hands up; brows up; mouth open.
-    // ── CHARACTER FIRST (fix 5) — 100-JUDGE PANEL REPORT (fix F — SAME
-    // BRAND): the generic white stick man was a stranger — "the viewer who
-    // clicks meets a different character." The thumbnail now renders the
-    // FILM's host with the real rig (drawStickmanV2) in the re-keyed shock
-    // pose, astride the seam, waist-up staging (the legs run below the
-    // canvas edge): the face carries the worry at feed size, and the
-    // character matches the first frame of the video.
+  if (layout === 'A' || layout === 'D' || layout === 'C') {
+    // ── CHARACTER FIRST (fix 5; R7: layout C joins the face-led family —
+    // the gasp/think bust at ~40% frame height is the click asset; the
+    // small full-bust reactor of the old C retires):
     {
       // B33 FIX (VISUAL MARKET REVIEW - THE FACE LEADS): none of the three
       // compositions led with the host's face - the strongest CTR asset the
@@ -289,7 +286,9 @@ export function drawThumbnail(
       // gasp face fills the left half of the frame (rig 3.3, pelvis well
       // below the bottom edge), the worried read lands at ~90px height on
       // the 320px feed.
-      const fx = W * 0.545;
+      // R7: layout C's bust parks RIGHT-of-center (the giant number owns
+      // the left) — the face still fills ~40% of frame height.
+      const fx = layout === 'C' ? W * 0.70 : W * 0.545;
       const fy = H * 1.24; // head-and-shoulders bust: only the bust crops in
       // U5 (market review Table 5 — ONE FACE FOR THE CAST AND THE THUMBNAIL):
       // the thumbnail renders the FILM RIG at the certified reaction staging —
@@ -314,7 +313,7 @@ export function drawThumbnail(
       // ground contact shadow in the film.
       ctx.fillStyle = 'rgba(4, 9, 20, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(W * 0.545 - 4, H - 6, 230, 22, 0, 0, Math.PI * 2);
+      ctx.ellipse(fx - 4, H - 6, 230, 22, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   } else {
@@ -414,11 +413,10 @@ export function drawThumbnail(
     }
   }
 
-  // ── NUMBER, ONCE — incomplete and alarming (fix 5): the badge carries
-  // the number and the question it leaves hanging ("...for who?"). The
-  // S&P sub-label is gone — the number completes IN the video.
-  // Layout C leads WITH the number, so its plate carries only the
-  // completion question, bottom-left, clear of the reactor.
+  // ── NUMBER, ONCE — incomplete and alarming (fix 5 + R7): the badge
+  // carries the number and its 3-word consequence. The old '...for who?'
+  // (weak grammar for an affluent audience) retires; layout C does NOT
+  // repeat its own giant number on the plate (the duplicate stat died).
   {
     // 3.5 THE GUARD on the badge too — the numeral and its completion line
     // fit the plate interior (52px pad each side) minus the 8% margin, so
@@ -426,16 +424,15 @@ export function drawThumbnail(
     const bigSize = fitCheck(ctx, [v.badge.big], layout === 'C' ? 96 : 117, 84, 640, FONT_UI);
     setFont(ctx, bigSize, 700, FONT_UI);
     const bigW = ctx.measureText(v.badge.big).width;
-    // fix 5: the alarming completion replaces the S&P source line
-    const sub = '...for who?';
+    // fix 5 + R7: the alarming consequence replaces the S&P source line
+    const sub = v.sub ?? '...and can\'t touch it.';
     const subSize = fitCheck(ctx, [sub], 44, 30, 640, FONT_UI);
     setFont(ctx, subSize, 600, FONT_UI);
     const subW = ctx.measureText(sub).width;
-    // C shares the plate row between the small number and the completion
-    // line — the plate widens to the measured pair (the v4 ledger's
-    // "completion line overruns its plate" class can never fire).
+    // R7: C's plate carries ONLY the consequence — the number already
+    // leads at 200px+, printing it twice was the v0 defect
     const plateW = layout === 'C'
-      ? bigW + subW + 190
+      ? subW + 128
       : Math.max(bigW, subW) + 110;
     const plateH = layout === 'C' ? 150 : 225;
     // A/B: bottom-right (the scan ends on the number; the top-right
@@ -485,12 +482,10 @@ export function drawThumbnail(
     ctx.fillStyle = GOLDD; // WR: champagne numeral on the cream plate
     ctx.textAlign = 'left';
     if (layout === 'C') {
-      // C: the number already leads — the plate repeats the number small
-      // over its completion so the pair reads as ONE lockup
-      ctx.fillText(v.badge.big, bx + 52, by + 78);
+      // R7: the consequence alone — the giant number above IS the stat
       setFont(ctx, subSize, 600, FONT_UI);
       ctx.fillStyle = '#3E4E70';
-      ctx.fillText(sub, bx + 52 + bigW + 36, by + 74);
+      ctx.fillText(sub, bx + 52, by + 84);
     } else {
       ctx.fillText(v.badge.big, bx + 52, by + 128);
       setFont(ctx, subSize, 600, FONT_UI);
@@ -507,7 +502,10 @@ export function drawThumbnail(
   // the tag moves top-right; layout A already carries the giant K, the
   // tag stays for family consistency.)
   {
-    const kx = layout === 'C' ? W - 84 - 60 : 84, ky = 116, ks = 54;
+    // R7 fix ("the R logo clips the corner"): the tag parks INSIDE the 8%
+    // crop-safe margin (1280·0.08 = 102px) — the diagonal leg can never
+    // cross the YouTube crop line
+    const kx = layout === 'C' ? W - 190 : 84, ky = 116, ks = 54;
     ctx.save();
     ctx.strokeStyle = GOLD;
     ctx.lineWidth = 10;

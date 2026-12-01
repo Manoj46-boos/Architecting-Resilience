@@ -13,7 +13,7 @@ import {
   roundRect, glowBlob, FONT_DISPLAY, FONT_UI, TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP,
 } from './theme';
 import { impactRing, sparkles, subjectHalo, microShake, drawK3D } from './effects';
-import { registerRect, registerText } from './collision';
+import { registerRect, registerText, declareHostContact } from './collision';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
 import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
@@ -68,7 +68,7 @@ export function custodySplitScene(g: SceneCtx): void {
       ctx.fillStyle = PALETTE.inkDeep;
       ctx.font = `700 ${TYPE_FLOOR + 8}px ${FONT_DISPLAY}`;
       const lines = wrapText(ctx, C.status, cw - 68, TYPE_FLOOR + 8, 700);
-      lines.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 34, cy + 134 + li * 54));
+      lines.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 34, cy + 130 + li * 58));
     }
     // the body
     const bp = clamp01((t - 1250 - i * 300) / 560);
@@ -77,25 +77,26 @@ export function custodySplitScene(g: SceneCtx): void {
       ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
       ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
       const bl = wrapText(ctx, C.body, cw - 68, LABEL_FLOOR, 400);
-      bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 34, cy + 214 + li * 40));
+      bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 34, cy + 228 + li * 40));
     }
     // the chips
     C.chips.forEach((ch, k) => {
       const kp = clamp01((t - 1700 - k * 320 - i * 200) / 520);
       if (kp <= 0) return;
       ctx.globalAlpha = cp * kp;
-      qChip(ctx, ch, cx + 34, cy + chh - 128 + k * 68, { tone: C.tone, size: 29 });
+      qChip(ctx, ch, cx + 34, cy + chh - 142 + k * 68, { tone: C.tone });
     });
     ctx.restore();
     registerRect(`cust:card${i}`, cx, cy, cw, chh);
   });
 
-  // the vs divider
+  // the vs divider — crop-verify fix: the badge centered at W*0.5 sat ON
+  // card 2's body text; it now centers on the actual gap between the cards
   const dp = clamp01((t - 700) / 600);
   if (dp > 0) {
     ctx.save();
     ctx.globalAlpha = dp;
-    const vx = W * 0.5;
+    const vx = x0 + cw + (W * 0.03) / 2 + 1;
     ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
     ctx.lineWidth = 2.5;
     ctx.setLineDash([10, 10]);
@@ -122,8 +123,8 @@ export function custodySplitScene(g: SceneCtx): void {
   sourceTag(ctx, W, (s as { source?: string }).source, 1002);
   sideHost(g, W * 0.86, {
     gesture: s.swiss ? 'heroExplain' : 'present',
-    seed: 24, rig: 1.50, faceDir: 'left',
-    pointAt: { x: x0 + cw, y: cy, w: cw, h: chh, hand: 'point', enforce: false },
+    seed: 24, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.64, // S5: walked entrance + presence-band rig
+    pointAt: { x: x0 + cw, y: cy, w: cw, h: chh, hand: 'point', enforce: false, touch: true },
   });
   registerHeroObject(g.s.sceneKey, 'two-contracts', cw * 2 + W * 0.05, chh, W, H);
 }
@@ -196,7 +197,10 @@ export function productLayersScene(g: SceneCtx): void {
     ctx.fillText(L.name, lx + 32, ly + 44);
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
     ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
-    ctx.fillText(L.body, lx + 32, ly + 92);
+    // crop-verify fix: the longest body ran past the card's right edge —
+    // it wraps to the card's interior (2 rows fit the 146px card)
+    const bodyLines = wrapText(ctx, L.body, lw - 64, LABEL_FLOOR, 400);
+    bodyLines.forEach((ln: string, li: number) => ctx.fillText(ln, lx + 32, ly + 88 + li * 38));
     ctx.restore();
     registerRect(`prod:layer${i}`, lx, ly, lw, lh);
   });
@@ -206,11 +210,17 @@ export function productLayersScene(g: SceneCtx): void {
   if (vp > 0) {
     ctx.save();
     ctx.globalAlpha = vp;
-    qChip(ctx, 'ONE BALANCE — SEVERAL DIFFERENT LEGAL RISKS', W * 0.5, 640, { tone: 'down', align: 'center', size: 32 });
+    // crop-verify fix: y=640 plated the third layer card — the chip owns
+    // the band BELOW the card stack (691+)
+    qChip(ctx, 'ONE BALANCE — SEVERAL DIFFERENT LEGAL RISKS', W * 0.5, 726, { tone: 'down', align: 'center' });
     ctx.restore();
   }
 
-  sideHost(g, W * 0.86, { gesture: 'pointL', seed: 27, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.855, {
+    gesture: 'pointL', seed: 27, rig: 1.45, faceDir: 'left',
+    // R1: the layer fan's near card is the contact target
+    pointAt: { x: W * 0.415, y: H * 0.175, w: W * 0.39, h: H * 0.5, hand: 'point', touch: true },
+  });
   registerHeroObject(g.s.sceneKey, 'product-layers', W * 0.46, H * 0.5, W, H);
 }
 
@@ -223,7 +233,7 @@ export function at1TimelineScene(g: SceneCtx): void {
 
   // the bond certificate
   const cp = clamp01((t - 180) / 640);
-  const cx = W * 0.5, cy = H * 0.195;
+  const cx = W * 0.5, cy = H * 0.21; // review fix: clears the top-band chip (112-170)
   if (cp > 0) {
     ctx.save();
     ctx.globalAlpha = cp;
@@ -240,9 +250,9 @@ export function at1TimelineScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('ADDITIONAL TIER 1 BONDS', cx, cy - 14);
-    ctx.fillStyle = '#57637E';
-    ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
-    ctx.fillText('a familiar bank name \u00b7 contractual write-down provisions', cx, cy + 30);
+    // S5-adjacent (triple-stated timeline): the certificate's sub-line
+    // restated event 1's note word-for-word — the timeline now says it
+    // once, on the event card itself.
     ctx.restore();
     registerRect('at1:cert', cx - 340, cy - 54, 680, 108);
   }
@@ -304,16 +314,19 @@ export function at1TimelineScene(g: SceneCtx): void {
       ctx.arc(ex, tlY, 6 * pop, 0, Math.PI * 2);
       ctx.fill();
     }
-    // the stem + card (alternating above/below)
+    // the stem + card (alternating above/below) — review fix 2: cards grow
+    // to 480 wide / 240 (above) & 180 (below); the WHAT and NOTE each own
+    // their rows at the label floor; the below card carries WHAT only (its
+    // note was the third restatement of the caveat chip — de-triple-stated)
     const above = i % 2 === 0;
-    const cardY = above ? tlY - 202 : tlY + 42;
+    const cardY = above ? tlY - 274 : tlY + 36;
     ctx.strokeStyle = rgba(tn, 0.6);
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(ex, tlY + (above ? -18 : 18));
-    ctx.lineTo(ex, above ? cardY + 160 : cardY);
+    ctx.lineTo(ex, above ? cardY + 210 : cardY);
     ctx.stroke();
-    const cw = 360, chh = above ? 168 : 142;
+    const cw = 480, chh = above ? 240 : 180;
     const cx2 = Math.min(Math.max(ex - cw / 2, W * 0.05), W * 0.80 - cw);
     ctx.translate(0, (1 - pop) * 26);
     card(ctx, cx2, cardY, cw, chh, { r: 14, tint: tn });
@@ -323,13 +336,17 @@ export function at1TimelineScene(g: SceneCtx): void {
     ctx.textBaseline = 'middle';
     ctx.fillText(E.when, cx2 + 26, cardY + 36);
     ctx.fillStyle = PALETTE.ink;
-    ctx.font = `600 ${TYPE_FLOOR - 2}px ${FONT_UI}`;
-    const wl = wrapText(ctx, E.what, cw - 52, TYPE_FLOOR - 2, 600);
-    wl.forEach((ln: string, li: number) => ctx.fillText(ln, cx2 + 26, cardY + 78 + li * 40));
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.font = `400 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
-    const nl = wrapText(ctx, E.note, cw - 52, LABEL_FLOOR - 4, 400);
-    nl.forEach((ln: string, li: number) => ctx.fillText(ln, cx2 + 26, cardY + chh - 44 + li * 32));
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    const wl = wrapText(ctx, E.what, cw - 52, LABEL_FLOOR, 600);
+    wl.forEach((ln: string, li: number) => ctx.fillText(ln, cx2 + 26, cardY + 78 + li * 38));
+    if (above) {
+      // the note — bottom-anchored, capped at two rows, clear of the what
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+      const nl = wrapText(ctx, E.note, cw - 52, LABEL_FLOOR, 400).slice(0, 2);
+      const noteTop = Math.max(cardY + 78 + wl.length * 38 + 34, cardY + chh - 44 - (nl.length - 1) * 36);
+      nl.forEach((ln: string, li: number) => ctx.fillText(ln, cx2 + 26, noteTop + li * 36));
+    }
     ctx.restore();
     registerRect(`at1:ev${i}`, cx2, cardY, cw, chh);
     if (i === 1 && t > E.t0 && t < E.t0 + 300) impactRing(ctx, ex, tlY, t, E.t0, 140, 1.6, tn);
@@ -340,14 +357,22 @@ export function at1TimelineScene(g: SceneCtx): void {
   if (kp > 0) {
     ctx.save();
     ctx.globalAlpha = kp;
-    // UP-9: the chip sat at y=640 — INSIDE event-2's below-line card
-    // (603–745). It now sits below the cards, clear of the caption band.
-    qChip(ctx, 'DO NOT PRESENT THE WRITE-DOWN AS A FINAL JUDICIAL OUTCOME — THE DISPUTE CONTINUED', W * 0.42, 792, { tone: 'gold', align: 'center', size: 26 });
+    // UP-9 + review fix: the chip rode the below-cards' band (640→792→800
+    // all grazed a card or the caption pill). It owns the free TOP band,
+    // left of the certificate.
+    qChip(ctx, 'DO NOT PRESENT THE WRITE-DOWN AS A FINAL JUDICIAL OUTCOME — THE DISPUTE CONTINUED', W * 0.44, 112, { tone: 'gold', align: 'center', size: 30 }); // 30px warn band: the disclaimer chip fits the free top band with camera margin
     ctx.restore();
   }
 
-  sourceTag(ctx, W, (s as { source?: string }).source, 1002);
-  sideHost(g, W * 0.83, { gesture: 'pointL', seed: 30, rig: 1.50, faceDir: 'left' });
+  // review fix: the tag rode y=1002 (caption pill band) → top band → now
+  // the free bottom-right band, clear of the below-card (778) and the pill
+  sourceTag(ctx, W, (s as { source?: string }).source, 830); // review fix: 812 plate grazed the below-card edge
+  sideHost(g, W * 0.84, {
+    gesture: 'pointL', seed: 30, rig: 1.45, faceDir: 'left',
+    // R1: the timeline band is the contact target (the near hand points at
+    // the spine — the content this scene IS)
+    pointAt: { x: tlX0, y: tlY - 90, w: tlX1 - tlX0, h: 180, hand: 'point', touch: true },
+  });
   registerHeroObject(g.s.sceneKey, 'at1-timeline', tlX1 - tlX0, H * 0.5, W, H);
 }
 
@@ -377,13 +402,13 @@ export function controlChecklistScene(g: SceneCtx): void {
   wrBg(g, 'up');
   wrKicker(ctx, 'WHAT YOU CAN ACTUALLY CONTROL', W * 0.07, H * 0.152, t);
 
-  const cw = W * 0.35, chh = H * 0.25;
+  const cw = W * 0.35, chh = H * 0.27;
   CONTROLS.forEach((C, i) => {
     const col = i % 2, row = Math.floor(i / 2);
     const cp = clamp01((t - 260 - i * 420) / 720);
     if (cp <= 0) return;
     const cx = W * 0.075 + col * (cw + W * 0.03);
-    const cy = H * 0.175 + row * (chh + H * 0.035);
+    const cy = H * 0.16 + row * (chh + H * 0.035);
     ctx.save();
     ctx.globalAlpha = cp;
     ctx.translate(0, (1 - easeOutBack(cp)) * 44);
@@ -430,7 +455,13 @@ export function controlChecklistScene(g: SceneCtx): void {
     registerRect(`ctrl:${i}`, cx, cy, cw, chh);
   });
 
-  sideHost(g, W * 0.86, { gesture: 'count3', seed: 33, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.865, {
+    gesture: 'count3', seed: 33, rig: 1.45, faceDir: 'left',
+    // R1: the count gesture's near hand lands ON the grid's near edge —
+    // the arm no longer clips the cards (the touch is declared)
+    pointAt: { x: W * 0.075, y: H * 0.16, w: cw * 2 + W * 0.03, h: chh * 2 + H * 0.035, hand: 'point', touch: true },
+  });
+  declareHostContact('ctrl:2', 'ctrl:3');
   registerHeroObject(g.s.sceneKey, 'control-grid', cw * 2 + W * 0.03, chh * 2 + H * 0.035, W, H);
 }
 
@@ -522,8 +553,10 @@ export function exposureTriageScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     R.name.split('\n').forEach((ln, li) => ctx.fillText(ln, rx + rw / 2, ry + 176 + li * 44));
-    // the "?" — each risk is a question to answer
-    const qp = clamp01((t - 1300 - i * 260) / 480);
+    // the "?" — each risk is a question to answer (S5 fix: the reveal
+    // moves to the row's own entrance cadence — the cards read finished
+    // from the first glance, not icon-only for seconds)
+    const qp = clamp01((t - 900 - i * 180) / 480);
     if (qp > 0) {
       ctx.globalAlpha = rp * qp;
       ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.85);
@@ -539,11 +572,15 @@ export function exposureTriageScene(g: SceneCtx): void {
   if (vp > 0) {
     ctx.save();
     ctx.globalAlpha = vp;
-    qChip(ctx, 'DIFFERENT PROBLEMS CALL FOR DIFFERENT TOOLS', W * 0.5, 640, { tone: 'gold', align: 'center', size: 32 });
+    qChip(ctx, 'DIFFERENT PROBLEMS CALL FOR DIFFERENT TOOLS', W * 0.5, 640, { tone: 'gold', align: 'center' });
     ctx.restore();
   }
 
-  sideHost(g, W * 0.86, { gesture: 'present', seed: 36, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.855, {
+    gesture: 'present', seed: 36, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.63, // S5: walked entrance
+    // R1: the triage card run is the contact target
+    pointAt: { x: x0, y: ry, w: rw * 4 + gap * 3, h: rh, hand: 'point', touch: true },
+  });
   registerHeroObject(g.s.sceneKey, 'triage-cards', rw * 4 + gap * 3, rh, W, H);
 }
 
@@ -567,27 +604,36 @@ export function protectionLadderScene(g: SceneCtx): void {
     const lp = clamp01((t - 260 - i * 480) / 760);
     if (lp <= 0) return;
     const lx = x0 + i * (sw + W * 0.010);
-    const lh = H * 0.24 + i * H * 0.075;
+    // review fix: the steps deepen (0.24H → 0.30H base, 0.075H → 0.068H
+    // rise) — every step now holds its multi-line name AND its note inside
+    // the bar at the label floor
+    const lh = H * 0.30 + i * H * 0.068;
     const ly = baseY - lh;
     ctx.save();
     ctx.globalAlpha = lp;
     ctx.translate(0, (1 - easeOutBack(lp)) * 70);
     card(ctx, lx, ly, sw, lh, { r: 14 });
-    // step number on the riser
+    // step number on the riser — S5 fix: Fraunces' '1' reads as a roman
+    // 'I' beside 2/3/4; the numerals join the UI face (one numbering system)
     ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.85);
-    ctx.font = `700 ${TYPE_FLOOR + 10}px ${FONT_DISPLAY}`;
+    ctx.font = `700 ${TYPE_FLOOR + 10}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(i + 1), lx + sw / 2, ly + 44);
-    // the step name
+    // the step name — wraps to the bar's own width at the label floor
+    // (S2-class fix: 'PLAN OWNERSHIP' at 38px overran the 269px bar)
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.font = `700 ${TYPE_FLOOR - 2}px ${FONT_UI}`;
-    L.step.split('\n').forEach((ln, li) => ctx.fillText(ln, lx + sw / 2, ly + 100 + li * 40));
-    // the note
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.font = `400 ${LABEL_FLOOR - 2}px ${FONT_UI}`;
-    const nl = wrapText(ctx, L.note, sw - 40, LABEL_FLOOR - 2, 400);
-    nl.forEach((ln: string, li: number) => ctx.fillText(ln, lx + sw / 2, ly + lh - 60 + li * 32));
+    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+    const stepLines = L.step.split('\n').flatMap((ln: string) => wrapText(ctx, ln, sw - 28, LABEL_FLOOR, 700));
+    stepLines.forEach((ln: string, li: number) => ctx.fillText(ln, lx + sw / 2, ly + 100 + li * 40));
+    // the note — label floor, full ink (S3: was 32px inkSoft); placed BELOW
+    // the (possibly multi-line) name with a guaranteed gap (review fix:
+    // 2-line names + bottom-anchored notes collided on the short steps)
+    ctx.fillStyle = rgba(PALETTE.ink, 0.88);
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    const nl = wrapText(ctx, L.note, sw - 32, LABEL_FLOOR, 600);
+    const nlY0 = Math.max(ly + 100 + stepLines.length * 40 + 30, ly + lh - 44 - (nl.length - 1) * 36);
+    nl.forEach((ln: string, li: number) => ctx.fillText(ln, lx + sw / 2, nlY0 + li * 36));
     ctx.restore();
     registerRect(`ladder:${i}`, lx, ly, sw, lh);
   });
@@ -600,29 +646,57 @@ export function protectionLadderScene(g: SceneCtx): void {
   ctx.stroke();
 
   // the caveat — none before the problem is defined (suppressed on the
-  // costs variant: the cost chips own that band)
+  // costs variant: the costs card owns that band)
   if (!s.costs) {
   const cp = clamp01((t - 2500) / 620);
   if (cp > 0) {
     ctx.save();
     ctx.globalAlpha = cp;
-    qChip(ctx, 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED', W * 0.47, 118, { tone: 'down', size: 28 });
+    qChip(ctx, 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED', W * 0.40, 118, { tone: 'down' });
     ctx.restore();
   }
   }
 
-  // the costs variant
+  // the costs variant — one list card in the right corridor (the five
+  // costs at the label floor; the old 24px chips read as filler at feed
+  // scale and their 34px forms no longer fit the corridor as chips)
   if (s.costs) {
-    const costs = ['TRUSTEE FEES', 'LEGAL REVIEW', 'TAX FILINGS', 'DISTRIBUTION RESTRICTIONS', 'INSURANCE EXCLUSIONS'];
-    costs.forEach((c, i) => {
-      const kp = clamp01((t - 500 - i * 240) / 500);
-      if (kp <= 0) return;
-      qChip(ctx, c, W * 0.685, 236 + i * 66, { tone: 'down', size: 24 });
-      void kp;
-    });
+    const kpc = clamp01((t - 500) / 620);
+    if (kpc > 0) {
+      ctx.save();
+      ctx.globalAlpha = kpc;
+      const kx = W * 0.665, ky = H * 0.30, kw = 320, kh = H * 0.40;
+      registerRect('ladder:costs', kx, ky, kw, kh);
+      card(ctx, kx, ky, kw, kh, { r: 16 });
+      ctx.fillStyle = PALETTE.down;
+      ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('WHAT IT COSTS', kx + 26, ky + 40);
+      ctx.strokeStyle = rgba(PALETTE.down, 0.5);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(kx + 26, ky + 66);
+      ctx.lineTo(kx + kw - 26, ky + 66);
+      ctx.stroke();
+      const costs = ['TRUSTEE FEES', 'LEGAL REVIEW', 'TAX FILINGS', 'DISTRIBUTION RESTRICTIONS', 'INSURANCE EXCLUSIONS'];
+      let cyy = ky + 108;
+      for (const c of costs) {
+        ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+        ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+        const lines = wrapText(ctx, c, kw - 64, LABEL_FLOOR, 600);
+        lines.forEach((ln: string) => { ctx.fillText(ln, kx + 26, cyy); cyy += 38; });
+        cyy += 26;
+      }
+      ctx.restore();
+    }
   }
 
-  sideHost(g, W * 0.86, { gesture: 'heroPoint', seed: 39, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.86, {
+    gesture: 'heroPoint', seed: 39, rig: 1.45, faceDir: 'left',
+    // R1: the staircase run is the contact target
+    pointAt: { x: x0, y: baseY - H * 0.40, w: sw * 4 + W * 0.033, h: H * 0.40, hand: 'point', touch: true },
+  });
   registerHeroObject(g.s.sceneKey, 'protection-ladder', sw * 4, H * 0.5, W, H);
 }
 
@@ -683,20 +757,42 @@ export function legitLineScene(g: SceneCtx): void {
     ctx.restore();
   }
 
+  // S5 fix (floating timeline band): two hairline connectors drop from the
+  // cards' bottoms to the look-back band — the band is tied to the content
+  // it explains, not floating detached below it
+  if (s.lookback) {
+    const cnp = clamp01((t - 1600) / 700);
+    if (cnp > 0) {
+      ctx.save();
+      ctx.globalAlpha = cnp * 0.55;
+      ctx.strokeStyle = PALETTE.inkFaint;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 10]);
+      for (const S2x of [W * 0.07 + cw / 2, W * 0.44 + cw / 2]) {
+        ctx.beginPath();
+        ctx.moveTo(S2x, cy + chh + 8);
+        ctx.lineTo(S2x, H * 0.64 - 12);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
   // the ten-year look-back bar
   if (s.lookback) {
     const lb = clamp01((t - 1600) / 900);
     if (lb > 0) {
-      const by = H * 0.64, bx0 = W * 0.07, bx1 = W * 0.80;
+      const by = H * 0.64, bx0 = W * 0.07, bx1 = W * 0.72; // review fix: the YR-10 tick + marker sat under the host's leg corridor
       ctx.save();
       ctx.globalAlpha = lb;
-      // the bracket
+      // the bracket — S2 fix: stops 6px short of the final tick (the
+      // dashed run no longer bleeds through the 10-year marker itself)
       ctx.strokeStyle = rgba(PALETTE.down, 0.8);
       ctx.lineWidth = 3;
       ctx.setLineDash([12, 9]);
       ctx.beginPath();
       ctx.moveTo(bx0, by);
-      ctx.lineTo(bx0 + (bx1 - bx0) * easeInOutSine(lb), by);
+      ctx.lineTo(bx0 + (bx1 - bx0 - 6) * easeInOutSine(lb), by);
       ctx.stroke();
       ctx.setLineDash([]);
       // the claim node
@@ -710,8 +806,8 @@ export function legitLineScene(g: SceneCtx): void {
       ctx.textBaseline = 'middle';
       ctx.fillText('A CLAIM ARISES', bx0 + 6, by - 34);
       // year ticks
-      ctx.fillStyle = rgba(PALETTE.inkFaint, 0.9);
-      ctx.font = `400 ${LABEL_FLOOR - 6}px ${FONT_UI}`;
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       for (let yr = 2; yr <= 10; yr += 2) {
         const yx = bx0 + (bx1 - bx0) * (yr / 10);
@@ -743,13 +839,15 @@ export function legitLineScene(g: SceneCtx): void {
       if (ip > 0) {
         ctx.globalAlpha = lb * ip;
         ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-        ctx.font = `400 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
+        ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
         ctx.textAlign = 'center';
         // UP-8: was drawn at by-44 — the SAME band as 'A CLAIM ARISES'
         // (by-34) and 'THE TEN-YEAR LOOK-BACK' (by-34): three full text
         // layers printed over each other. The intent line moves BELOW the
-        // tick labels, clear of every other element.
-        ctx.fillText('when the statutory conditions are met — including actual intent to hinder, delay or defraud a creditor', (bx0 + bx1) / 2, by + 78);
+        // tick labels, clear of every other element — and wraps to the
+        // band's usable width (S2 systemic rule).
+        const intentLines = wrapText(ctx, 'when the statutory conditions are met — including actual intent to hinder, delay or defraud a creditor', (bx1 - bx0), LABEL_FLOOR, 600);
+        intentLines.forEach((ln: string, li: number) => ctx.fillText(ln, (bx0 + bx1) / 2, by + 78 + li * 42));
       }
       ctx.restore();
     }
@@ -760,14 +858,21 @@ export function legitLineScene(g: SceneCtx): void {
     if (np > 0) {
       ctx.save();
       ctx.globalAlpha = np;
-      qChip(ctx, 'NOT AUTOMATICALLY INVALID', W * 0.25, 640, { tone: 'up', align: 'center', size: 28 });
-      qChip(ctx, 'NOT AUTOMATICALLY SAFE AT YEAR TEN', W * 0.60, 640, { tone: 'down', align: 'center', size: 28 });
+      qChip(ctx, 'NOT AUTOMATICALLY INVALID', W * 0.17, 640, { tone: 'up', align: 'center' });
+      qChip(ctx, 'NOT AUTOMATICALLY SAFE AT YEAR TEN', W * 0.53, 640, { tone: 'down', align: 'center' });
       ctx.restore();
     }
   }
 
-  sourceTag(ctx, W, (s as { source?: string }).source, 1002);
-  sideHost(g, W * 0.86, { gesture: 'crossed', seed: 42, rig: 1.50, faceDir: 'left' });
+  // S2 fix ("source line clipped at frame bottom"): the tag rode y=1002 —
+  // inside the caption pill's band. It parks at the foot of the look-back
+  // band, clear of both the pill and the timeline.
+  sourceTag(ctx, W, (s as { source?: string }).source, 864);
+  sideHost(g, W * 0.855, {
+    gesture: 'crossed', seed: 42, rig: 1.45, faceDir: 'left',
+    // R1: the two side cards' run is the contact target
+    pointAt: { x: W * 0.07, y: cy, w: cw * 2 + W * 0.03, h: chh, hand: 'point', touch: true },
+  });
   registerHeroObject(g.s.sceneKey, 'bright-line', cw * 2, chh, W, H);
 }
 
@@ -809,42 +914,52 @@ export function caseFileScene(g: SceneCtx): void {
     ctx.fillStyle = '#1F2A40';
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.fillText('179 F.3d 1228 \u00b7 NINTH CIRCUIT \u00b7 1999', fx + 40, fy + 64);
-    // the facts — document lines
+    // the facts — document lines (S3/density fix: each fact wraps to the
+    // folder's own width at 36px with measured leading — no overrun past
+    // the folder's right edge, no dense single-line wall)
     const facts = [
       ['the trust was created BEFORE the telemarketing scheme', 'up'],
       ['a U.S. court ordered repatriation of the assets', 'gold'],
       ['the settlors: the structure made compliance "impossible"', 'down'],
       ['the Ninth Circuit AFFIRMED the civil-contempt finding', 'down'],
     ];
+    let factY = fy + 128;
     facts.forEach(([line, tone], i) => {
-      const lp = clamp01((t - 900 - i * 520) / 560);
-      if (lp <= 0) return;
+      const lp = clamp01((t - 900 - i * 620) / 560);
+      if (lp <= 0) { factY += 74; return; }
       ctx.globalAlpha = fp * lp;
-      const ly = fy + 130 + i * 66;
       // the fact marker
       ctx.fillStyle = tone === 'up' ? PALETTE.up : tone === 'gold' ? PALETTE.gold : PALETTE.down;
+      const fl = wrapText(ctx, String(line).toUpperCase(), fw - 96, LABEL_FLOOR + 2, 400);
+      const markY = factY + (fl.length - 1) * 19;
       ctx.beginPath();
-      ctx.arc(fx + 54, ly, 6, 0, Math.PI * 2);
+      ctx.arc(fx + 54, markY, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#26324B';
       ctx.font = `400 ${LABEL_FLOOR + 2}px ${FONT_UI}`;
       ctx.textAlign = 'left';
-      ctx.fillText(String(line).toUpperCase(), fx + 78, ly);
-      registerText(`case:fact${i}`, fx + 40, ly - 22, fw - 80, 44);
+      ctx.textBaseline = 'middle';
+      fl.forEach((ln: string, li: number) => ctx.fillText(ln, fx + 78, factY + li * 38));
+      registerText(`case:fact${i}`, fx + 40, factY - 22, fw - 80, fl.length * 38 + 8);
+      factY += fl.length * 38 + 36;
     });
     ctx.restore();
     registerRect('case:folder', fx, fy - 26, fw, fh + 26);
   }
 
   // the verdict — the offshore location did not remove the court's power
+  // S2 fix: the stamp parked at W*0.72 — its plate ran past the folder's
+  // right edge and near the frame edge. It now centers on the folder
+  // itself (fully inside), with a tamed pop so it can never clip on the
+  // entry scale.
   const vp = clamp01((t - 3200) / 640);
   if (vp > 0) {
     ctx.save();
     ctx.globalAlpha = vp;
-    const vx = W * 0.72, vy = H * 0.37;
+    const vx = W * 0.325, vy = H * 0.33;
     ctx.translate(vx, vy);
     ctx.rotate(-0.05);
-    const k = 1 + (1 - easeOutBack(vp)) * 0.5;
+    const k = 1 + (1 - easeOutBack(vp)) * 0.25;
     ctx.scale(k, k);
     ctx.font = `700 ${TYPE_FLOOR + 2}px ${FONT_DISPLAY}`;
     const txt = 'THE OFFSHORE LOCATION DID NOT\nREMOVE THE COURT\u2019S POWER\nOVER THE PEOPLE BEFORE IT';
@@ -863,11 +978,15 @@ export function caseFileScene(g: SceneCtx): void {
     lines.forEach((l, li) => ctx.fillText(l, 0, -52 + li * 52));
     ctx.restore();
     if (t > 3200 && t < 3480) microShake(t, 3200, 10);
-    impactRing(ctx, W * 0.68, H * 0.36, t, 3200, 240, 1.5, PALETTE.down);
+    impactRing(ctx, W * 0.325, H * 0.33, t, 3200, 240, 1.5, PALETTE.down);
   }
 
   sourceTag(ctx, W, (s as { source?: string }).source, 1002);
-  sideHost(g, W * 0.86, { gesture: 'serious', seed: 45, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.855, {
+    gesture: 'serious', seed: 45, rig: 1.45, faceDir: 'left',
+    // R1: the case folder is the contact target
+    pointAt: { x: fx, y: fy, w: fw, h: fh, hand: 'point', touch: true },
+  });
   registerHeroObject(g.s.sceneKey, 'case-file', fw, fh, W, H);
 }
 
@@ -920,13 +1039,18 @@ export function counselQuestionsScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     String(L.head).split('\n').forEach((ln, li) => ctx.fillText(ln, lx + 34, ly + 108 + li * 48));
-    // the ruled lines
+    // S5 fix ("ruled blank lines read as a broken card"): the letter's own
+    // note rides ON the top rule as its one-line body — a SHORT letter,
+    // not a blank form; two rules only, and the signature closes it.
+    ctx.fillStyle = L.tone === 'gold' ? PALETTE.goldDeep : '#33415C';
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.fillText(String(L.note).toUpperCase(), lx + 34, ly + 238);
     ctx.strokeStyle = rgba('#8C8474', 0.35);
     ctx.lineWidth = 1.5;
-    for (let r = 0; r < 5; r++) {
+    for (let r = 0; r < 2; r++) {
       ctx.beginPath();
-      ctx.moveTo(lx + 34, ly + 200 + r * 34);
-      ctx.lineTo(lx + L.w - 34, ly + 200 + r * 34);
+      ctx.moveTo(lx + 34, ly + 284 + r * 34);
+      ctx.lineTo(lx + L.w - 34, ly + 284 + r * 34);
       ctx.stroke();
     }
     // the signature scribble
@@ -938,10 +1062,6 @@ export function counselQuestionsScene(g: SceneCtx): void {
     ctx.bezierCurveTo(sigx + 18, sigy - 26, sigx + 30, sigy + 18, sigx + 48, sigy - 12);
     ctx.bezierCurveTo(sigx + 60, sigy - 30, sigx + 74, sigy + 14, sigx + 96, sigy - 6);
     ctx.stroke();
-    // the note
-    ctx.fillStyle = L.tone === 'gold' ? PALETTE.goldDeep : '#57637E';
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-    ctx.fillText(L.note, lx + 34, ly + lh - 34);
     // the gold seal on the second letter
     if (L.seal) {
       const sp = clamp01((t - 1900) / 560);
@@ -977,6 +1097,10 @@ export function counselQuestionsScene(g: SceneCtx): void {
     registerRect(`counsel:letter${i}`, lx, ly, L.w, lh);
   });
 
-  sideHost(g, W * 0.86, { gesture: 'present', seed: 48, rig: 1.50, faceDir: 'left' });
+  sideHost(g, W * 0.86, {
+    gesture: 'present', seed: 48, rig: 1.45, faceDir: 'left',
+    // R1: the two letters are the contact target
+    pointAt: { x: W * 0.07, y: H * 0.20, w: W * 0.73, h: H * 0.44, hand: 'point', touch: true },
+  });
   registerHeroObject(g.s.sceneKey, 'two-letters', W * 0.87, H * 0.44, W, H);
 }
