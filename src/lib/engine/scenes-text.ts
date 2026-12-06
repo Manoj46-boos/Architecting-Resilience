@@ -10,7 +10,7 @@ import { SceneCtx, declareOnScreenHeadline } from './scene-context';
 import { reactionAt } from './scene-context';
 import { Stickman, POSES, blendPose, take } from './stickman';
 import { pivotTakeStart } from './pivots';
-import { HERO } from './perception';
+import { HERO, AMP } from './perception';
 import { drawStickmanV2 } from './stickman-v2';
 import { wrapText } from './charts';
 import { registerRect, registerText } from './collision';
@@ -142,6 +142,54 @@ export function bigTextScene(g: SceneCtx): void {
     }
     ctx.restore();
   }
+  // ── R7 (critique rank 7 — STATEMENT DENSITY FOR EVERY BEAT) ────────────────
+  // The dotPayoff field above populates the statement's lower band, but it
+  // fires only when a beat passes the prop — none does, so every bigText
+  // beat shipped the same dead band under the underline (VLM: 55-60%
+  // background on the slam frames). The band now carries the film's OWN
+  // argument on every statement beat: the four-layer framework rail —
+  // 01 JURISDICTION · 02 CUSTODY · 03 PROTECTION · 04 LIQUIDITY (the same
+  // chips the hook promises in the first 30 seconds) with the statement's
+  // OWN layer lit, so the rail also reads as progress through the film's
+  // spine (ch1/ch6: all four lit — the overview and the synthesis).
+  // Content-keyed, not invented data: the chapter IS the content. Static
+  // furniture register (same as dotPayoff): behind every content rect by
+  // construction, never guard-registered, rides the camera. Keyed to the
+  // BEAT clock (g.t) so entrances fire once per beat — a 12s-cap re-split
+  // never replays them. Band y 680-744 clears the 2-row pill (top 808) at
+  // the dolly's 1.22 end state: 744 design px → 793 screen px.
+  {
+    const LAYERS = ['JURISDICTION', 'CUSTODY', 'PROTECTION', 'LIQUIDITY'];
+    const lit = g.chapterIdx === 1 ? 0 : g.chapterIdx === 2 ? 1
+      : g.chapterIdx === 3 ? 2 : g.chapterIdx === 4 ? 3 : -1;
+    const chipW = 360, chipH = 64, gap = 40;
+    const x0 = (W - (4 * chipW + 3 * gap)) / 2;
+    const y0 = 680;
+    LAYERS.forEach((nm, i) => {
+      const rp = clamp01((t - 900 - i * 140) / 380);
+      if (rp <= 0) return;
+      const cx = x0 + i * (chipW + gap);
+      const on = lit < 0 || lit === i;
+      ctx.save();
+      ctx.globalAlpha = rp * (on ? 0.96 : 0.8);
+      ctx.translate(0, (1 - easeOutCubic(rp)) * 14);
+      ctx.fillStyle = rgba('#1B2A45', on ? 0.95 : 0.72);
+      roundRect(ctx, cx, y0, chipW, chipH, 12);
+      ctx.fill();
+      ctx.lineWidth = on ? 2.5 : 1.5;
+      ctx.strokeStyle = on ? rgba(PALETTE.gold, 0.85) : rgba(PALETTE.gold, 0.3);
+      roundRect(ctx, cx, y0, chipW, chipH, 12);
+      ctx.stroke();
+      setFont(ctx, 34, 700);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = on ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.55);
+      ctx.fillText(String(i + 1).padStart(2, '0'), cx + 26, y0 + chipH / 2 + 1);
+      ctx.fillStyle = on ? PALETTE.ink : rgba(PALETTE.inkSoft, 0.9);
+      ctx.fillText(nm, cx + 78, y0 + chipH / 2 + 1);
+      ctx.restore();
+    });
+  }
   // P1-2 (report): the lines SNAP in as ONE block (80ms + a single 260ms
   // ramp — both lines solid by ~340ms) instead of the v5 per-line fade
   // (160 + 620 stagger + 700ms ramp, full at 860ms+). Two reasons: (1) the
@@ -198,6 +246,31 @@ export function bigTextScene(g: SceneCtx): void {
           s2 -= 2;
           setFont(ctx, s2, 700, FONT_DISPLAY);
         }
+        // ── MARKET-FIT UP-1: FIT UNDER THE COMPOSITE SCALE ─────────────────
+        // The frame ships THREE stacked scales on this text: the block's own
+        // travel (0.90 → 0.90 + HERO.blockTravel = 1.12 at rest), the
+        // statement camera dolly (0.94 → 0.94 + AMP.bigTextDolly + 0.04 =
+        // 1.22 at the group's end), and the mid-scene re-split which resets
+        // the dolly and re-runs it. The old fit only guaranteed the NOMINAL
+        // width (≤1660) at scale 1.0 — at the dolly's end state the block
+        // measured 1660 × 1.12 × 1.22 ≈ 2268 design px on a 1920 frame and
+        // the words were AMPUTATED at both edges for seconds on the film's
+        // loudest beats ("THE RIGHT NOT TO B", "ONE MISSING SIGNATURE").
+        // The fit now solves for the worst-case product: the measured width
+        // × blockScaleMax × camScaleMax must fit the safe column. The grow
+        // loop above still fills the wall for short statements — it grows
+        // under the SAME product bound, so no regression on the S5 intent.
+        const BLOCK_MAX = 0.90 + HERO.blockTravel;                    // 1.12
+        const CAM_MAX = 0.94 + AMP.bigTextDolly + 0.04;               // 1.22
+        const SAFE_W = 1740; // 90px optical margin each side on the 1920 grid
+        let sFit = s2;
+        setFont(ctx, sFit, 700, FONT_DISPLAY);
+        while (ctx.measureText(ln).width * BLOCK_MAX * CAM_MAX > SAFE_W && sFit > 64) {
+          sFit -= 2;
+          setFont(ctx, sFit, 700, FONT_DISPLAY);
+        }
+        // the growth floor follows the same law: never grow past the bound
+        if (sFit < s2) s2 = sFit;
       } else {
         setFont(ctx, size, 600, FONT_DISPLAY);
       }
@@ -822,12 +895,15 @@ export function takeawaysScene(g: SceneCtx): void {
       ctx.fillText(String(i + 1), x + W * 0.09, y + 108);
       const tl0 = introTitles[i];
       if (tl0) {
-        // fit-to-two-lines: the title shrinks (28 → 22 floor) until the wrap
-        // fits two lines INSIDE the card — a dropped tail word is a defect,
-        // never a windowing choice (the house "never truncate" law).
-        let ts = 28;
+        // fit-to-two-lines: the title starts at the label FLOOR (34) and
+        // shrinks only until the wrap fits two lines INSIDE the card — a
+        // dropped tail word is a defect, never a windowing choice (the
+        // house "never truncate" law). The shrink floor rises out of the
+        // lint's hard-error band (22 -> 26): short titles ship AT the
+        // floor, long ones floor at the documented container register.
+        let ts = 34;
         let lines = wrapText(ctx, tl0, W * 0.18 - 44, ts, 600);
-        while (lines.length > 2 && ts > 22) {
+        while (lines.length > 2 && ts > 26) {
           ts -= 1;
           lines = wrapText(ctx, tl0, W * 0.18 - 44, ts, 600);
         }
@@ -1177,7 +1253,33 @@ export function commentPromptScene(g: SceneCtx): void {
   setFont(ctx, 34, 600);
   ctx.fillStyle = PALETTE.inkSoft;
   const sub = s.sub as string;
-  ctx.fillText(sub, W / 2, H * 0.42);
+  // ── MARKET-FIT UP-2: THE SUB WRAPS — IT CAN NEVER OUTRUN THE FRAME ──────
+  // The CTA beat's sub measured 1956px at 34px Inter against a 1920 frame
+  // and shipped mid-word amputated at BOTH edges ("…egal ownership · access
+  // under stress … without revealing balan…or account…"). Long strings now
+  // wrap to a centred two-line stack inside the 1660 safe column — the same
+  // wrap law charts.ts already enforces for chart labels.
+  const subW = Math.min(1660, W - 260);
+  let subLines = [sub];
+  if (ctx.measureText(sub).width > subW) {
+    const words = sub.split(/\s+/);
+    subLines = [];
+    let cur = '';
+    for (const w of words) {
+      const tryLine = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(tryLine).width <= subW || !cur) cur = tryLine;
+      else { subLines.push(cur); cur = w; }
+    }
+    if (cur) subLines.push(cur);
+    if (subLines.length > 2) { // hard cap: 2 lines — middle ellipsis, never edge amputation
+      const kept = subLines.slice(0, 2);
+      kept[1] = kept[1].replace(/ [^ ]*$/, '…');
+      subLines = kept;
+    }
+  }
+  subLines.forEach((ln, i) => {
+    ctx.fillText(ln, W / 2, H * 0.42 + i * 52);
+  });
   ctx.restore();
 
   // floating comment bubbles — v8: white cards with teal/gold borders
@@ -1387,15 +1489,17 @@ export function endScreenScene(g: SceneCtx): void {
       const bp3 = clamp01((t - 900) / 400);
       if (bp3 > 0) {
         ctx.globalAlpha *= bp3;
-        setFont(ctx, 24, 700);
+        // R9: label floor (24 -> 34) — the badge plate grows with the text
+        // and still parks clear of the plot's top boundary
+        setFont(ctx, 34, 700);
         const bt2 = '+22% · 12 mo';
         const bw2 = ctx.measureText(bt2).width;
         ctx.fillStyle = PALETTE.up;
-        roundRect(ctx, px1 - bw2 - 26, py0 - 52, bw2 + 26, 34, 17);
+        roundRect(ctx, px1 - bw2 - 30, py0 - 68, bw2 + 34, 50, 17);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'left';
-        ctx.fillText(bt2, px1 - bw2 - 13, py0 - 29);
+        ctx.fillText(bt2, px1 - bw2 - 13, py0 - 35);
         ctx.globalAlpha /= Math.max(bp3, 1e-6);
       }
     }
@@ -1598,9 +1702,10 @@ export function endScreenScene(g: SceneCtx): void {
       // the sourcing promise — the box's second line (it rides INSIDE the
       // target now: the caption band below runs the whole end beat, and a
       // promise under the pill was a promise nobody reads).
-      setFont(ctx, 24, 600);
+      // R9: label floor (24 -> 34)
+      setFont(ctx, 34, 600);
       ctx.fillStyle = rgba(PALETTE.ink, 0.62);
-      ctx.fillText('every source, linked below', bx + 104, by + 104);
+      ctx.fillText('every source, linked below', bx + 104, by + 110);
       ctx.restore();
     }
   }
@@ -1622,7 +1727,8 @@ export function endScreenScene(g: SceneCtx): void {
     setFont(ctx, 44, 700);
     ctx.fillStyle = PALETTE.ink;
     ctx.fillText(channelName.toUpperCase(), 40, 120);
-    setFont(ctx, 30, 600);
+    // R9: label floor (30 -> 34)
+    setFont(ctx, 34, 600);
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.fillText('data-driven breakdowns, every week', 40, 166);
     ctx.restore();

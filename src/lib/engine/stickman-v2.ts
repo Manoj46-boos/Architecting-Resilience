@@ -2951,37 +2951,40 @@ export function drawStickmanV2(
     ctx.save();
     ctx.translate(hand.ex + 10, hand.ey - 26);
     ctx.rotate(-0.12 + Math.sin(t / 900 + seed) * 0.02);
+    // R9: the card grows (52x64 -> 84x72 rig units) so the VALUE ships at
+    // a size the feed can read (20px rig = ~49px screen at the presenter
+    // rig) - a card the host holds is a card the viewer can read
     ctx.fillStyle = PALETTE.card;
-    roundRect(ctx, -4, -30, 52, 64, 7);
+    roundRect(ctx, -6, -34, 84, 72, 8);
     ctx.fill();
     ctx.strokeStyle = ink;
     ctx.lineWidth = 3;
-    roundRect(ctx, -4, -30, 52, 64, 7);
+    roundRect(ctx, -6, -34, 84, 72, 8);
     ctx.stroke();
     ctx.fillStyle = PALETTE.gold;
-    roundRect(ctx, 4, -20, 36, 14, 4);
+    roundRect(ctx, 2, -26, 68, 15, 4);
     ctx.fill();
-    // A3 (market review): the card carries the beat's OWN number — value
-    // first, label under the band. The grey placeholder lines retire: a
-    // card the host holds is a card the viewer can read.
+    // A3 (market review): the card carries the beat's OWN number. The grey
+    // placeholder lines retire: a card the host holds is a card the viewer
+    // can read.
+    // R9 (the type-floor sweep): the VALUE grows to a readable prop size
+    // (20px rig ≈ 29px screen at the presenter rig, shrink-fitted to the
+    // gold band with a 12px rig floor) — and the 6.5px LABEL is retired:
+    // a ~9px screen label is ghost micro-copy (the R10a class), and the
+    // full-size stat card beside him already carries it. The miniature
+    // keeps the one thing a held card must own: the number.
     if (r.holdCardData) {
       // (direct ctx.font, not setFont — this is a MINIATURE card in rig
       // units; the TYPE_FLOOR clamp would inflate the text past the plate)
-      ctx.font = '700 13px Inter, sans-serif';
-      let vSize = 13;
-      while (vSize > 8 && ctx.measureText(r.holdCardData.value).width > 40) {
+      ctx.font = '700 20px Inter, sans-serif';
+      let vSize = 20;
+      while (vSize > 14 && ctx.measureText(r.holdCardData.value).width > 66) {
         vSize -= 1;
         ctx.font = `700 ${vSize}px Inter, sans-serif`;
       }
       ctx.fillStyle = PALETTE.ink;
       ctx.textAlign = 'left';
-      ctx.fillText(r.holdCardData.value, 4, 9);
-      ctx.font = '600 6.5px Inter, sans-serif';
-      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.9);
-      const lab = r.holdCardData.label.length > 20
-        ? r.holdCardData.label.slice(0, 19) + '...'
-        : r.holdCardData.label;
-      ctx.fillText(lab, 4, 22);
+      ctx.fillText(r.holdCardData.value, 8, 2);
     } else {
       ctx.fillStyle = rgba(PALETTE.inkSoft, 0.75);
       roundRect(ctx, 4, 2, 30, 5, 2.5);

@@ -326,7 +326,14 @@ export function drawCaptions(
         ctx.fillText(w.w, -ww / 2, 0);
         ctx.restore();
       } else {
-        ctx.fillStyle = spoken ? PALETTE.ink : rgba('#8391A5', 0.9);
+        // R10a (critique S3 — KARAOKE GHOST WORDS AT THE FEED): the unsung
+        // words rode a slate blend ('#8391A5' at 0.9) that survived at 1080p
+        // but read as FADED GHOST TEXT once the feed downscaled to 320px
+        // ("defective-looking", 5+ sampled frames). The pre-read words now
+        // sit at 92% ink — AA-safe at full size AND readable after the
+        // transcode; the karaoke state itself is carried by the champagne
+        // sweep + the active-word punch, not by a big brightness gap.
+        ctx.fillStyle = spoken ? PALETTE.ink : rgba(PALETTE.ink, 0.92);
         ctx.fillText(w.w, x, y);
       }
       if (style.mode === 'karaoke' && activeW) {
@@ -488,16 +495,18 @@ export function drawChapterCard(
   ctx.stroke();
   // chapter number — goldInk (v4, audit P0-4): 30px small text needs the
   // AA-safe gold, not the display gold
-  setFont(ctx, 30, 600);
+  // R9: label floor (30 -> 34)
+  setFont(ctx, 34, 600);
   ctx.fillStyle = PALETTE.goldInk;
   ctx.textAlign = 'center';
   const kicker = `CHAPTER ${String(index).padStart(2, '0')}`;
   const kw = ctx.measureText(kicker).width;
   ctx.fillText(kicker, W / 2, H * 0.485);
-  // D-10 (100-judge dossier): the chapter's ACCENT OBJECT — the brand K
+  // D-10 (100-judge dossier): the chapter's ACCENT OBJECT — the brand D
   // mark flanks the kicker, so the transition carries the film's owned
   // object instead of type alone (the panel's "add the chapter accent" fix;
   // paired with the ghost numeral deepened 0.30 → 0.42).
+  // R8a: the flanks match the lockup's D (The Data Desk) — stem + bowl.
   const kY = H * 0.485;
   for (const side of [-1, 1]) {
     const kx = W / 2 + side * (kw / 2 + 40);
@@ -507,8 +516,9 @@ export function drawChapterCard(
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(kx - 7, kY - 12); ctx.lineTo(kx - 7, kY + 12);
-    ctx.moveTo(kx - 7, kY + 1); ctx.lineTo(kx + 6, kY - 12);
-    ctx.moveTo(kx - 7, kY + 1); ctx.lineTo(kx + 6, kY + 12);
+    ctx.moveTo(kx - 7, kY - 12);
+    ctx.quadraticCurveTo(kx + 8, kY - 11.5, kx + 7, kY);
+    ctx.quadraticCurveTo(kx + 8, kY + 11.5, kx - 7, kY + 12);
     ctx.stroke();
     ctx.restore();
   }
@@ -616,7 +626,8 @@ export function drawChapterCard(
     ctx.save();
     ctx.translate(px, sy - 148);
     ctx.rotate(-0.05);
-    setFont(ctx, 26, 700);
+    // R9: label floor (26 -> 34) — the ribbon auto-widths with the text
+    setFont(ctx, 34, 700);
     const label = `CH. ${String(index).padStart(2, '0')}`;
     const bw = ctx.measureText(label).width + 92;
     ctx.fillStyle = PALETTE.goldWash;
@@ -681,7 +692,8 @@ export function drawWatermark(
 ): void {
   ctx.save();
   ctx.globalAlpha = alpha;
-  // WR: small champagne R mark (Resilience) — stem, bowl, kicked leg
+  // R8a: small champagne D mark (The Data Desk) — stem + symmetric bowl,
+  // the same letterform the wipes/cards/monogram ship (ONE brand letter)
   ctx.translate(58, 52);
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 5;
@@ -690,10 +702,8 @@ export function drawWatermark(
   ctx.moveTo(0, -13);
   ctx.lineTo(0, 13);
   ctx.moveTo(0, -13);
-  ctx.quadraticCurveTo(15, -12, 9, -2);
-  ctx.quadraticCurveTo(13, 6, 0, 3);
-  ctx.moveTo(0, 3);
-  ctx.lineTo(13, 13);
+  ctx.quadraticCurveTo(15, -12.5, 13.5, 0);
+  ctx.quadraticCurveTo(15, 12.5, 0, 13);
   ctx.stroke();
   setFont(ctx, TYPE_FLOOR, 600); // v9 (D-07): TYPE_FLOOR 24→28, now enforced
   // B7 (market review — THE WATERMARK MUST CARRY THE BRAND): the inkSoft

@@ -595,11 +595,25 @@ export function chapterAccent(
   W: number,
   H: number,
   t: number,
-  tone: 'up' | 'down' | 'gold' | 'neutral'
+  tone: 'up' | 'down' | 'gold' | 'neutral',
+  /** R8b: which corner the accent owns this chapter — 'none' skips it
+   *  entirely (chapters whose opening frame is full on both corners;
+   *  chrome never fights content). Defaults 'right' for the chapter-card
+   *  call site, where no scene content shares the frame. */
+  side: 'left' | 'right' | 'none' = 'right'
 ): void {
   ctx.save();
-  const x = Math.min(W - 300, W * 0.84 + Math.sin(t / 7000) * 8
-    - camState.dx * (1 - BG_PARALLAX) * 0.6);
+  if (side === 'none') {
+    ctx.restore();
+    return;
+  }
+  // R8b: the corner follows the chapter's own opening staging — the LEFT
+  // corner for chapters whose right side carries the host/content column
+  // (the old fixed right corner X-rayed the exposure-map host's legs).
+  const x = side === 'left'
+    ? W * 0.155 - Math.sin(t / 7000) * 8
+    : Math.min(W - 300, W * 0.84 + Math.sin(t / 7000) * 8
+      - camState.dx * (1 - BG_PARALLAX) * 0.6);
   const y = H * 0.72 + Math.cos(t / 6000) * 6;
   if (tone === 'down') {
     // the coral GAUGE — a small dial with a needle at the chapter's mood
@@ -625,7 +639,7 @@ export function chapterAccent(
       ctx.fillRect(x - 40 + i * (bw + 12), y + 44 - bh, bw, bh);
     }
   } else {
-    // the gold K (gold chapters) / soft grey K (neutral) — the brand
+    // the gold D (gold chapters) / soft grey D (neutral) — the brand
     // object as the room's own furniture, far corner, background plane
     // C2 (market review — ONE K CONSTRUCTION): the 3D construction here
     // too — the thin outline variant is retired everywhere.
@@ -660,11 +674,15 @@ export function subjectHalo(
   ctx.fill();
 }
 
-/** WR — THE SIGNATURE R (Resilience). Round-cap strokes from one
- *  letterform: a stem, a two-arc bowl, a kicked leg. Same call contract
- *  the K construction shipped (x,y = optical centre, s = half-height), so
- *  every call site — wipes, watermarks, chapter cards, the monolith —
- *  re-brands without touching scene code. */
+/** WR — THE SIGNATURE D (The Data Desk). Round-cap strokes from one
+ *  letterform: a stem + one symmetric bowl swept top → bottom.
+ *  R8a (critique S2 — ONE BRAND LETTER): the letterform read R while the
+ *  watermark lockup said THE DATA DESK — two different brands in one
+ *  frame. Same call contract the R construction shipped (x,y = optical
+ *  centre, s = half-height, grow ramps stem → bowl), so every call site —
+ *  wipes, watermarks, chapter cards, the monolith — re-brands without
+ *  touching scene code. The bowl grows downward with its ramp: the
+ *  letter visibly FORMS as it arrives. */
 export function drawK(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -681,25 +699,18 @@ export function drawK(
   ctx.lineJoin = 'round';
   const stem = Math.min(1, grow * 2);
   const bowl = clamp01(grow * 2 - 0.6);
-  const leg = clamp01(grow * 2.2 - 1.1);
   // stem
   ctx.beginPath();
   ctx.moveTo(x, y - s * stem);
   ctx.lineTo(x, y + s * stem);
   ctx.stroke();
-  // bowl — two arcs bulging right, from the stem top back to mid-stem
+  // bowl — one continuous sweep: stem top, out to the waist, back to
+  // the stem base. Two mirrored quadratics, symmetric about the waist.
   if (bowl > 0) {
     ctx.beginPath();
     ctx.moveTo(x, y - s * bowl);
-    ctx.quadraticCurveTo(x + s * 1.18 * bowl, y - s * 1.0 * bowl, x + s * 0.74 * bowl, y - s * 0.40 * bowl);
-    ctx.quadraticCurveTo(x + s * 0.98 * bowl, y + s * 0.22 * bowl, x, y + s * 0.14 * bowl);
-    ctx.stroke();
-  }
-  // leg — the kicked diagonal from the bowl's join to the baseline
-  if (leg > 0) {
-    ctx.beginPath();
-    ctx.moveTo(x, y + s * 0.14 * leg);
-    ctx.lineTo(x + s * 1.08 * leg, y + s * 1.02 * leg);
+    ctx.quadraticCurveTo(x + s * 1.34 * bowl, y - s * 1.00 * bowl, x + s * 1.06 * bowl, y - s * 0.02 * bowl);
+    ctx.quadraticCurveTo(x + s * 1.34 * bowl, y + s * 0.96 * bowl, x, y + s * bowl);
     ctx.stroke();
   }
   ctx.restore();
@@ -873,11 +884,12 @@ export function drawK3D(
   ctx.rotate(wPh * AMP.kWobbleDeg * Math.PI / 180);
   ctx.translate(-x, -pivY);
   // the TRUE extrusion — AUDIT-ROUND-2 (fix 16): ONE fixed depth axis for
-  // all three strokes (down-left, K3D.axisDeg), the upper arm's depth
-  // foreshortened 12% (it sits "higher" in the oblique projection).
+  // all strokes (down-left, K3D.axisDeg). R8a: the D extrudes as a stem
+  // wall + the bowl's offset copies (the R's kicked leg is gone with the
+  // letterform).
   const stemF = Math.min(1, grow * 2);
-  const upArm = clamp01(grow * 2 - 0.6);
-  const dnArm = clamp01(grow * 2.2 - 1.1); // AUDIT-ROUND-3 iter-4: 2.0 -> 2.2 — the ramp now reaches FULL length at grow=1 (the old 2.0 ramp capped the lower arm at 90% forever: a truncated letterform the dark shadow walls finally exposed)
+  const upArm = clamp01(grow * 2 - 0.6); // the bowl's ramp (kept name: callers alias it)
+  const dnArm = 0; // R8a: no leg on the D — kept as 0 for the AO gate below
   // AUDIT-2 / D3: the extrusion deepens as the camera pushes (camState
   // .scale-1 rides the depth) — the letter's volume answers the lens.
   const depth = s * K3D.depthFrac * (0.9 + 0.1 * clamp01(grow)) * (0.85 + 0.15 * camState.scale);
@@ -978,10 +990,8 @@ export function drawK3D(
   // walls (straight segments); the bowl carries its depth as an offset
   // deep-champagne copy under the face (the same offset-print grammar the
   // resting letter uses, deepened along the ONE fixed axis)
+  // R8a: the D extrudes the same way — stem wall + bowl offset copies.
   extrudeStroke(ctx, x, y - s * stemF, x, y + s * stemF, W_K, depth, colLit, colShadow, dAll);
-  if (dnArm > 0) {
-    extrudeStroke(ctx, x, y + s * 0.14 * dnArm, x + s * 1.08 * dnArm, y + s * 1.02 * dnArm, W_K, depth, colLit, colShadow, dAll);
-  }
   if (upArm > 0) {
     // the bowl's depth wall — the full bowl path stroked at the depth
     // offset in the shadow tone, then again at half-offset (a stepped
@@ -989,8 +999,8 @@ export function drawK3D(
     const bowlPath = (ox: number, oy: number): void => {
       ctx.beginPath();
       ctx.moveTo(x + ox, y - s * upArm);
-      ctx.quadraticCurveTo(x + ox + s * 1.18 * upArm, y + oy - s * 1.0 * upArm, x + ox + s * 0.74 * upArm, y + oy - s * 0.40 * upArm);
-      ctx.quadraticCurveTo(x + ox + s * 0.98 * upArm, y + oy + s * 0.22 * upArm, x + ox, y + oy + s * 0.14 * upArm);
+      ctx.quadraticCurveTo(x + ox + s * 1.34 * upArm, y + oy - s * 1.00 * upArm, x + ox + s * 1.06 * upArm, y + oy - s * 0.02 * upArm);
+      ctx.quadraticCurveTo(x + ox + s * 1.34 * upArm, y + oy + s * 0.96 * upArm, x + ox, y + oy + s * upArm);
     };
     ctx.strokeStyle = colShadow;
     ctx.lineWidth = W_K;
@@ -1002,10 +1012,12 @@ export function drawK3D(
     ctx.stroke();
     ctx.globalAlpha /= 0.6;
   }
-  // AO at the stem-bowl junction — the assembled-mass cue
-  if (upArm > 0.35 && dnArm > 0.2) {
-    const jx = x + s * 0.12;
-    const jy = y + s * 0.14;
+  // AO at the bowl's waist — the assembled-mass cue (R8a: the D's mass
+  // lives in its bowl, so the occlusion core rides the waist, not the
+  // old leg junction)
+  if (upArm > 0.35 && dnArm >= 0) {
+    const jx = x + s * 0.62;
+    const jy = y;
     const ao = ctx.createRadialGradient(jx, jy, 1, jx, jy, s * 0.46);
     ao.addColorStop(0, rgba(PALETTE.goldDeep, 0.55));
     ao.addColorStop(0.55, rgba(PALETTE.goldDeep, 0.24));
@@ -1205,7 +1217,8 @@ export function kWipe(
   ctx.strokeStyle = PALETTE.goldDisplay;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  // one huge R — stem, bowl, kicked leg — trailing like a brush stroke
+  // one huge D — stem + symmetric bowl — trailing like a brush stroke
+  // R8a: the sweep letter matches the lockup (The Data Desk).
   const s = H * 0.42;
   const cy = H * 0.5;
   ctx.lineWidth = 46;
@@ -1215,12 +1228,8 @@ export function kWipe(
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(cx, cy - s);
-  ctx.quadraticCurveTo(cx + s * 1.18, cy - s, cx + s * 0.74, cy - s * 0.40);
-  ctx.quadraticCurveTo(cx + s * 0.98, cy + s * 0.22, cx, cy + s * 0.14);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(cx, cy + s * 0.14);
-  ctx.lineTo(cx + s * 1.08, cy + s * 1.02);
+  ctx.quadraticCurveTo(cx + s * 1.34, cy - s, cx + s * 1.06, cy - s * 0.02);
+  ctx.quadraticCurveTo(cx + s * 1.34, cy + s * 0.96, cx, cy + s);
   ctx.stroke();
   // an emerald counter-stroke a beat behind — depth on the sweep
   ctx.globalAlpha = a * 0.6;

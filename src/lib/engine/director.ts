@@ -121,6 +121,29 @@ const CHAPTER_TONES: Array<'up' | 'down' | 'gold' | 'neutral'> = [
   'gold',    // ch6 — the stress test / the close
 ];
 
+/** R8b (critique S2 — THE GHOST BRAND GLYPH X-RAYS THE CHARACTER): the
+ *  chapter accent used to draw its brand letter in the fixed far-right
+ *  corner on every chapter's opening beat — straight through whatever
+ *  stood there (the exposure-map host's legs on the ch6 open: "a
+ *  semi-transparent gold duplicate of a leg… an X-ray effect"). The
+ *  accent now draws in the corner the chapter's own opening beat leaves
+ *  empty, verified per chapter against rendered frames; chapters whose
+ *  opening frame is full on both corners (the host chapters: the host at
+ *  the left blocks, the K-fig panel right) skip the garnish entirely —
+ *  chrome never fights content.
+ *  ch1 'right'  — portfolioQuestions: hook chips + card left, host centre
+ *  ch2 'none'   — host c2-lead: host left blocks, K-fig panel right
+ *  ch3 'left'   — custodySplit: cards span 0.07–0.78W, side host right
+ *  ch4 'none'   — host c4-intro: host left blocks, K-fig panel right
+ *  ch5 'none'   — bigText c5-right: the count host owns the right band and
+ *                 the four-layer rail owns the left — no free corner
+ *  ch6 'none'   — exposureMap: the sheet owns the left band (the accent
+ *                 X-rayed the COMBINED STRESS footer), the host the right
+ */
+const CHAPTER_ACCENT_SIDE: Array<'left' | 'right' | 'none'> = [
+  'right', 'none', 'left', 'none', 'none', 'none',
+];
+
 interface Group {
   startMs: number;
   endMs: number;
@@ -339,10 +362,18 @@ function cameraV2(
   groupIdx: number,
   sceneKey: string,
   /** PHASE 3: the timeline's FINAL group skips the exit grammar entirely —
-   *  the film ENDS on its host; an exit animation on the outro both crops
-   *  the full-figure close-up (the lift pushed the apex band past the top
-   *  edge, sweep-verified) and animates a cut to nothing. */
-  isFinalGroup = false
+ *  the film ENDS on its host; an exit animation on the outro both crops
+ *  the full-figure close-up (the lift pushed the apex band past the top
+ *  edge, sweep-verified) and animates a cut to nothing. */
+  isFinalGroup = false,
+  /** UP-8: the SCENE-RUN clock (t − run start; run = the un-split span of
+ *  consecutive groups sharing one beatIdx). The statement dolly and its
+ *  anticipation recoil key to the RUN so a 12s-cap re-split inside one
+ *  bigText beat can no longer re-run the dolly mid-beat (the whipsaw:
+ *  zoom → snap back → zoom again on the film's payoff beats). Defaults
+ *  to the group clock for any caller that has no run context. */
+  runT = gt,
+  runDur = groupDur
 ): void {
   const p = clamp01(gt / Math.max(1, groupDur));
   // scenes that present a single subject push in; comparison scenes pull out
@@ -382,7 +413,10 @@ function cameraV2(
     camScale = 1.0 + 0.10 * pushT;
   } else if (isStatement) {
     // STATEMENT: dead still for 500ms, then the dolly releases into it.
-    const rel = easeInOutSine(clamp01((gt - 500) / Math.max(1, groupDur - 500)));
+    // UP-8: the release keys to the RUN clock — one continuous push across
+    // the 12s-cap re-splits (the group clock re-ran the dolly inside one
+    // beat: 0.94 → 1.21 → snap 0.98 → 1.15, the whipsaw on the payoff).
+    const rel = easeInOutSine(clamp01((runT - 500) / Math.max(1, runDur - 500)));
     camScale = 0.94 + (AMP.bigTextDolly + 0.04) * rel;
   } else {
     const target = sceneType === 'bigText' ? AMP.bigTextDolly : isComparison ? -0.036 : AMP.scenePush;
@@ -406,8 +440,10 @@ function cameraV2(
   // PLAYBOOK D1: the recoil waits out the 500ms dead-still window (the
   // hard cut lands FIRST; the wind-up belongs to the release, not the
   // statement's arrival).
-  if (sceneType === 'bigText' && gt > 500 && gt < 1200) {
-    camScale *= 1 - AMP.anticipation * Math.sin(((gt - 500) / 700) * Math.PI);
+  // UP-8: the recoil keys to the RUN clock — the wind-up belongs to the
+  // statement's ARRIVAL, never re-run by a mid-beat re-split.
+  if (sceneType === 'bigText' && runT > 500 && runT < 1200) {
+    camScale *= 1 - AMP.anticipation * Math.sin(((runT - 500) / 700) * Math.PI);
   }
   // slow consistent drift, always screen-left-to-right (no beatIndex term)
   // PREMIUM UPGRADE FIX 4 (100-judge critique §5.1): 22/13 → 52/32 — the
@@ -764,11 +800,36 @@ export function drawFrame(
   tMs: number,
   opts: RenderOptions
 ): void {
-  const W = ctx.canvas.width;
-  const H = ctx.canvas.height;
+  // ── MARKET-FIT UP-3: THE DESIGN GRID IS THE CONTRACT ─────────────────────
+  // The engine layouts in a 1920×1080 design space; the canvas may be any
+  // size (the Kaggle renderer's --width/--height flags, the studio preview,
+  // the 4K upscale). The old code read W/H from the RAW canvas, so at any
+  // resolution other than exactly 1920×1080 every scene laid itself out in
+  // "canvas pixels treated as design units" — a 1280×720 render painted only
+  // 55% of the canvas (content double-scaled into the top-left) and the
+  // chapter-card's crop-safe assert THREW at every non-1080 height, killing
+  // the render. W/H are now the design-grid CONSTANTS; the ctx scale below
+  // is computed from the real canvas size, so the full design space maps
+  // onto the full canvas at any resolution.
+  const W = 1920;
+  const H = 1080;
   const t = clamp01(tMs / Math.max(1, tl.durationMs)) * tl.durationMs;
   ctx.save();
-  ctx.clearRect(0, 0, W, H);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  // ── UP-3b: THE WRAPPER NOW OWNS THE WHOLE PIPELINE ─────────────────────
+  // UP-3 fixed the SCENE layer (the internal scale below), but the overlay
+  // layer (captions, chapter cards, watermark, progress bar, room rail,
+  // vignette, grain, the close-up DOF pass) still drew in RAW canvas px
+  // after the restore — at 1280×720 the caption pill laid out for a
+  // 1080-tall grid and landed OFF-SCREEN (pill bottom 952 > 720): every
+  // non-1080p render shipped scenes without captions. The design-grid
+  // scale now opens ONCE here — above the camera, the drawer and the whole
+  // overlay pipeline — and closes at the function's end, so EVERY layer
+  // composes in 1920×1080 design space at any canvas size. The reaction
+  // DOF block drops its own sx/sy multipliers (they would double-scale
+  // inside the wrapper).
+  const sx = ctx.canvas.width / 1920;
+  const sy = ctx.canvas.height / 1080;
   // 100-JUDGE PANEL REPORT (defect D11 — THE EDGE NOISE BAND): the scene
   // backgrounds paint in design space inside the camera transform, so a
   // positive camX exposed a transparent strip at the frame's left edge —
@@ -778,7 +839,13 @@ export function drawFrame(
   // space base coat under everything makes camera-exposed strips show
   // clean paper — the class dies for every scene and every camera state.
   ctx.fillStyle = PALETTE.bgTop;
-  ctx.fillRect(0, 0, W, H);
+  // UP-3: raw canvas pixels — the base coat must cover the WHOLE canvas at
+  // any resolution (the design-grid W/H only apply inside the scale wrapper)
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  // UP-3b: the design-grid wrapper — opened in RAW space (the base coat
+  // above must not scale), everything after this line composes in design px
+  ctx.save();
+  ctx.scale(sx, sy);
   // v9 (report P0-1): per-frame collision-guard reset (no-op unless the
   // harness enabled it — zero cost in the studio render path)
   if (collisionGuard.enabled) resetGuard(`t=${Math.round(t)}ms`);
@@ -796,8 +863,13 @@ export function drawFrame(
   const beat = beatAt(tl, t);
   const group = groupAt(tl, t);
   if (!beat || !group) {
+    // UP-3b: close BOTH saves (frame + design wrapper), repaint the empty
+    // room in RAW canvas px — proportional layout at any resolution
     ctx.restore();
-    paintBg(ctx, W, H, t);
+    ctx.restore();
+    ctx.save();
+    paintBg(ctx, ctx.canvas.width, ctx.canvas.height, t);
+    ctx.restore();
     return;
   }
 
@@ -910,19 +982,34 @@ export function drawFrame(
     chapterIdx: beat.chapter,
   };
 
-  // scale context for non-1080p targets (design grid is 1920×1080)
-  const sx = W / 1920;
-  const sy = H / 1080;
+  // UP-3b: the CAMERA layer opens INSIDE the design-grid wrapper (opened
+  // above the base coat) — the restore at the layer's end pops the camera
+  // transform only, leaving the overlay pipeline in design space.
   ctx.save();
-  ctx.scale(sx, sy);
   // camera v2: scene-aware push/pull + consistent drift (PATCH 5)
   // P1-2: + chapter hero moves, bigText anticipation, scene exits
   // PANEL-12 / P2-2+P2-6: + exit-grammar rotation (groupIdx) and the
   // reaction-shot push (sceneKey) — both deterministic in (gt, groupDur)
   const allGroups = groupsFor(tl);
   const groupIdx = allGroups.indexOf(group);
+  // UP-8 (critique S2 — THE CAMERA WHIPSAW ON STATEMENT BEATS): the 12s
+  // cap re-splits a long bigText run at a sentence seam, and the group
+  // clock resets with it — the statement dolly re-ran INSIDE one beat
+  // (measured camScale 0.94 → 1.10 → 1.21 → snap 0.98 → 1.15 across
+  // 799–815s: the headline zoomed, snapped back, zoomed again, fighting
+  // the slam it was built to serve). The statement camera now consumes
+  // the RUN clock — all groups of one scene run share beatIdx, so the
+  // dolly is ONE continuous push across re-splits while the re-split's
+  // own reframe event (hard-cut punch + whip + exit grammar) survives
+  // intact. UP-1's fit bound (CAM_MAX 1.22) still holds: the run-keyed
+  // dolly reaches the same end state at the run's end.
+  const runGroups = allGroups.filter((gr) => gr.beatIdx === group.beatIdx);
+  const runT = runGroups.length ? t - runGroups[0].startMs : gt;
+  const runDur = runGroups.length
+    ? Math.max(1, runGroups[runGroups.length - 1].endMs - runGroups[0].startMs)
+    : groupDur;
   cameraV2(ctx, gt, groupDur, beat.beat.scene.type, beat.chapter, groupIdx, beat.beat.scene.sceneKey,
-    groupIdx === allGroups.length - 1);
+    groupIdx === allGroups.length - 1, runT, runDur);
   // 1-2% scale punch that decays over 160ms right after each hard cut
   // PANEL-12 / P2-3 (report §14.3): bigText and stampCard land the film's
   // loudest words — their punch amplifies 0.035 → 0.05 so the cut itself
@@ -1041,7 +1128,12 @@ export function drawFrame(
   {
     const firstBeatOfChapter = tl.beats.find((b) => b.chapter === beat.chapter);
     if (firstBeatOfChapter && beat.beatIndex === firstBeatOfChapter.beatIndex) {
-      chapterAccent(ctx, 1920, 1080, t, chapterTone);
+      // R8b: per-chapter placement — the accent draws OVER scene content
+      // (it is room furniture on the far wall), so its corner is chosen
+      // per chapter against the opening beat's own staging (see the
+      // CHAPTER_ACCENT_SIDE table). Chapters whose opening frame is full
+      // on both corners skip the garnish — chrome never fights content.
+      chapterAccent(ctx, 1920, 1080, t, chapterTone, CHAPTER_ACCENT_SIDE[beat.chapter] ?? 'none');
     }
   }
   // B19 (Visual Quality Audit — THE TEXTURE STACK NEVER COMMITS): the
@@ -1127,9 +1219,11 @@ export function drawFrame(
       const camYs = camState.dy / sc;
       const px = (spec?.px ?? 960);
       const py = (spec?.py ?? 540) - 140;
-      const cx = sx * (960 + camXs + sc * (px - 960));
-      const cy = sy * (540 + camYs + sc * (py - 540));
-      const k = sc * sx; // world→screen scale factor for the disc radii
+      // UP-3b: design px — the pipeline wrapper owns the canvas mapping, so
+      // the subject pivot maps through the camera transform alone
+      const cx = 960 + camXs + sc * (px - 960);
+      const cy = 540 + camYs + sc * (py - 540);
+      const k = sc; // world→design scale factor for the disc radii
       // 100-JUDGE PANEL / Phase 3 item 3 — DEPTH OF FIELD on the reaction
       // windows (report §6 Phase 3, p.17). The blurred world composites
       // EXCEPT the host's disc — his head zone stays sharp (the close-up
@@ -1265,8 +1359,28 @@ export function drawFrame(
   // caption class — its SUBSCRIBE strip owns the below-pill band, and a
   // 2-row caption pill descended into it (the audit frame caught both
   // texts fighting). One row keeps the pill high; the strip keeps its band.
+  // R6 (the render-time guard's second catch — the critique's own
+  // "exposure-map save card" class): the exposure map joins the 1-row
+  // class. Its sheet (bottom 778 design), its four mini chips, its save
+  // ribbon (792-836) and its side host ALL live in the lower band the
+  // 2-row pill's envelope (796+) claimed — under the breathing zoom's
+  // 1.15 end state the pill plated the sheet's footer line (measured:
+  // 14px deep at the mid-scene reframe). One row clears every element;
+  // the six-word window carries the beat's sentences like every host
+  // scene's.
+  // R6 (the render-time guard's sweep — the pill-plating ledger): every
+  // scene whose CONTENT owns the 796-870 band joins the 1-row class — the
+  // portfolio dependency card, the AT1 event cards, the control-checklist
+  // cards, the case-file folder, the stress-test shock chips and the
+  // exposure map all live where the 2-row pill's envelope sat; the one-row
+  // pill (top ~878) clears every one of them at every certified camera
+  // state, and the six-word window carries their sentences like every
+  // host scene's.
   const isOneRowScene =
-    isHostScene || beat.beat.scene.type === 'splitNumbers' || beat.beat.scene.type === 'endScreen';
+    isHostScene || beat.beat.scene.type === 'splitNumbers' || beat.beat.scene.type === 'endScreen'
+    || beat.beat.scene.type === 'exposureMap' || beat.beat.scene.type === 'portfolioQuestions'
+    || beat.beat.scene.type === 'at1Timeline' || beat.beat.scene.type === 'controlChecklist'
+    || beat.beat.scene.type === 'caseFile' || beat.beat.scene.type === 'stressTest';
   drawCaptions(ctx, W, H, t, tl.captionLines, {
     mode: opts.captions,
     maxRows: isOneRowScene ? 1 : 2,
@@ -1284,7 +1398,12 @@ export function drawFrame(
   // has no visual effect.
   // C3 FIX: the watermark and progress bar ride the same sparse-frame fade
   // (half alpha below the 18% content floor).
-  if (opts.watermark) {
+  // R8a follow-up (vision-verified on the final frame): the end screen
+  // draws its OWN big channel lockup — the fixed watermark stacked above
+  // it read as "a faded duplicate ghost layer over the real title" on the
+  // film's last frame. One brand voice per frame (the V5 law): the
+  // watermark stands down on the end screen.
+  if (opts.watermark && beat.beat.scene.type !== 'endScreen') {
     if (chromeA < 1) {
       ctx.save();
       ctx.globalAlpha = chromeA;
@@ -1395,6 +1514,7 @@ export function drawFrame(
       ctx.restore();
     }
   }
+  ctx.restore(); // UP-3b: close the design-grid wrapper
   ctx.restore();
 }
 
@@ -1429,8 +1549,8 @@ export function drawIdleFrame(
   ctx.fillStyle = PALETTE.inkSoft;
   ctx.fillText('jurisdiction \u00b7 custody \u00b7 protection \u00b7 liquidity \u2014 what you can control', 960, 500);
   ctx.fillStyle = PALETTE.goldDeep;
-  ctx.font = `600 30px ${FONT_UI}`;
-  ctx.fillText(channelName.toUpperCase() + ' \u00b7 VIDEO STUDIO', 960, 940);
+  ctx.font = `600 34px ${FONT_UI}`;
+  ctx.fillText(channelName.toUpperCase() + ' · VIDEO STUDIO', 960, 940);
   ctx.restore();
   void H;
   void W;

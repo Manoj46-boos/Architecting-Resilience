@@ -805,10 +805,13 @@ export function stressTestScene(g: SceneCtx): void {
     ctx.save();
     ctx.globalAlpha = hubP;
     // the hub — GOVERNANCE
-    glowBlob(ctx, hx, hy, 190, PALETTE.upVivid, 0.18);
+    glowBlob(ctx, hx, hy, 210, PALETTE.upVivid, 0.18);
     ctx.fillStyle = rgba('#1B2A45', 0.95);
     ctx.beginPath();
-    ctx.arc(hx, hy, 88, 0, Math.PI * 2);
+    // R9: the hub grows 88 -> 112 so GOVERNANCE ships at the label floor
+    // (the old hub shrunk the word to 22px — BELOW the hard floor; the
+    // diagram's centerpiece word now measures ~210px against a 222px chord)
+    ctx.arc(hx, hy, 124, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = rgba(PALETTE.upVivid, 0.85);
     ctx.lineWidth = 4;
@@ -816,25 +819,26 @@ export function stressTestScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    // UP-3 (hub legibility fix): 'GOVERNANCE' at 36px is ~223px wide — it
-    // overran the 176px hub circle into the spokes. Auto-shrink to fit the
-    // circle's usable chord (150px), floor 24px.
-    let gs = TYPE_FLOOR - 4;
+    // R9: fixed at the floor (the word measures 240px against the 246px
+    // chord of the r=124 hub), with a chord-fitting safety shrink (floor 26)
+    let gs = LABEL_FLOOR;
     ctx.font = `700 ${gs}px ${FONT_UI}`;
-    // UP-3 + review fix: the shrink floor drops to 20px — 'GOVERNANCE' at
-    // 24px still grazed the 176px hub's stroke on both sides
-    while (ctx.measureText('GOVERNANCE').width > 148 && gs > 20) {
+    while (ctx.measureText('GOVERNANCE').width > 242 && gs > 26) {
       gs -= 2;
       ctx.font = `700 ${gs}px ${FONT_UI}`;
     }
-    ctx.fillText('GOVERNANCE', hx, hy - 14);
+    ctx.fillText('GOVERNANCE', hx, hy - 16);
     ctx.fillStyle = PALETTE.upVivid;
-    // UP-3: the subtitle at 28px was ~340px wide — it spilled far past the
-    // hub circle onto the spokes and slab borders. It now wraps INSIDE the
-    // circle's chord on two 20px lines.
-    ctx.font = `600 20px ${FONT_UI}`;
-    ctx.fillText('holds the system', hx, hy + 16);
-    ctx.fillText('together', hx, hy + 38);
+    // R9: the subtitle joins the label floor (the r=124 hub's chords hold
+    // both lines: 'holds it' 183px < 243px, 'together' 199px < 224px)
+    let ss = LABEL_FLOOR;
+    ctx.font = `600 ${ss}px ${FONT_UI}`;
+    while (ctx.measureText('holds it').width > 240 && ss > 26) {
+      ss -= 2;
+      ctx.font = `600 ${ss}px ${FONT_UI}`;
+    }
+    ctx.fillText('holds it', hx, hy + 24);
+    ctx.fillText('together', hx, hy + 52);
     // the four layer slabs around the hub — S3/S5 fix: the slab grows to
     // hold BOTH lines at the label floor ('layer one' at 26px inkFaint sat
     // half under the slab border — now 34px ink, fully inside)
@@ -847,7 +851,9 @@ export function stressTestScene(g: SceneCtx): void {
       ctx.lineWidth = 3;
       ctx.setLineDash([8, 8]);
       ctx.beginPath();
-      ctx.moveTo(hx + Math.cos(a) * 100, hy + Math.sin(a) * 100);
+      // R9: hub radius 88 -> 112 (GOVERNANCE at the label floor) — the
+      // connectors start at the new edge
+      ctx.moveTo(hx + Math.cos(a) * 136, hy + Math.sin(a) * 136);
       ctx.lineTo(lx, ly);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -952,7 +958,13 @@ export function exposureMapScene(g: SceneCtx): void {
     FOUR_QUESTIONS.forEach((Q, i) => {
       const qp = clamp01((t - 300 - i * 620) / 700);
       if (qp <= 0) return;
-      const qy = H * 0.185 + i * H * 0.145;
+      // UP-4: the pitch tightens 0.145H → 0.128H and the stack starts higher
+      // (0.185H → 0.165H). The old layout put Q4's wrapped second line at
+      // ~775 ink-bottom on the 1080 grid; the camera's ±30px vertical drift
+      // pushed it INTO the 2-row caption pill's band (top ≈ 808) — the pill
+      // plated the question's tail. The new stack ends at ~700 + drift
+      // margin, clear of CAPTION_ZONE_TOP (800) at every drift phase.
+      const qy = H * 0.165 + i * H * 0.128;
       ctx.save();
       ctx.globalAlpha = qp;
       ctx.translate(0, (1 - easeOutCubic(qp)) * 34);
@@ -1034,7 +1046,11 @@ export function exposureMapScene(g: SceneCtx): void {
   // the map sheet — review fix: the sheet narrows 0.56W → 0.53W so the
   // right mini-column can widen enough to hold 'COUNTERPARTIES' at the
   // label floor AND clear the host's arm corridor
-  const mx = W * 0.075, my = H * 0.175, mw = W * 0.53, mh = H * 0.545;
+  // R6 (the guard's pill ledger — the critique's named save-card class):
+  // the sheet compacts 0.545H -> 0.47H (rows re-pitch 62 -> 46) so the SAVE
+  // band can move UP under 708 — the old band (792) sat inside the caption
+  // pill's camera envelope (plated 35-48px deep on wide-caption frames).
+  const mx = W * 0.075, my = H * 0.175, mw = W * 0.53, mh = H * 0.47;
   const mp = clamp01((t - 220) / 760);
   if (mp > 0) {
     ctx.save();
@@ -1067,7 +1083,7 @@ export function exposureMapScene(g: SceneCtx): void {
     MAP_ROWS.forEach((R, i) => {
       const rp = clamp01((t - 900 - i * 330) / 560);
       if (rp <= 0) return;
-      const ry = my + 122 + i * 62;
+      const ry = my + 118 + i * 46;
       ctx.globalAlpha = mp * rp;
       // the checkbox
       ctx.strokeStyle = '#3E4E70';
@@ -1094,16 +1110,19 @@ export function exposureMapScene(g: SceneCtx): void {
     if (fp2 > 0) {
       ctx.globalAlpha = mp * fp2;
       ctx.fillStyle = '#1F2A40';
-      ctx.font = `600 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
+      // R9 correction: the raise to 34 made the 2-line cap DROP the tail
+      // ('PRINCIPAL UNAVAILABLE' never rendered — vision-verified). The
+      // footer stays at its DOCUMENTED container register (30px — the
+      // sheet's own width law) and the wrap cap rises to THREE lines so
+      // the full copy ships: "never truncate" beats the floor here, and
+      // the block still bottom-anchors clear of the last row (top line
+      // 646 vs row bottom 636).
+      ctx.font = `600 30px ${FONT_UI}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      // UP-5: the single-line footer measured wider than the sheet's usable
-      // width — the tail clipped at the paper edge. It wraps now, at 30px
-      // (the warn band — the container-constrained register) and
-      // bottom-anchored with a full line of clearance above the edge.
-      const fl = wrapText(ctx, 'COMBINED STRESS: CUSTODIAN 30 DAYS OUT · CURRENCY MOVES · MARKETS FALL · CALLS ARRIVE · PRINCIPAL UNAVAILABLE', mw - 76, LABEL_FLOOR - 4, 600).slice(0, 2);
-      const fBase = my + mh - 56; // review fix 2: 41px of clearance above the paper edge
-      fl.forEach((ln: string, li: number) => ctx.fillText(ln, mx + 38, fBase - (fl.length - 1 - li) * 42));
+      const fl = wrapText(ctx, 'COMBINED STRESS: CUSTODIAN 30 DAYS OUT · CURRENCY MOVES · MARKETS FALL · CALLS ARRIVE · PRINCIPAL UNAVAILABLE', mw - 76, 30, 600).slice(0, 3);
+      const fBase = my + mh - 26;
+      fl.forEach((ln: string, li: number) => ctx.fillText(ln, mx + 38, fBase - (fl.length - 1 - li) * 38));
     }
     ctx.restore();
     registerRect('map:sheet', mx, my, mw, mh);
@@ -1122,28 +1141,29 @@ export function exposureMapScene(g: SceneCtx): void {
     // higher — the host's approach arm to the sheet's corner passes UNDER
     // the column with clearance at every box
     minis.forEach((M, i) => {
-      const my2 = dy + i * 72;
+      // R9: the sub-chips join the label floor (30 -> 34): the chip grows
+      // 64 -> 82 and the column pitch 72 -> 88 so every wrapped label
+      // holds both lines INSIDE the plate (the wrapText law, not a shrink)
+      const my2 = dy + i * 88;
       ctx.fillStyle = rgba('#1B2A45', 0.92);
-      roundRect(ctx, dx, my2, dw, 64, 12);
+      roundRect(ctx, dx, my2, dw, 82, 12);
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
       ctx.lineWidth = 2;
-      roundRect(ctx, dx, my2, dw, 68, 12);
+      roundRect(ctx, dx, my2, dw, 82, 12);
       ctx.stroke();
       ctx.fillStyle = PALETTE.ink;
-      // 30px (the lint's warn band): the container-constrained sub-chips —
-      // 'COUNTERPARTIES' at 34px overruns the 278px chip interior; 30px
-      // fits every label with air. Reading floor (34) is reserved here for
-      // the sheet rows themselves.
-      ctx.font = `600 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const ml = wrapText(ctx, M, dw - 20, LABEL_FLOOR - 4, 600);
-      ml.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, my2 + 32 - (ml.length - 1) * 15 + li * 30));
-      registerRect(`map:mini${i}`, dx, my2, dw, 64);
+      const ml = wrapText(ctx, M, dw - 20, LABEL_FLOOR, 600);
+      ml.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, my2 + 41 - (ml.length - 1) * 18 + li * 36));
+      registerRect(`map:mini${i}`, dx, my2, dw, 82);
     });
-    // the governance connector
-    const gy = dy + 4 * 72 + 6;
+    // the governance connector — R9: follows the mini column's new pitch
+    // (72 -> 88) so it never plates the LIQUIDITY chip (vision-verified
+    // overlap at the old offset)
+    const gy = dy + 4 * 88 + 6;
     ctx.fillStyle = rgba(PALETTE.upVivid, 0.2);
     roundRect(ctx, dx, gy, dw, 62, 12);
     ctx.fill();
@@ -1167,7 +1187,9 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.globalAlpha = sp;
       ctx.translate(0, (1 - easeOutBack(sp)) * 40);
       // the bookmark ribbon — left of the chip, on the same band
-      const bx = W * 0.36, by = 792;
+      // R6: the band parks at 704 — under the compacted sheet, clear of the
+      // 1-row pill's worst camera envelope (was 792: plated 35-48px)
+      const bx = W * 0.36, by = 704;
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.beginPath();
       ctx.moveTo(bx - 26, by);
@@ -1177,9 +1199,9 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.lineTo(bx - 26, by + 44);
       ctx.closePath();
       ctx.fill();
-      qChip(ctx, 'SAVE THIS MAP — AND THE FOUR QUESTIONS', W * 0.58, 796, { tone: 'gold', align: 'center' });
+      qChip(ctx, 'SAVE THIS MAP — AND THE FOUR QUESTIONS', W * 0.58, 708, { tone: 'gold', align: 'center' });
       ctx.restore();
-      sparkles(ctx, W * 0.58, 804, t, 600, { count: 8, radius: 170, gold: true });
+      sparkles(ctx, W * 0.58, 716, t, 600, { count: 8, radius: 170, gold: true });
     }
   }
 

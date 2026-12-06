@@ -360,7 +360,8 @@ export function at1TimelineScene(g: SceneCtx): void {
     // UP-9 + review fix: the chip rode the below-cards' band (640→792→800
     // all grazed a card or the caption pill). It owns the free TOP band,
     // left of the certificate.
-    qChip(ctx, 'DO NOT PRESENT THE WRITE-DOWN AS A FINAL JUDICIAL OUTCOME — THE DISPUTE CONTINUED', W * 0.44, 112, { tone: 'gold', align: 'center', size: 30 }); // 30px warn band: the disclaimer chip fits the free top band with camera margin
+    // R9: label floor (30 -> 34) — the chip auto-widths and the free top band holds it
+    qChip(ctx, 'DO NOT PRESENT THE WRITE-DOWN AS A FINAL JUDICIAL OUTCOME — THE DISPUTE CONTINUED', W * 0.44, 112, { tone: 'gold', align: 'center', size: 34 });
     ctx.restore();
   }
 

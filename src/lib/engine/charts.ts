@@ -1196,7 +1196,9 @@ export function pieChart(
     setFont(ctx, Math.round(r * 0.38), 700); // crop-verify: 0.46 spilled onto the ring
     ctx.fillStyle = PALETTE.ink;
     ctx.fillText(opts.centerBig, cx, cy - 10);
-    setFont(ctx, Math.max(26, Math.round(r * 0.115)), 600);
+    // R9: the caption joins the label floor where the hole's chord holds
+    // (the r*0.115 term keeps the size proportional on smaller pies)
+    setFont(ctx, Math.max(34, Math.round(r * 0.115)), 600);
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.fillText('of the whole', cx, cy + r * 0.30);
     ctx.restore();

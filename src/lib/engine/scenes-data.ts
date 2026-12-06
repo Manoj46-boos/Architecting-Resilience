@@ -897,10 +897,10 @@ export function chartJourneyScene(g: SceneCtx): void {
         const exitC = laterC ? clamp01((t - (laterC.when + 800)) / 700) : 0;
         const vis = cp * (1 - exitC);
         if (vis <= 0.01) return;
-        // U18 (VISUAL MARKET REVIEW - THE 30PX FLOOR): the journey chips
-        // ran 26px - under the floor for a feed-critical scene. They grow
-        // to 30px (the plate follows the text).
-        setFont(ctx, 30, 700);
+        // U18 + R9 (the type-floor sweep): the journey chips ran 26px -
+        // under the floor for a feed-critical scene. They now ship at the
+        // LABEL floor itself (the plate follows the text).
+        setFont(ctx, 34, 700);
         const tw = ctx.measureText(c.txt).width;
         const plateW = Math.max(colW, tw + 44);
         let y0 = c.y;
@@ -1051,17 +1051,19 @@ export function chartJourneyScene(g: SceneCtx): void {
     // sentence at the floor size beats a wrapped stack or a demoted plate.
     const totalW0 = metas.reduce((a2: number, m2: any) => a2 + m2.w, 0) + 26 * (metas.length - 1);
     if (totalW0 > STACK_RIGHT - 330) {
-      setFont(ctx, 28, 600);
+      // R9: the compress register joins the label floor (28 -> 34) — the
+      // pack drops whole rows before it ever demotes the type again
+      setFont(ctx, 34, 600);
       metas = metas.map((m2: any) => {
         if (m2.kind === 'stat') {
           const label = m2.st.label.length > 52 ? m2.st.label.slice(0, 51) + '…' : m2.st.label;
           const labelW = ctx.measureText(label).width;
           const plateW = Math.min(Math.max(380 + labelW + 28, 480), 1086);
           const innerW = plateW - 110 - 24;
-          const lines = labelW > innerW ? wrapText(ctx, label, innerW, 28, 600).slice(0, 2) : [label];
+          const lines = labelW > innerW ? wrapText(ctx, label, innerW, 34, 600).slice(0, 2) : [label];
           return { ...m2, w: plateW, h: lines.length > 1 ? 92 : 60, lines };
         }
-        return { ...m2, w: chipWidth(ctx, m2.c, { size: 28, iconDot: true }), h: 50 }; // U10: compress floor 20 -> 28 — still a label, never mush
+        return { ...m2, w: chipWidth(ctx, m2.c, { size: 34, iconDot: true }), h: 58 }; // R9: compress floor joins LABEL_FLOOR — still a label, never mush
       });
     }
     const pos: Array<{ x: number; bottom: number }> = new Array(metas.length);

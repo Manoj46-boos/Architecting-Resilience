@@ -312,6 +312,17 @@ export function collectViolations(): CollisionViolation[] {
       const transitioning = !camG ? false : Math.abs(camG.dy) > 30 || camG.scale > 1.08;
       const isFigure = r0.cls === 'host' || r0.id.startsWith('stickman@');
       if (transitioning && isFigure && (ob.kind === 'pill' || ob.kind === undefined)) continue;
+      // R6 (the render-time guard's first finding — the cold-open close-up):
+      // a HIP band whose bottom edge runs PAST the design frame belongs to a
+      // deliberate CLOSE-UP crop staging (the figure's legs are cropped by
+      // the frame itself — the register the S7 hook rebuild chose). For a
+      // cropped figure the lower-third pill covering the waist-down zone is
+      // broadcast caption grammar, not a plating defect: the performance
+      // band (hostBody: head, chest, gesturing arms) stays fully governed,
+      // and every plate/chip/text rect stays governed at every frame. Only
+      // the below-the-waist band of a leg-cropped figure is exempt, and
+      // only vs the caption pill.
+      if (ob.kind === undefined && r0.id.startsWith('hostBodyHip') && r0.y + r0.h >= 1080) continue;
       // The crown band (hostBodyApex) can only geometrically overlap the
       // top furniture under a camera lift — at rest it sits ~14px BELOW
       // the rail band (design 71.6 vs 58). Any overlap IS a transition

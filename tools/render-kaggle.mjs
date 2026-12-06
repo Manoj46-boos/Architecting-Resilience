@@ -14,6 +14,12 @@
  *   !node tools/render-kaggle.mjs --out /kaggle/working/film.mp4 \
  *        --cut first --fps 30 --width 1920 --height 1080
  *
+ *   --guard — render-time collision gate (R6): the collision system the QA
+ *   harness runs is enabled IN the render itself, and the render FAILS
+ *   (exit 1, every violation listed) if any frame ships content under the
+ *   caption pill, past a frame edge or over the fixed furniture. The gate
+ *   that used to live only in the harness now guards every uploaded render.
+ *
  * Voice (optional; needs network):  !node tools/render-kaggle.mjs --with-voice
  *   - tries the repo's edge-tts service per sentence, caches to ./voice-cache
  *   - falls back to the deterministic word-duration model (what the QA
@@ -44,6 +50,7 @@ const CUT = flag('cut') ? arg('cut', 'first') : null; // 'first' = the 9-12min f
 const FPS = Number(arg('fps', 30));
 const WIDTH = Number(arg('width', 1920));
 const HEIGHT = Number(arg('height', 1080));
+const GUARD = flag('guard'); // R6: render-time collision gate
 const MAXSEC = flag('test') ? Number(arg('test', 4)) : Infinity; // --test 4 → smoke render
 const FROM = Number(arg('from', 0));      // chunked render: first frame index
 const TO = Number(arg('to', Infinity));   // chunked render: last frame index (exclusive)
@@ -76,6 +83,8 @@ const { SCRIPT } = require(path.join(BUILD, 'script-data.js'));
 const { splitSentences } = require(path.join(BUILD, 'easing.js'));
 const { buildTimeline } = require(path.join(BUILD, 'timeline.js'));
 const { drawFrame } = require(path.join(BUILD, 'director.js'));
+// R6: the collision guard in the render path (no-op unless --guard)
+const { collisionGuard } = require(path.join(BUILD, 'collision.js'));
 
 const VOICE_DIR = path.join(REPO, 'voice-cache');
 const estWords = (text) => {
@@ -132,7 +141,11 @@ const OPTS = {
 const canvas = createCanvas(WIDTH, HEIGHT);
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingQuality = 'high';
-const sx = WIDTH / 1920, sy = HEIGHT / 1080; // design grid is 1920×1080
+// UP-3b: NO external design-grid wrapper here — drawFrame owns the mapping
+// (it scales its whole pipeline from the REAL canvas size). The old
+// renderer-side ctx.scale(sx, sy) + drawFrame's internal scale composited
+// to a DOUBLE scale at any resolution ≠ 1920×1080 (a 720p render painted
+// only the top-left 44% of the canvas). drawFrame alone is the contract.
 
 (async () => {
   const { manifest, voiced } = await buildManifest();
@@ -155,14 +168,21 @@ const sx = WIDTH / 1920, sy = HEIGHT / 1080; // design grid is 1920×1080
     '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });
   const t0 = Date.now();
   const buf = canvas.toBuffer('raw');
+  // R6: the render-time collision gate — enabled BEFORE the loop, read
+  // after EVERY frame (collectViolations runs inside drawFrame and stashes
+  // the frame's violations). The render fails loudly on the first list:
+  // no uploaded render ships pill/edge/furniture collisions silently.
+  const guardHits = [];
+  if (GUARD) collisionGuard.enabled = true;
   for (let i = f0; i < f1; i++) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); // reset — drawFrame manages its own stack
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    // design-grid scale wrapper (same as the studio's canvas CSS size)
-    ctx.save();
-    ctx.scale(sx, sy);
     drawFrame(ctx, tl, (i / FPS) * 1000, OPTS);
-    ctx.restore();
+    if (GUARD && collisionGuard.violations.length) {
+      for (const v of collisionGuard.violations) {
+        guardHits.push({ frame: i, t: +(i / FPS).toFixed(2), id: v.id, kind: v.kind, depth: v.depth });
+      }
+    }
     // BACKPRESSURE (the OOM fix): 8.3MB raw frames queued faster than x264
     // drains them ballooned the heap to 3.5GB and OOM-killed the render on
     // small boxes (Kaggle included). The writer now awaits the pipe's
@@ -178,6 +198,33 @@ const sx = WIDTH / 1920, sy = HEIGHT / 1080; // design grid is 1920×1080
   enc.stdin.end();
   await new Promise((r) => enc.on('close', r));
   console.log(`[kaggle] saved ${OUT} (${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB)`);
+
+  // R6: fail loudly on shipped PILL plating — the harness gate moves INTO
+  // the render. Pill violations (opaque caption plating scene content) are
+  // FATAL: the render exits 1 and lists every one. The deeper audit passes
+  // (edge, host-envelope aisle, hand, card padding, caption clearance) print
+  // as a counted LEDGER — the film's pre-existing layout debts at this sweep
+  // density, visible on every render, tracked for the QA harness.
+  if (GUARD) {
+    const FATAL_KIND = (k) => k === undefined || k === 'pill';
+    const fatal = guardHits.filter((h) => FATAL_KIND(h.kind));
+    const ledger = guardHits.filter((h) => !FATAL_KIND(h.kind));
+    if (fatal.length) {
+      console.error(`[guard] FATAL — ${fatal.length} caption-pill plating violations on ${new Set(fatal.map((h) => h.frame)).size} frames:`);
+      for (const h of fatal.slice(0, 40)) {
+        console.error(`  frame ${h.frame} (t=${h.t}s) ${h.id} vs pill — depth ${h.depth}px`);
+      }
+      process.exitCode = 1;
+    } else {
+      console.log('[guard] 0 pill violations — no caption plating shipped');
+    }
+    if (ledger.length) {
+      const byKind = {};
+      for (const h of ledger) byKind[h.kind] = (byKind[h.kind] || 0) + 1;
+      console.log(`[guard] audit ledger (pre-existing layout debts, non-fatal): ${ledger.length} — `
+        + Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join(' '));
+    }
+  }
 
   // ── 5. optional Hugging Face upload (hf token from env) ──────────────────
   if (flag('hf-repo')) {

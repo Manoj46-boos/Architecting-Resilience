@@ -860,11 +860,27 @@ export function hostSceneV2(g: SceneCtx): void {
     ctx.stroke();
     ctx.restore();
   }
+  // ── R10b (critique S2 — THE CHARTSTAND HOST'S DOME CROPS AT THE TOP EDGE):
+  // the editorial host stood at the certified 2.65 rig on the 0.652H ground
+  // — headroom ~92 design px at rest, but the breathing zoom + the hero
+  // pushes cross the 1.205 scale where the dome slices y=0, and the
+  // VLM-verified c2-balance beat (229.8–252.2s) shipped the head clipped
+  // under the push. The chartstand beats (c2-balance, c5-sbl — the only
+  // two beats on the stage) now pull the rig DOWN 8% (2.65 → 2.44) and the
+  // ground DOWN 8% (0.652H → 0.704H): the dome's clip threshold rises
+  // from camScale 1.205 past the 1.25 hard cap — the head clears at EVERY
+  // camera state — and the shoes (envelope bottom ~843) stay clear of the
+  // 1-row pill band host scenes run (top ~878). Every other stage keeps
+  // the certified staging — this is a class fix for the chartstand pair,
+  // not a film-wide re-stage.
+  const domeFix = stage === 'chartstand';
+  const hostGround = domeFix ? HOST_GROUND(H) * 1.08 : HOST_GROUND(H);
+  const hostRig = domeFix ? HOST_SCALE * 0.92 : HOST_SCALE;
   drawStickmanV2(
     // PANEL ACCEPTANCE (audit FIX 1): ground H*0.585 → HOST_GROUND (0.62) —
     // at the 0.585 ground the 2.4× host's head topped out at 56px headroom
     // (5%); the shared 0.62 ground restores the ~9% the probe gate wants.
-    ctx, hx, HOST_GROUND(H), HOST_SCALE, t,
+    ctx, hx, hostGround, hostRig, t,
     { pose, alpha: 0.85 + 0.15 * clamp01(g.sceneT / 180), look: 0.8, scarf: true, nod: nodP, talk, smear: smr, walkPhase, squash: walkPhase !== undefined ? walkStrike(walkPhase) : 0, parallax: true, parallaxAmt: 0.55, // P2-4: hero moment — clear space, deep differential
       // C4 FIX (100-Judge report Track C — SIGNATURE GESTURE 2: THE
       // SCARF-GRAB ON SHOCK): through the shock window's first 600ms the
@@ -874,7 +890,7 @@ export function hostSceneV2(g: SceneCtx): void {
       contact: (() => {
         const r0s = reactionStart(g.s.sceneKey, t, g.d);
         return r0s >= 0 && t - r0s < 600
-          ? { x: hx - 26, y: HOST_GROUND(H) - 190, hand: 'palm' as const }
+          ? { x: hx - 26, y: hostGround - 190, hand: 'palm' as const }
           : undefined;
       })(),
       // PANEL ACCEPTANCE (audit FIX 2): full-body envelope — see drawHost.
@@ -1031,10 +1047,13 @@ export function hostSceneV2(g: SceneCtx): void {
     // Panel fix (guard sweep, 692s): the right margin widens 180 → 240 so
     // the card survives the worst exit camera (truck + 1.06 push) without
     // crossing the frame edge — the wider column shift demanded it.
+    // R6 (the render-time guard's edge sweep): the margin widens again
+    // 240 → 290 — the breathing zoom's 1.15 MID-GROUP state (not just the
+    // exit window) pushed the panel's right edge past the frame bound.
     // S5 fix ("empty floor band below the stack panel"): the panel deepens
     // 152 → 188 — the 2×2 resilience grid + the governance brace own the
     // band down to 792, clear of the caption zone.
-    const fw = W - hx2 - 240;
+    const fw = W - hx2 - 290; // R6: 240 -> 290 — survives the breathing zoom's mid-group state
     const fh = 188;
     registerRect('hostV2:kfig', fx0, fy0, fw, fh);
     card(ctx, fx0, fy0, fw, fh, { r: 24 });
@@ -1091,7 +1110,7 @@ export function hostSceneV2(g: SceneCtx): void {
     ctx.translate(0, (1 - easeOutCubic(fp)) * 24);
     const fx0 = hx2 + 12;
     const fy0 = 604;
-    const fw = W - hx2 - 240;
+    const fw = W - hx2 - 290; // R6: 240 -> 290 — survives the breathing zoom's mid-group state
     const fh = 152;
     registerRect('hostV2:easel', fx0, fy0, fw, fh);
     card(ctx, fx0, fy0, fw, fh, { r: 24 });
@@ -1153,19 +1172,20 @@ export function hostSceneV2(g: SceneCtx): void {
         ctx.beginPath();
         ctx.arc(fxp(ep[0]), fyp(ep[1]), 6.5, 0, Math.PI * 2);
         ctx.fill();
-        setFont(ctx, 30, 700);
+        // R9: label floor (30 -> 34) — the plate grows with the text
+        setFont(ctx, 34, 700);
         const bt2 = 'LTV ≈ 42.9%';
         const bw2 = ctx.measureText(bt2).width;
         ctx.fillStyle = PALETTE.down;
-        const bdY = Math.max(fyp(ep[1]) - 46, fy0 + 56);
-        roundRect(ctx, fxp(ep[0]) - bw2 - 34, bdY, bw2 + 26, 38, 19);
+        const bdY = Math.max(fyp(ep[1]) - 54, fy0 + 64);
+        roundRect(ctx, fxp(ep[0]) - bw2 - 38, bdY, bw2 + 30, 48, 19);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(bt2, fxp(ep[0]) - bw2 - 34 + 13, bdY + 27);
-        // the loan's label
+        ctx.fillText(bt2, fxp(ep[0]) - bw2 - 38 + 15, bdY + 32);
+        // the loan's label — R9: 24 -> 34 (the hard-error band dies)
         ctx.fillStyle = PALETTE.goldDisplay;
-        ctx.font = '700 24px Inter, sans-serif';
-        ctx.fillText('THE LOAN · FLAT', px0 + 8, py1 - 2);
+        setFont(ctx, 34, 700);
+        ctx.fillText('THE LOAN · FLAT', px0 + 8, py1 - 8);
       }
     }
     // short easel legs below the card — the easel read, inside the band

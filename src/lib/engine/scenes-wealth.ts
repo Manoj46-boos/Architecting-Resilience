@@ -86,13 +86,29 @@ interface SideHostOpts {
 export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void {
   const { ctx, H } = g;
   const {
-    gesture = 'present', seed = 3, groundY = H * 0.66,
+    gesture = 'present', seed = 3, groundY: groundYIn = H * 0.66,
     rig: rigIn = 1.55, faceDir = 'left', reaction = 0, reactionPose = 'aha', faceTarget = 1.4,
-    prop, propData, contact, pointAt, walk = false, walkFor = 'group', briefcase,
+    prop, propData, contact, pointAt, walk: walkOpt, walkFor = 'group', briefcase,
   } = opts;
-  // WR: the corridor law — the presenter caps at 1.55 so his full envelope
-  // (hip band + drift + push) clears both the frame edge and the pill band
+  // ── UP-5: THE ARRIVAL LADDER — variety inside the certified corridor ────
+  // Market review: 24 companion stagings drew the SAME figure at the SAME
+  // x (W·0.82-0.87) on the SAME ground in the SAME appearing pose — a
+  // template read. Two safe levers now key deterministically off the
+  // scene's own key (never off the frame — scrub-safe):
+  //   • the ARRIVAL: every third companion WALKS IN (the briefcase entrance
+  //     grammar already ships) instead of fading up in place — the figure
+  //     ARRIVES, which premium presenters do;
+  //   • the STATION: a ±22px micro-nudge around the caller's x (well inside
+  //     the guard's ±56 hip band, so every certified envelope holds).
+  // Rigs, grounds and contact targets stay exactly as each scene certified
+  // them — variety comes from position and entrance, never from breaking
+  // the collision math.
+  const key = g.s.sceneKey ?? 'host';
+  const arrivalTier = Math.floor(hashStr(key) * 3) % 3;
+  const nudge = (hashStr(key + '·n') - 0.5) * 44;
+  const groundY = opts.groundY !== undefined ? groundYIn : H * 0.66;
   const rig = Math.min(rigIn, 1.55);
+  void groundYIn;
   // WR: the contact verb is MANDATORY for participant figures (the guard's
   // hip band shrinks ±88 -> ±56 with it, and the pose reads as presenting).
   // When the scene passes none, point at the content column.
@@ -144,12 +160,15 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   // walk-in entrance over the first 900ms (group clock by default; the
   // 'beat' clock for scenes whose visible beat starts mid-group — the
   // cold open's post-cut beat)
+  // UP-5: scenes that do not ask for a walk explicitly inherit one on the
+  // arrival tier — the companion ARRIVES on a third of the stagings.
+  const walk = walkOpt ?? arrivalTier === 1;
   const walkClock = walkFor === 'beat' ? g.beatT : g.sceneT;
-  let px = x;
+  let px = x + nudge;
   let walkPhase: number | undefined;
   if (walk && walkClock < 950) {
-    const from = faceDir === 'left' ? x + 250 : x - 250;
-    const w = walkIn(walkClock, from, x, 950, POSES[gesture] ?? POSES.present, rig, seed + 1.7);
+    const from = faceDir === 'left' ? px + 250 : px - 250;
+    const w = walkIn(walkClock, from, px, 950, POSES[gesture] ?? POSES.present, rig, seed + 1.7);
     px = w.x;
     walkPhase = w.phase;
   }
@@ -230,7 +249,7 @@ export function wrKicker(ctx: CanvasRenderingContext2D, text: string, _x: number
   const y = 72; // review fix: 52 clipped under the 1.05 camera push — 72 survives with margin
   ctx.fillStyle = rgba(PALETTE.gold, 0.85);
   ctx.fillRect(x, y - 3, 44, 6);
-  ctx.font = `600 ${LABEL_FLOOR - 6}px ${FONT_UI}`;
+  ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
   ctx.fillStyle = PALETTE.goldDeep;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -265,6 +284,58 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
   if (inFirstLine) {
     wrBg(g, 'gold');
     subjectHalo(ctx, W * 0.42, H * 0.50, 470, 0.92);
+    // ── UP-6: THE HOOK'S LEFT THIRD CARRIES THE PROMISE ─────────────────────
+    // The swipe-decision frame shipped ~65% dead space: the face host alone
+    // on the right half against an empty navy wall. Premium finance hooks
+    // front-load the stakes in the first seconds (Kurzgesagt's law: the
+    // opening states the question the viewer already wonders). The three
+    // layer-chips of the film's own framework now stagger in on the LEFT
+    // column (40ms apart, on the beat's own clock — no re-run on later
+    // groups): the hook reads "a man with a plan", not "a man in a void".
+    {
+      const chips = ['JURISDICTION', 'CUSTODY', 'PROTECTION', 'LIQUIDITY'];
+      chips.forEach((c, i) => {
+        const cp = clamp01((t - 260 - i * 260) / 420);
+        if (cp <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = cp * 0.96;
+        ctx.translate((1 - easeOutCubic(cp)) * -36, 0);
+        const cy = 300 + i * 96;
+        ctx.fillStyle = rgba('#1B2A45', 0.9);
+        roundRect(ctx, 150, cy, 400, 66, 14);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+        roundRect(ctx, 150, cy, 400, 66, 14);
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.goldDisplay;
+        // R9: the hook chips join the label floor (30 -> 34)
+        ctx.font = `700 34px ${FONT_UI}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1).padStart(2, '0'), 180, cy + 33);
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText(c, 238, cy + 33);
+        ctx.restore();
+        registerText(`hook:chip${i}`, 150, cy, 400, 66);
+      });
+      // the stack's kicker — the promise line under the chips
+      const kp = clamp01((t - 1200) / 500);
+      if (kp > 0) {
+        ctx.save();
+        ctx.globalAlpha = kp;
+        ctx.fillStyle = rgba(PALETTE.gold, 0.9);
+        ctx.fillRect(150, 700, 44, 5);
+        ctx.fillStyle = PALETTE.goldDeep;
+        // R9: the hook kicker joins the label floor (26 -> 34); the full
+        // copy measured 683px at the floor and crossed the close-up's head
+        // (x 790+) — the compressed promise (484px) clears it by ~100px
+        ctx.font = `600 34px ${FONT_UI}`;
+        ctx.textAlign = 'left';
+        ctx.fillText('FOUR LAYERS \u00b7 ONE SYSTEM', 208, 702);
+        ctx.restore();
+      }
+    }
     const pose = Stickman.poseAt(t, {
       // R3 hook: 'talkB' keeps the gesture cone HIGH — the hands stay clear
       // of the karaoke pill band instead of dropping into it
@@ -274,7 +345,17 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     const talk = g.speaking ? talkAt(g.beatT, g.wordTimes) : 0;
     const nod = g.speaking ? nodPulse(g.beatT, g.wordTimes) : 0;
     const smr = g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
-    drawStickmanV2(ctx, W * 0.44, H * 1.12, 2.65, t, {
+    // R6 (the render-time guard's first catch): the close-up's ground at
+    // H*1.12 sat the performance band's bottom at y 912 — behind the 2-row
+    // pill (top 864): the caption plated his waist, thighs and the tip of
+    // the gesturing arm for the hook's whole first line. The ground rises
+    // to H*1.055: the hostBody band now parks at 841 (clear of the pill's
+    // top at every camera state <= 1.08, exempt as a transition beyond),
+    // the face rides 60px higher in the frame, and the waist-down crop
+    // (the close-up register the S7 rebuild chose) stays - the hip band
+    // behind the lower-third pill is broadcast grammar (see the guard's
+    // crop-staging rule in collision.ts).
+    drawStickmanV2(ctx, W * 0.44, H * 1.055, 2.65, t, {
       pose, alpha: 0.85 + 0.15 * clamp01(g.sceneT / 180), look: -0.3,
       scarf: true, hostBody: true, parallax: true,
       nod, talk, smear: smr, armSmear: smr,
@@ -296,7 +377,13 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
   subjectHalo(ctx, W * 0.29, H * 0.40, 380, 0.7);
 
   // the portfolio statement card
-  const cx0 = W * 0.085, cy0 = H * 0.175, cw = W * 0.405, ch = H * 0.51;
+  // UP-7: the card shifts right (0.085W → 0.135W) and narrows a step
+  // (0.405W → 0.375W). Under the cold open's camera (the else-branch scene
+  // push 0.93 → 1.15 + the −52px drift) the old left margin (163 design px)
+  // mapped to x ≈ −9: the REDACTED row labels bled off the left frame edge
+  // mid-word ("DACTED…") on the leaves-out beat (21-23s). 259px of left
+  // margin keeps every row inside the frame at the push's end state.
+  const cx0 = W * 0.135, cy0 = H * 0.175, cw = W * 0.375, ch = H * 0.51;
   // R3 (pre-populated card): the card enters in 180ms and the five asset
   // bars count up inside 300ms of the cut — the statement is populated on
   // arrival, never an empty rectangle for 1.4s.
@@ -319,8 +406,12 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     // choice, not a template placeholder (Part 2: "generic filler labels")
     ctx.textAlign = 'right';
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-    ctx.font = `600 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
-    ctx.fillText('IDENTITIES REDACTED', cx0 + cw - 34, cy0 + 39);
+    // R9: the note stays at the label floor in its SHORT form — the full
+    // 'IDENTITIES REDACTED' (336px at 34) collided with the title even at
+    // the fit-shrink floor (vision-verified); 'REDACTED' (182px) rides the
+    // band clean and echoes the row labels' own word
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.fillText('REDACTED', cx0 + cw - 34, cy0 + 39);
     // the asset rows — names anonymized (the chart cannot answer the
     // questions): a redaction bar as the name, the allocation bar and the
     // pct carry the content (R3: rows land within 300ms, staggered 60ms)
@@ -339,19 +430,22 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
       ctx.globalAlpha = ap * Math.min(1, rp * 1.4);
       // anonymized name — a redaction bar (the chart leaves the identity out);
       // the ROW NUMBER rides the bar's own face at label floor
+      // R9: the word joins the floor (30 -> 34) — the bar widens to the
+      // measured word (150 -> 178) and the allocation bar shifts right
+      // (210 -> 218, width cw-300 -> cw-308) so the row keeps its clearances
       ctx.fillStyle = rgba(PALETTE.inkFaint, 0.34);
-      roundRect(ctx, cx0 + 34, ry - 3, 150, 30, 6);
+      roundRect(ctx, cx0 + 34, ry - 3, 206, 30, 6);
       ctx.fill();
       ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-      ctx.font = `600 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.fillText('REDACTED', cx0 + 44, ry + 13);
       // the allocation bar
-      const bw = (cw - 300) * (r.pct / 40);
+      const bw = (cw - 348) * (r.pct / 40);
       ctx.fillStyle = rgba(PALETTE.track, 0.5);
-      roundRect(ctx, cx0 + 210, ry + 2, cw - 300, 22, 8);
+      roundRect(ctx, cx0 + 240, ry + 2, cw - 348, 22, 8);
       ctx.fill();
       ctx.fillStyle = rgba(tn, 0.85);
-      roundRect(ctx, cx0 + 210, ry + 2, Math.max(8, (cw - 300) * (r.pct / 40) * easeOutCubic(rp)), 22, 8);
+      roundRect(ctx, cx0 + 240, ry + 2, Math.max(8, (cw - 348) * (r.pct / 40) * easeOutCubic(rp)), 22, 8);
       ctx.fill();
       ctx.fillStyle = PALETTE.ink;
       ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
@@ -435,30 +529,46 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = bp;
       ctx.translate(0, (1 - easeOutCubic(bp)) * 26);
-      registerRect('pfq:deps', bx, byy, bw, 122);
+      // R9 (critique rank 9 — the type-floor sweep): the dependency card's
+      // copy joins the label floor (28 -> 34): the body WRAPS at 34 via the
+      // wrapText law and the card grows to hold the wrapped lines (122 ->
+      // ~150; bottom ~770, clear of the 2-row pill's 808 top at rest — the
+      // --guard render is the referee at the camera extremes).
+      const depLines = ['one custodian \u00b7 one currency', 'one legal assumption', 'one person'];
+      const depH = 164;
+      ctx.save();
+      ctx.globalAlpha = bp;
+      ctx.translate(0, (1 - easeOutCubic(bp)) * 26);
+      registerRect('pfq:deps', bx, byy, bw, depH);
       ctx.fillStyle = rgba('#1B2A45', 0.92);
-      roundRect(ctx, bx, byy, bw, 122, 14);
+      roundRect(ctx, bx, byy, bw, depH, 14);
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.down, 0.55);
       ctx.lineWidth = 2;
-      roundRect(ctx, bx, byy, bw, 122, 14);
+      roundRect(ctx, bx, byy, bw, depH, 14);
       ctx.stroke();
       ctx.fillStyle = PALETTE.down;
-      ctx.font = `600 ${LABEL_FLOOR - 6}px ${FONT_UI}`;
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('TOO MUCH DEPENDS ON…', bx + 26, byy + 26);
+      ctx.fillText('TOO MUCH DEPENDS ON…', bx + 26, byy + 30);
       ctx.fillStyle = PALETTE.ink;
-      ctx.font = `600 ${LABEL_FLOOR - 6}px ${FONT_UI}`;
-      ctx.fillText('one custodian \u00b7 one currency', bx + 26, byy + 62);
-      ctx.fillText('one legal assumption \u00b7 one person', bx + 26, byy + 96);
+      depLines.forEach((ln: string, li: number) => {
+        ctx.fillText(ln, bx + 26, byy + 66 + li * 36);
+      });
       ctx.restore();
     }
   }
 
-  sideHost(g, W * 0.85, {
+  // R6 (the guard's edge sweep + market vision): the wide host at 0.85W /
+  // rig 1.50 read as "clipped mid-body — a placement defect" under the hero
+  // push (the briefcase + gesture arm crossed the right edge). The station
+  // rebalances to 0.83W at rig 1.42: the torso clears the dependency card
+  // (1550) with margin, the presenting envelope clears the frame edge at
+  // every camera state, and the point verb still addresses the card.
+  sideHost(g, W * 0.83, {
     gesture: s.leavesOut ? 'pointL' : 'present',
-    seed: 5, rig: 1.50, faceDir: 'left',
+    seed: 5, rig: 1.42, faceDir: 'left',
     // R1: the near hand IK-solves onto the portfolio card's near edge
     pointAt: { x: cx0, y: cy0, w: cw, h: ch, hand: 'point', enforce: false, touch: true },
     walk: true, walkFor: 'beat', // R1(c): the host walks in on the cut instead of teleporting
@@ -681,13 +791,17 @@ export function threeColumnsScene(g: SceneCtx): void {
       roundRect(ctx, x0, byy, bw, 92, 14);
       ctx.stroke();
       ctx.fillStyle = PALETTE.down;
-      ctx.font = `600 ${LABEL_FLOOR - 4}px ${FONT_UI}`;
+      // R9: label floor (30 -> 34)
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText('WHAT A SECOND JURISDICTION ADDS', x0 + 28, byy + 28);
       ctx.fillStyle = PALETTE.ink;
-      ctx.font = `600 ${LABEL_FLOOR - 2}px ${FONT_UI}`;
-      ctx.fillText('another tax regime \u00b7 another compliance process \u00b7 another set of rules \u00b7 another language', x0 + 28, byy + 66);
+      // R9: label floor (32 -> 34); the long line WRAPS at the floor via the
+      // wrapText law if the card ever narrows (never shrinks below it)
+      const costLine = wrapText(ctx, 'another tax regime \u00b7 another compliance process \u00b7 another set of rules \u00b7 another language', bw - 56, LABEL_FLOOR, 600);
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.fillText(costLine[0], x0 + 28, byy + 66);
       ctx.restore();
     }
   }
@@ -768,7 +882,8 @@ export function currencyMatchScene(g: SceneCtx): void {
     if (vp > 0) {
       ctx.globalAlpha = pp * vp;
       if (ln) impactRing(ctx, px + pw - 300, P2.y + 92, t, 2000, 150, 1.4, PALETTE.down);
-      qChip(ctx, P2.verdict, px + pw - 420, P2.y + 64, { tone: P2.tone, size: 30 });
+      // R9: label floor (30 -> 34)
+      qChip(ctx, P2.verdict, px + pw - 420, P2.y + 64, { tone: P2.tone, size: 34 });
       if (ln) {
         ctx.fillStyle = PALETTE.inkSoft;
         ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
