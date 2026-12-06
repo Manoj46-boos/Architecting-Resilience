@@ -56,13 +56,19 @@ const FROM = Number(arg('from', 0));      // chunked render: first frame index
 const TO = Number(arg('to', Infinity));   // chunked render: last frame index (exclusive)
 
 // ── 1. compile the engine (same list the QA harness uses) ──────────────────
-if (!fs.existsSync(path.join(BUILD, 'director.js'))) {
-  const files = [
-    'theme', 'easing', 'effects', 'stickman', 'stickman-v2', 'charts', 'textfx',
-    'collision', 'scene-context', 'scene-props', 'scenes-host', 'scenes-data', 'scenes-text',
-    'scenes-wealth', 'scenes-wealth-2', 'scenes-wealth-3',
-    'analytics', 'script-data', 'timeline', 'director', 'thumbnail', 'shorts',
-  ].map((f) => path.join(REPO, 'src', 'lib', 'engine', f + '.ts')).filter(fs.existsSync);
+// R6 follow-up: recompile when ANY source is newer than the build — the old
+// exists-only check silently rendered a stale engine after local edits.
+const engineSrcs = [
+  'theme', 'easing', 'effects', 'stickman', 'stickman-v2', 'charts', 'textfx',
+  'collision', 'scene-context', 'scene-props', 'scenes-host', 'scenes-data', 'scenes-text',
+  'scenes-wealth', 'scenes-wealth-2', 'scenes-wealth-3',
+  'analytics', 'script-data', 'timeline', 'director', 'thumbnail', 'shorts',
+].map((f) => path.join(REPO, 'src', 'lib', 'engine', f + '.ts')).filter(fs.existsSync);
+const buildStale = !fs.existsSync(path.join(BUILD, 'director.js')) || engineSrcs.some((f) => {
+  try { return fs.statSync(f).mtimeMs > fs.statSync(path.join(BUILD, 'director.js')).mtimeMs; } catch { return true; }
+});
+if (buildStale) {
+  const files = engineSrcs;
   execSync(
     ['node_modules/.bin/tsc', ...files, '--outDir', BUILD, '--module', 'commonjs',
      '--moduleResolution', 'node', '--target', 'es2022', '--skipLibCheck',
