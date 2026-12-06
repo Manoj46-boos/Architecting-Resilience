@@ -1372,7 +1372,10 @@ export function drawFrame(
   // scene whose CONTENT owns the 796-870 band joins the 1-row class — the
   // portfolio dependency card, the AT1 event cards, the control-checklist
   // cards, the case-file folder, the stress-test shock chips and the
-  // exposure map all live where the 2-row pill's envelope sat; the one-row
+  // exposure map all live where the 2-row pill's envelope sat (the product
+  // layers' ONE BALANCE chip at y 726 sat 12px clear at rest but plated the
+  // pill 24-32px deep under the breathing zoom's end state — 125 frames,
+  // caught by the render-time guard); the one-row
   // pill (top ~878) clears every one of them at every certified camera
   // state, and the six-word window carries their sentences like every
   // host scene's.
@@ -1380,7 +1383,8 @@ export function drawFrame(
     isHostScene || beat.beat.scene.type === 'splitNumbers' || beat.beat.scene.type === 'endScreen'
     || beat.beat.scene.type === 'exposureMap' || beat.beat.scene.type === 'portfolioQuestions'
     || beat.beat.scene.type === 'at1Timeline' || beat.beat.scene.type === 'controlChecklist'
-    || beat.beat.scene.type === 'caseFile' || beat.beat.scene.type === 'stressTest';
+    || beat.beat.scene.type === 'caseFile' || beat.beat.scene.type === 'stressTest'
+    || beat.beat.scene.type === 'productLayers';
   drawCaptions(ctx, W, H, t, tl.captionLines, {
     mode: opts.captions,
     maxRows: isOneRowScene ? 1 : 2,
