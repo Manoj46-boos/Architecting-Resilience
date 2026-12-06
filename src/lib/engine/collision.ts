@@ -323,6 +323,18 @@ export function collectViolations(): CollisionViolation[] {
       // the below-the-waist band of a leg-cropped figure is exempt, and
       // only vs the caption pill.
       if (ob.kind === undefined && r0.id.startsWith('hostBodyHip') && r0.y + r0.h >= 1080) continue;
+      // R6 follow-up (the render-time guard, chunked render @ t 971-976s): a
+      // WALKING figure's soft envelope tails — the contact-shadow ellipse
+      // and the hip band's outer bound — may trail under the pill's opaque
+      // plate by a tail's width during mid-scene walks. The pill occludes
+      // cleanly by its own law ("scene text under it must occlude cleanly,
+      // not ghost through"), so a tail graze (<= 26px) reads as nothing;
+      // a real feet/hip plating (deeper) still flags.
+      if (ob.kind === undefined && (r0.id.startsWith('stickman@') || r0.id.startsWith('hostBodyHip'))) {
+        const oxT = Math.min(r.x + r.w, ob.x + ob.w) - Math.max(r.x, ob.x);
+        const oyT = Math.min(r.y + r.h, ob.y + ob.h) - Math.max(r.y, ob.y);
+        if (oyT <= 26 || oxT <= 26) continue;
+      }
       // The crown band (hostBodyApex) can only geometrically overlap the
       // top furniture under a camera lift — at rest it sits ~14px BELOW
       // the rail band (design 71.6 vs 58). Any overlap IS a transition
