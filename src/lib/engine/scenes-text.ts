@@ -382,7 +382,13 @@ export function bigTextScene(g: SceneCtx): void {
     // gesture is work; the sleeves roll. Driven inside drawStickmanV2
     // from the pose's own rHand count glyph (cuff at the forearm, on
     // the body's ivory) so every count host inherits it.
-      drawStickmanV2(ctx, 1440, H * 0.675, 1.45, t, { pose, alpha: hp, look: -0.6, parallax: true, squash, contact: { x: 1160, y: 632, hand: 'palm' } }, 31);
+      // R6 follow-up (the render-time guard, frame 1393 = t 46.4s): the
+      // count host's ground at 0.675H sat his soft shadow band 10px into the
+      // 2-row pill's top on wide-caption frames. The ground rises 33px
+      // (0.675H -> 0.645H): the whole feet+shadow envelope clears the pill
+      // band at every camera state, and the palm's IK reach onto the
+      // underline end-cap (1160, 632) only shortens.
+      drawStickmanV2(ctx, 1440, H * 0.645, 1.45, t, { pose, alpha: hp, look: -0.6, parallax: true, squash, contact: { x: 1160, y: 632, hand: 'palm' } }, 31);
   }
 }
 
