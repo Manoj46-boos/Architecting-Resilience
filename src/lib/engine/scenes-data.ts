@@ -1433,7 +1433,7 @@ export function pieChartScene(g: SceneCtx): void {
           : sl.tone === 'muted' ? rgba(PALETTE.ink, 0.9) : TONE(sl.tone).main;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText(`${Math.round(sl.value)}%`, lx + 80, ly + 54);
+        ctx.fillText(`${sl.value.toFixed(1)}%`, lx + 80, ly + 54); // UPGRADE-E: Math.round printed 57% while the donut centre printed the script's 56.7% — the same number in two formats on one frame. One convention: one decimal everywhere.
         // the label — wrapped under the value, aligned to its left edge
         setFont(ctx, 42, 600);
         ctx.fillStyle = PALETTE.ink;
@@ -2890,7 +2890,7 @@ export function recessionGaugeScene(g: SceneCtx): void {
       if (gp > 0) {
         ctx.save();
         ctx.globalAlpha = gp;
-        setFont(ctx, 26, 700);
+        setFont(ctx, 30, 700); // UPGRADE-F: 26 -> 30 — the sub-34px tag was unreadable at the 320px feed gate
         const lbl = 'live re-measure';
         const lw = ctx.measureText(lbl).width;
         const gx0 = W * 0.545 - lw / 2 - 30;
@@ -4279,7 +4279,7 @@ export function ownerWorkerScene(g: SceneCtx): void {
         roundRect(ctx, 0, 0, sw, 36, 10);
         ctx.fill();
         ctx.fillRect(0, 18, sw, 18);
-        setFont(ctx, 26, 700);
+        setFont(ctx, 30, 700); // UPGRADE-F: 26 -> 30 — feed-gate floor
         ctx.fillStyle = PALETTE.card;
         ctx.textAlign = 'center';
         ctx.fillText('PAYCHECK', sw / 2, 27);
@@ -4293,7 +4293,7 @@ export function ownerWorkerScene(g: SceneCtx): void {
         ctx.stroke();
         ctx.setLineDash([]);
         // the WAGES line — the running-out dashes + the down-tick
-        setFont(ctx, 24, 600);
+        setFont(ctx, 28, 600); // UPGRADE-F: 24 -> 28 — feed-gate floor
         ctx.fillStyle = PALETTE.inkFaint;
         ctx.textAlign = 'left';
         ctx.fillText('wages', 38, 62);

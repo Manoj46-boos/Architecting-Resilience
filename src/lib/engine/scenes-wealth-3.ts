@@ -151,7 +151,7 @@ export function liquidityCalendarScene(g: SceneCtx): void {
   if (cp > 0) {
     ctx.save();
     ctx.globalAlpha = cp;
-    qChip(ctx, 'WHICH DISTRIBUTIONS ARE CONTRACTUAL — AND WHICH ARE MERELY EXPECTED?', W * 0.40, 660, { tone: 'gold', align: 'center' });
+    qChip(ctx, 'WHICH DISTRIBUTIONS ARE CONTRACTUAL — AND WHICH ARE MERELY EXPECTED?', W * 0.5, 660, { tone: 'gold', align: 'center', maxW: 1300 }); // UPGRADE-C: 1425px text auto-boxed to x 7.5 — centred + fitted inside the worst camera envelope
     ctx.restore();
   }
 
@@ -339,7 +339,16 @@ export function ltvMathScene(g: SceneCtx): void {
 
   // the two masses: collateral vs debt
   const cy = H * 0.24;
-  const phase2 = clamp01((t - 2900) / 900); // the collateral falls
+  // UPGRADE-G (narrative continuity): phase2 keyed to the GROUP clock —
+  // the 8s cap re-splits this 37.6s beat into ~5 groups whose gt resets —
+  // so the $10M -> $7M fall REPLAYED at every split (pixel-probed: the
+  // green bar regrew 46k -> 67k px twice across the beat; on screen the
+  // counter climbed back to $10M mid-sentence five times). Narrative data
+  // keys to the RUN clock (sceneT — once per sceneKey run); entrance
+  // decor (the bars' fades) keeps the group clock, so each split re-fades
+  // the bars in AT THEIR CURRENT height instead of regrowing the data.
+  const phase2 = clamp01(((g.sceneT as number) - 2900) / 900); // the collateral falls — once per run
+  const ltv = 0.30 + 0.129 * easeInOutCubic(phase2); // the ratio the gauge + gesture track (run clock)
 
   // COLLATERAL bar (left)
   const colP = clamp01((t - 260) / 760);
@@ -459,8 +468,7 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('A LENDER\u2019S 40% LIMIT — AN ILLUSTRATION', limX, ry + 78);
-    // the LTV marker travels 30% → 42.9%
-    const ltv = 0.30 + 0.129 * easeInOutCubic(phase2);
+    // the LTV marker travels 30% → 42.9% (driven by the run-clock phase2)
     const mx = W * 0.10 + W * 0.70 * ltv;
     ctx.fillStyle = ltv > 0.4 ? PALETTE.downVivid : PALETTE.upVivid;
     ctx.beginPath();
@@ -480,13 +488,13 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.fillText(`LTV ${pct.toFixed(1)}%`, W * 0.445, cy + H * 0.145);
     ctx.restore();
     registerRect('ltv:gauge', W * 0.10, ry - 104, W * 0.70, 184);
-    // the crossing event
+    // the crossing event — on the RUN clock (fires once, at the fall)
     if (phase2 >= 1) {
       const t0 = 2900 + 900;
-      if (t > t0 && t < t0 + 700) {
-        impactRing(ctx, mx, ry + 15, t, t0, 190, 1.7, PALETTE.down);
+      if (g.sceneT > t0 && g.sceneT < t0 + 700) {
+        impactRing(ctx, mx, ry + 15, g.sceneT, t0, 190, 1.7, PALETTE.down);
       }
-      const ap = clamp01((t - t0 - 200) / 520);
+      const ap = clamp01((g.sceneT - t0 - 200) / 520);
       if (ap > 0) {
         ctx.save();
         ctx.globalAlpha = ap;
@@ -514,9 +522,23 @@ export function ltvMathScene(g: SceneCtx): void {
 
   sideHost(g, W * 0.86, {
     gesture: 'heroExplain', seed: 57, rig: 1.45, faceDir: 'left',
-    // R1(b): the LTV gauge is one of the film's highest-stakes beats —
-    // the fingertip physically lands ON the track (touch mode)
-    pointAt: { x: W * 0.10, y: H * 0.575 - 30, w: W * 0.70, h: 96, hand: 'point', touch: true },
+    // UPGRADE-D (character interacts with the data): the pointAt rect used
+    // to be the WHOLE gauge — the fingertip aimed at a fixed point in empty
+    // air near the track's right end while the actual datum (the LTV
+    // marker travelling 30% -> 42.9%) moved under it. The aim rect now
+    // TRACKS THE MARKER DIAMOND: as the ratio crosses the 40% limit the
+    // presenter's whole gesture vector follows the moving number — the
+    // arm, head yaw and contact shadow chase the datum frame by frame.
+    pointAt: { x: (W * 0.10 + W * 0.70 * ltv) - 28, y: H * 0.575 - 24, w: 56, h: 96, hand: 'point' },
+    // UPGRADE-D completion — the head-yaw/gaze half of the same report line
+    // (the aim rect alone moved the IK target, but a 173px datum shift at
+    // ~900px from the presenter is sub-perceptual in the arm alone). The
+    // head yaw sweeps -7.7° -> -2.1° and the pupils lead it -0.62 -> -0.32
+    // as the marker travels 30% -> 42.9% — the gaze chases the datum on
+    // the same eased clock the marker itself moves on. Pure functions of
+    // phase2 (scrub-safe); opt-in sideHost params, so no other scene moves.
+    headYawChase: -0.55 + 0.40 * easeInOutCubic(phase2),
+    lookChase: -0.62 + 0.30 * easeInOutCubic(phase2),
   });
   registerHeroObject(g.s.sceneKey, 'ltv-math', W * 0.77, H * 0.62, W, H);
 }
@@ -754,7 +776,7 @@ export function netLiquidScene(g: SceneCtx): void {
   // narrows and moves left of the host's hip corridor
   const np2 = clamp01((t - 3400) / 760);
   if (np2 > 0) {
-    const px = W * 0.47, py = H * 0.28, pw = W * 0.27, ph = H * 0.36;
+    const px = W * 0.47, py = H * 0.28, pw = W * 0.27, ph = H * 0.40;
     ctx.save();
     ctx.globalAlpha = np2;
     ctx.translate(0, (1 - easeOutBack(np2)) * 60);
@@ -765,13 +787,29 @@ export function netLiquidScene(g: SceneCtx): void {
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('WHAT REMAINS ACCESSIBLE', px + pw / 2, py + 54);
+    ctx.fillText('WHAT REMAINS ACCESSIBLE', px + pw / 2, py + 48);
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.font = `700 108px ${FONT_DISPLAY}`;
-    ctx.fillText('THE REAL\nNUMBER', px + pw / 2, py + ph / 2 - 6);
+    ctx.font = `700 96px ${FONT_DISPLAY}`;
+    ctx.fillText('THE REAL\nNUMBER', px + pw / 2, py + 206);
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
     ctx.font = `400 ${TYPE_FLOOR - 4}px ${FONT_UI}`;
-    ctx.fillText('the number that tells you whether you can wait', px + pw / 2, py + ph - 52);
+    // UPGRADE-C: the 36px sub-line measured 796px single-line inside a
+    // 518px panel — ~139px of overhang each side, plating 'THE REAL NUMBER'
+    // itself. Wrapped to the panel's width, max 2 rows.
+    // VERIFICATION ITERATION (render-measured): at the old baselines the
+    // wrapped rows landed ON the 108px title's second line ('NUMBER' spans
+    // y 544..652 world; the sub rows printed at 600..664 — two vision reads
+    // and a column probe caught the plating). The title's own line metric is
+    // 1.39em (86px ink rows, 150px advance — the old layout printed 'NUMBER'
+    // 13px past its own panel bottom, pre-existing). The stack (header + 2
+    // sub rows + 2 title rows + margins) needs ~475px — the panel grows to
+    // H*0.40 (66px clear of the caption zone) AND the payoff word drops
+    // 108 -> 96px (11% — still the register's biggest type): measured bands
+    // 340..372 / 381..445 / 470..679 — every band 13-55px clear of the next,
+    // 'NUMBER' 55px inside the panel bottom, 'THE REAL' clearing both side
+    // borders. The presenter's pointAt contact rect matches the grown panel.
+    const sub = wrapText(ctx, 'the number that tells you whether you can wait', pw - 72, TYPE_FLOOR - 4, 400);
+    sub.slice(0, 2).forEach((ln: string, li: number) => ctx.fillText(ln, px + pw / 2, py + 94 + li * 34));
     ctx.restore();
     registerRect('net:panel', px, py, pw, ph);
     if (np2 > 0.4) sparkles(ctx, px + pw / 2, py + 40, t, 3400, { count: 7, radius: 150, gold: true });
@@ -779,8 +817,8 @@ export function netLiquidScene(g: SceneCtx): void {
 
   sideHost(g, W * 0.86, {
     gesture: 'pointL', seed: 66, rig: 1.36, faceDir: 'left', // S5: presence-band rig variation
-    // R1: the payoff panel is the contact target
-    pointAt: { x: W * 0.47, y: H * 0.28, w: W * 0.27, h: H * 0.36, hand: 'point', touch: true },
+    // R1: the payoff panel is the contact target (grown with the panel — H*0.40)
+    pointAt: { x: W * 0.47, y: H * 0.28, w: W * 0.27, h: H * 0.40, hand: 'point', touch: true },
   });
   registerHeroObject(g.s.sceneKey, 'net-number', W * 0.9, H * 0.4, W, H);
 }

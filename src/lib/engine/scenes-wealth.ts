@@ -25,6 +25,8 @@ import { drawStickmanV2, talkAt } from './stickman-v2';
 import { Stickman, POSES, blendPose, nodPulse, accentPulse, launchPulse, walkIn, take, heroTake } from './stickman';
 import { sourceTag, sceneTitle, wrapText } from './charts';
 import { reactionAt, reactionStart } from './scene-context';
+import { AMP } from './perception';
+import { clamp } from './easing';
 
 // ── shared helpers ───────────────────────────────────────────────────────────
 
@@ -77,6 +79,14 @@ interface SideHostOpts {
   /** R6 (banker at 320px): the host carries his briefcase on walk
    * entrances — the prop rides the far hand (stickman-v2:1577). */
   briefcase?: boolean;
+  /** UPGRADE-D completion (the report's own spec line): a datum-tracking
+   * head yaw, −1..1 of the ±14° headYaw budget. The scene passes a pure
+   * function of its moving datum so the presenter's gaze chases the
+   * number frame by frame. Opt-in — every other caller is untouched. */
+  headYawChase?: number;
+  /** UPGRADE-D completion: a datum-tracking pupil look, −1..1 (the eyes
+   * lead the head — the same look channel the idle wander rides). */
+  lookChase?: number;
 }
 
 /**
@@ -89,6 +99,7 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     gesture = 'present', seed = 3, groundY: groundYIn = H * 0.66,
     rig: rigIn = 1.55, faceDir = 'left', reaction = 0, reactionPose = 'aha', faceTarget = 1.4,
     prop, propData, contact, pointAt, walk: walkOpt, walkFor = 'group', briefcase,
+    headYawChase, lookChase,
   } = opts;
   // ── UP-5: THE ARRIVAL LADDER — variety inside the certified corridor ────
   // Market review: 24 companion stagings drew the SAME figure at the SAME
@@ -173,8 +184,21 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     walkPhase = w.phase;
   }
   const alpha = 0.85 + 0.15 * clamp01(g.sceneT / 180);
+  // UPGRADE-D (the report's own "head yaw ... chase the datum" line, which
+  // the aim-rect change alone never delivered): the head yaw and the
+  // pupils ride the datum alongside the contact target — blended 20/80
+  // against the pose's own yaw so the gesture cycle keeps its life, and
+  // clamped inside the engine's own ±14° silhouette cap (the rotation
+  // never leaves its certified range, so the host-envelope guard holds).
+  if (headYawChase !== undefined) {
+    pose.headYaw = clamp(
+      (pose.headYaw ?? 0) * 0.2 + headYawChase * AMP.headYawDeg,
+      -AMP.headYawDeg, AMP.headYawDeg,
+    );
+  }
+  const look = lookChase !== undefined ? clamp(lookChase, -1, 1) : (faceDir === 'left' ? -0.35 : 0.35);
   drawStickmanV2(ctx, px, groundY, rig, g.t, {
-    pose, alpha, look: faceDir === 'left' ? -0.35 : 0.35,
+    pose, alpha, look,
     scarf: true, hostBody: true, parallax: true,
     nod: g.speaking ? nodPulse(g.beatT, g.wordTimes) : 0,
     talk, smear: smr, armSmear: smr,
@@ -203,14 +227,30 @@ export function qChip(
   text: string,
   x: number,
   y: number,
-  opts: { tone?: string; w?: number; size?: number; align?: 'left' | 'center' } = {}
+  opts: { tone?: string; w?: number; size?: number; align?: 'left' | 'center'; maxW?: number } = {}
 ): number {
-  const { tone = 'gold', w, size = 34, align = 'left' } = opts;
+  const { tone = 'gold', w, size = 34, align = 'left', maxW } = opts;
+  // UPGRADE-C (overflow law): chips auto-width to text + 96, so long copy
+  // ran past the frame edge and past card borders (the AT1 caveat measured
+  // a 1750px box centred at x 844.8 — 30px off-canvas LEFT; the FDIC
+  // custody chips plated 47px past their own card). maxW now shrinks the
+  // size to fit (floor 26) before the box is laid out — an author-side
+  // safety net, not per-scene hand-tuning.
+  let fit = size;
+  if (maxW && maxW > 0) {
+    ctx.font = `700 ${size}px ${FONT_UI}`;
+    let tw = ctx.measureText(text).width;
+    while (tw + 96 > maxW && fit > 26) {
+      fit -= 1;
+      ctx.font = `700 ${fit}px ${FONT_UI}`;
+      tw = ctx.measureText(text).width;
+    }
+  }
   const tn = tone === 'up' ? PALETTE.up : tone === 'down' ? PALETTE.down : tone === 'gold' ? PALETTE.goldDisplay : PALETTE.ink;
   ctx.save();
-  ctx.font = `700 ${size}px ${FONT_UI}`;
-  const tw = ctx.measureText(text).width;
-  const cw = w ?? tw + 96;
+  ctx.font = `700 ${fit}px ${FONT_UI}`;
+  const tw2 = ctx.measureText(text).width;
+  const cw = w ?? tw2 + 96;
   const cx = align === 'center' ? x - cw / 2 : x;
   registerRect(`qchip:${text.slice(0, 14)}`, cx, y, cw, 58);
   ctx.fillStyle = rgba('#1B2A45', 0.92);
@@ -247,9 +287,20 @@ export function wrKicker(ctx: CanvasRenderingContext2D, text: string, _x: number
   // follows it on the same optical line
   const x = 508;
   const y = 72; // review fix: 52 clipped under the 1.05 camera push — 72 survives with margin
+  // UPGRADE-C (kicker fit law): the compliance kicker measured 1317px from
+  // x 566 — ending at 1883, grazing the frame bound; the worst camera stack
+  // (truck +45 + drift +52 at scale ~1.04) pushed it ~100px further. The
+  // kicker now shrinks to fit the 508..1760 run (floor 26) so every camera
+  // state keeps it inside the frame.
+  ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+  let kickerSize = LABEL_FLOOR;
+  while (x + 58 + ctx.measureText(text).width > 1760 && kickerSize > 26) {
+    kickerSize -= 1;
+    ctx.font = `600 ${kickerSize}px ${FONT_UI}`;
+  }
   ctx.fillStyle = rgba(PALETTE.gold, 0.85);
   ctx.fillRect(x, y - 3, 44, 6);
-  ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+  ctx.font = `600 ${kickerSize}px ${FONT_UI}`; // UPGRADE-C: draw at the fitted size
   ctx.fillStyle = PALETTE.goldDeep;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -801,7 +852,10 @@ export function threeColumnsScene(g: SceneCtx): void {
       // wrapText law if the card ever narrows (never shrinks below it)
       const costLine = wrapText(ctx, 'another tax regime \u00b7 another compliance process \u00b7 another set of rules \u00b7 another language', bw - 56, LABEL_FLOOR, 600);
       ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-      ctx.fillText(costLine[0], x0 + 28, byy + 66);
+      // UPGRADE-C: the banner wrapped to two rows but only row 0 was drawn —
+      // the sentence's tail ('another set of rules \u00b7 another language')
+      // silently vanished on screen. Every wrapped row draws.
+      costLine.forEach((ln: string, li: number) => ctx.fillText(ln, x0 + 28, byy + 66 + li * 40));
       ctx.restore();
     }
   }

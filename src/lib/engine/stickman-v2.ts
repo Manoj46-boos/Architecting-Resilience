@@ -1892,7 +1892,16 @@ export function drawStickmanV2(
   // unchanged). The stack lands ~4.7 heads — inside the playbook's own
   // caricature band — and the bigger mass makes the walk plant squash
   // read at the feed.
-  const U_LEG = 50, L_LEG = 46, TORSO = 84, U_ARM = 58, L_ARM = 54;
+  // UPGRADE-B (premium proportions): the shipped constants measure 3.59
+  // heads tall (675px figure, 188px skull at rig 2.65) — a cartoon register
+  // that three independent vision reads called 'cartoonish / oversized egg
+  // head ~40% of mass' on a finance-serious film. Re-proportioned at the
+  // SAME total height (~240 local units, so every guard band and tier
+  // registration still holds): legs 96 -> 104, torso 84 -> 76, and the
+  // skull shrink 0.78 -> 0.56 brings the head to ~51 local units. The
+  // figure now measures ~4.7 heads — the presenter register the design
+  // system claims. Limb reach changes < 8% (arms unchanged).
+  const U_LEG = 54, L_LEG = 50, TORSO = 76, U_ARM = 58, L_ARM = 54;
   const pelvisY = -U_LEG - L_LEG + pose.rootY;
   // BLUEPRINT Phase 2: the hip anchors ride the pelvis tilt — right hip
   // rises when pelvisTilt is positive (weight onto the left leg), left
@@ -3265,7 +3274,7 @@ export function drawStickmanV2(
   // one step bigger inside the same egg silhouette; the screen-space
   // feature floors keep the feed safe and the head stays in the playbook's
   // 4.5-5.2-head caricature band (the drawn stack is ~4.7 heads now).
-  const HEAD_SHRINK = 0.78;
+  const HEAD_SHRINK = 0.56; // UPGRADE-B: 0.78 -> 0.56 — 4.7-head presenter proportion (was 3.59)
   ctx.scale(faceS * HEAD_SHRINK * (1 - 0.12 * yawMag) * (1 + jawOpen * 0.04), faceS * HEAD_SHRINK * (1 - jawOpen * 0.04));
   // Panel round 2: the head outline yaws ±14° about the neck; the FACE
   // rotates an additional fraction of the same term about the head's own

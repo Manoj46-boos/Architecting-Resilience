@@ -2719,7 +2719,7 @@ function miniPanel(
       const elp = done ? clamp01((t - delay - 420 - 950 - 120) / 300) : 0;
       if (elp > 0) {
         ctx.globalAlpha = ap * elp;
-        setFont(ctx, 26, 700);
+        setFont(ctx, 30, 700); // UPGRADE-F: 26 -> 30 — feed-gate floor
         ctx.fillStyle = PALETTE.ink;
         ctx.textAlign = 'center';
         ctx.fillText(chart.endLabel, endPoint[0], endPoint[1] - 20);
@@ -2736,7 +2736,7 @@ function miniPanel(
         ctx.beginPath();
         ctx.arc(lowPoint[0], lowPoint[1], 13, 0, Math.PI * 2);
         ctx.stroke();
-        setFont(ctx, 24, 600);
+        setFont(ctx, 28, 600); // UPGRADE-F: 24 -> 28 — feed-gate floor
         ctx.fillStyle = PALETTE.down;
         ctx.textAlign = 'center';
         ctx.fillText(chart.lowLabel!, lowPoint[0], lowPoint[1] + 38);
@@ -2748,7 +2748,7 @@ function miniPanel(
     const sp2 = clamp01((t - delay - 700) / 400);
     if (sp2 > 0) {
       ctx.globalAlpha = ap * sp2 * 0.8;
-      setFont(ctx, 24, 600);
+      setFont(ctx, 28, 600); // UPGRADE-F: 24 -> 28 — feed-gate floor
       ctx.fillStyle = PALETTE.inkSoft;
       ctx.textAlign = 'left';
       ctx.fillText(chart.src, x + 38, y + h - 34);

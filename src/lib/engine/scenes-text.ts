@@ -538,7 +538,7 @@ export function stampCardScene(g: SceneCtx): void {
         ctx.globalAlpha = dp;
         setFont(ctx, 56, 700);
         const bw = ctx.measureText(chip.big).width;
-        setFont(ctx, 30, 600);
+        setFont(ctx, 34, 600); // UPGRADE-F: 30 -> 34 — the label joins the floor
         const lw2 = ctx.measureText(chip.label).width;
         const cw = bw + lw2 + 96;
         const chx = cx - cw / 2;
@@ -557,7 +557,7 @@ export function stampCardScene(g: SceneCtx): void {
         ctx.fillStyle = PALETTE.up;
         ctx.textAlign = 'left';
         ctx.fillText(chip.big, chx + 30, chy + 52);
-        setFont(ctx, 30, 600);
+        setFont(ctx, 34, 600); // UPGRADE-F: 30 -> 34 — the label joins the floor
         ctx.fillStyle = PALETTE.inkSoft;
         ctx.fillText(chip.label, chx + 30 + bw + 24, chy + 47);
         ctx.restore();
@@ -1124,7 +1124,7 @@ export function takeawaysScene(g: SceneCtx): void {
       setFont(ctx, 48, 700, FONT_DISPLAY);
       ctx.fillStyle = PALETTE.goldDeep;
       ctx.fillText(dn.big, x + 72, sy + 50);
-      setFont(ctx, 26, 600);
+      setFont(ctx, 30, 600); // UPGRADE-F: 26 -> 30 — feed-gate floor
       ctx.fillStyle = PALETTE.ink;
       ctx.fillText(dn.sub, x + 268, sy + 44);
     }

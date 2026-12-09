@@ -127,8 +127,37 @@ export const REACTIONS: Record<string, ReactionSpec> = {
   // crossing (42.9% passes the illustration limit) and the final close
   // (the architect delivers the thesis). Windows tight at 1200ms — a beat,
   // not a hold.
-  'c3-at1': { atFrac: 0.42, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox, px: 350, py: 550 },
-  'c5-ltv': { atFrac: 0.62, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund, px: 350, py: 560 },
+  // UPGRADE-A (off-frame host fix): the pivots sat on the CONTENT (350,550)
+  // while the side hosts stand at x 1612-1651 — rs = 1+amp projected the
+  // presenter 250-440px PAST the right frame edge for the whole window
+  // (pixel-probed: host ivory 0.11% mid-window vs 13-16% beside it), and
+  // the 8s group cap re-ran the window per split, so the figure blinked
+  // out of frame repeatedly. The pivot now sits ON THE HOST'S CHEST and the
+  // side-host amps halve: the reaction reads as a lean-in on the presenter,
+  // the content never leaves the frame, and neither does the host.
+  // VERIFICATION ITERATION (render-measured): at 0.55x/0.5x the push threw
+  // the LEFT content off-canvas at every window (the collateral bar's left
+  // edge measured -92px: 3900 clipped green px in the x<28 column at each
+  // ltv peak; the at1 cards' left column clipped too — the reaction window
+  // is guard-exempt, so nothing else polices it). The amps come down to
+  // 0.30x/0.28x (rs ≈ 1.10-1.11): the lean-in is carried by the host's own
+  // faceScale 1.4 close-up (sideHost's reaction face target), the camera
+  // adds a bound 10% push, and both edges stay clear — the three claims the
+  // upgrade makes (host in frame, content in frame, lean-in reads) now all
+  // hold in the render.
+  // VERIFICATION ITERATION 2 (render-measured): 0.30x/0.28x still clipped
+  // the collateral bar's left edge off-canvas at every ltv peak (the
+  // reaction's pivot translate (960-1651)*amp stacks onto the drift's ±78
+  // worst case: 960 - 768*camScale + camX' goes negative by ~15-18px —
+  // measured 3900 green px in the x<28 column). The margin law bounds the
+  // ltv amp at ~0.07 for the worst camera stack (960 - 768*(1+a) - 78*(1+a)
+  // - 691*a >= 0 -> a <= 0.074): c5-ltv settles at fund*0.18 (=0.072).
+  // at1's cards sit further right — 0.30x probed clean on every peak
+  // (green/ivory/copper all 0), so it keeps the stronger lean-in. The
+  // lean-in's readable weight is the host's own faceScale 1.4 close-up; the
+  // camera's bound push keeps both frame edges clean at every window.
+  'c3-at1': { atFrac: 0.42, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox * 0.30, px: 1612, py: 500 },
+  'c5-ltv': { atFrac: 0.62, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund * 0.18, px: 1651, py: 500 },
   'c6-close': { atFrac: 0.4, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 500, py: 560 },
 };
 

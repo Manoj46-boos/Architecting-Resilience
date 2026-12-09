@@ -84,7 +84,10 @@ export function custodySplitScene(g: SceneCtx): void {
       const kp = clamp01((t - 1700 - k * 320 - i * 200) / 520);
       if (kp <= 0) return;
       ctx.globalAlpha = cp * kp;
-      qChip(ctx, ch, cx + 34, cy + chh - 142 + k * 68, { tone: C.tone });
+      // UPGRADE-C: chips measured 589-743px of text in 604px of card inner
+      // width — the FDIC chips plated 47px past card 1's border and into
+      // card 2's chip band. maxW = the card's inner width shrinks to fit.
+      qChip(ctx, ch, cx + 34, cy + chh - 142 + k * 68, { tone: C.tone, maxW: cw - 68 });
     });
     ctx.restore();
     registerRect(`cust:card${i}`, cx, cy, cw, chh);
@@ -361,7 +364,12 @@ export function at1TimelineScene(g: SceneCtx): void {
     // all grazed a card or the caption pill). It owns the free TOP band,
     // left of the certificate.
     // R9: label floor (30 -> 34) — the chip auto-widths and the free top band holds it
-    qChip(ctx, 'DO NOT PRESENT THE WRITE-DOWN AS A FINAL JUDICIAL OUTCOME — THE DISPUTE CONTINUED', W * 0.44, 112, { tone: 'gold', align: 'center', size: 34 });
+    // UPGRADE-C: the 1654px caveat text auto-widthed to a 1750px box that
+    // started 30px OFF-CANVAS LEFT and plated the fixed watermark lockup.
+    // maxW 1360 fits the size, and the centre moves to the canvas centre —
+    // the worst camera stack (truck −45 + drift −52 at scale ≈1.04 ≈ −137px)
+    // still leaves the box inside the frame.
+    qChip(ctx, 'DO NOT PRESENT THE WRITE-DOWN AS A FINAL JUDICIAL OUTCOME — THE DISPUTE CONTINUED', W * 0.5, 112, { tone: 'gold', align: 'center', maxW: 1360 });
     ctx.restore();
   }
 
@@ -573,7 +581,7 @@ export function exposureTriageScene(g: SceneCtx): void {
   if (vp > 0) {
     ctx.save();
     ctx.globalAlpha = vp;
-    qChip(ctx, 'DIFFERENT PROBLEMS CALL FOR DIFFERENT TOOLS', W * 0.5, 640, { tone: 'gold', align: 'center' });
+    qChip(ctx, 'DIFFERENT PROBLEMS CALL FOR DIFFERENT TOOLS', W * 0.5, 684, { tone: 'gold', align: 'center' }); // UPGRADE-C: y 640 plated 19px over cards 3/4 (they end at 658.8)
     ctx.restore();
   }
 
@@ -859,8 +867,22 @@ export function legitLineScene(g: SceneCtx): void {
     if (np > 0) {
       ctx.save();
       ctx.globalAlpha = np;
-      qChip(ctx, 'NOT AUTOMATICALLY INVALID', W * 0.17, 640, { tone: 'up', align: 'center' });
-      qChip(ctx, 'NOT AUTOMATICALLY SAFE AT YEAR TEN', W * 0.53, 640, { tone: 'down', align: 'center' });
+      // UPGRADE-C: chip 1 (326..942) plated 'A CLAIM ARISES' (ends x 413)
+      // by 87px and crossed the look-back bracket line — both chips shift
+      // right of the claim label and clear of the bracket.
+      // VERIFICATION ITERATION (render-measured): the 0.30/0.68 shift did
+      // NOT clear the label — chip 1's centered box still starts at x 263
+      // while 'A CLAIM ARISES' ends at 413 (~150px still plated, VLM-read:
+      // "the ARISES part tucked behind the chip"), and the two full-width
+      // chips cannot both sit right of the label on one line (chip 2's
+      // 826px box would need center ≥ x 1512 → its right edge passes the
+      // frame bound). The chips now carry the overflow law's own maxW:
+      // chip 1 centers at 0.42 with maxW 500 (clears the label by >140px),
+      // chip 2 at 0.72 with maxW 560 (46px inter-chip gap, 257px right
+      // margin — camera-stack safe) — same qChip floor the law already
+      // ships.
+      qChip(ctx, 'NOT AUTOMATICALLY INVALID', W * 0.42, 640, { tone: 'up', align: 'center', maxW: 500 });
+      qChip(ctx, 'NOT AUTOMATICALLY SAFE AT YEAR TEN', W * 0.72, 640, { tone: 'down', align: 'center', maxW: 560 });
       ctx.restore();
     }
   }
@@ -907,7 +929,14 @@ export function caseFileScene(g: SceneCtx): void {
     roundRect(ctx, fx + 40, fy - 26, fw - 220, 52, 8);
     ctx.fill();
     ctx.fillStyle = '#F2ECDD';
-    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+    // UPGRADE-C: the 40px title measured 664px inside a 624.8px tab — it
+    // overhung the folder's own header plate. Shrink-to-fit (floor 28).
+    let tabSize = TYPE_FLOOR;
+    ctx.font = `700 ${tabSize}px ${FONT_UI}`;
+    while (ctx.measureText('FTC v. AFFORDABLE MEDIA, LLC').width > fw - 220 - 66 - 24 && tabSize > 28) {
+      tabSize -= 1;
+      ctx.font = `700 ${tabSize}px ${FONT_UI}`;
+    }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('FTC v. AFFORDABLE MEDIA, LLC', fx + 66, fy);
