@@ -363,7 +363,7 @@ if (MODE === 'dump' || MODE === 'at') {
   const t0 = Number(arg('at', 0));
   const dur = Number(arg('dur-ms', 8000));
   const OUT = arg('out', 'ev.mp4');
-  const enc = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba',
+  const enc = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra',
     '-s', `${W}x${H}`, '-r', '30', '-i', 'pipe:0', '-vf', 'format=yuv420p',
     '-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast', '-movflags', '+faststart', OUT],
     { stdio: ['pipe', 'inherit', 'inherit'] });

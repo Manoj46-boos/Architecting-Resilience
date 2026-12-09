@@ -32,8 +32,11 @@
 | U-G run-clock keying | **INERT — verified no-op** — the behavior is as claimed (single fall, once per run) but the baseline already had it via B18; no regression, no visual change (0-px bar diff) |
 
 ### Cross-cutting
-- **Render speed:** 1800-frame timed renders — BEFORE 371 s, AFTER 374 s wall (+0.8%, logged 5.1-5.6 fps both) → the new animation adds no measurable render cost; the full 37,270-frame film ≈ 103-122 min on this box — comfortably inside a 12 h Kaggle CPU session.
-- **Full render:** 37,270 frames, 1920×1080, 30 fps, guard enabled (`tools/render-kaggle.mjs --guard`), Hugging Face upload path unchanged (`--hf-repo` + `HF_TOKEN`).
+- **Render speed:** 1800-frame timed renders — BEFORE 371 s, AFTER 374 s wall (+0.8%, logged 5.1-5.6 fps both) → the new animation adds no measurable render cost.
+- **Full render:** 37,270 frames, 1920×1080, 30 fps, 20.7 min, guard enabled, rendered as 9 `--from/--to` chunks (the tool's own chunk mechanism — a single 37,270-frame process OOMs a 4 GB box at ~frame 10.5k with ~300 KB/frame heap accumulation; each chunk re-launches node with a fresh heap) and losslessly concatenated with +faststart. On this box 2.0-2.5 h — inside a 12 h Kaggle CPU session; Hugging Face upload path unchanged (`--hf-repo` + `HF_TOKEN`).
+
+### Bug found by the full-render verification (fixed)
+**The renderer's MP4 pipe transposed red and blue.** The mandated "run a full render before pushing" pass caught it: the film's frames were R/B-swapped against the engine's own PNG output (pixel-probe: film bg (85,66,52) vs engine (54,68,86); swapping the film frame's R/B collapsed the diff from 20.1 to 3.1 mean delta = codec noise). Root cause: `tools/render-kaggle.mjs` piped `canvas.toBuffer('raw')` — which node-canvas emits in **BGRA** byte order — to ffmpeg declared as `-pix_fmt rgba`. Every MP4 the tool ever produced (including the prior session's 6-second test render, re-checked and confirmed) carried warm-brown "Midnight Reserve" worlds; all PNG-based evidence was unaffected. Fix: `-pix_fmt bgra` in the renderer and the verification harness's clip mode; the full film was re-rendered clean after the fix.
 
 ## Design choices made during verification (each follows the report's own text)
 

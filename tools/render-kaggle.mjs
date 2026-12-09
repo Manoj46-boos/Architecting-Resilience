@@ -167,9 +167,17 @@ ctx.imageSmoothingQuality = 'high';
 
   // rawvideo streamed into ffmpeg (H.264). Chunked verification renders use
   // -preset veryfast; the final unattended Kaggle render keeps 'medium'.
+  // VERIFICATION FIX (found by the full-render check): node-canvas's
+  // toBuffer('raw') emits BGRA byte order, but the pipe declared
+  // 'rgba' — every frame's R and B channels were TRANSPOSED (the
+  // Midnight-Reserve navy rendered as warm brown; pixel-probed: film bg
+  // (85,66,52) vs the engine's own PNG (54,68,86); R/B-swapped diffs
+  // collapsed 20.1 -> 3.1 mean delta). pix_fmt is now 'bgra' — the byte
+  // order the buffer actually carries. Pre-existing in every mp4 this
+  // tool ever produced; PNG-based evidence was never affected.
   const { spawn } = await import('node:child_process');
   const enc = spawn('ffmpeg', ['-y', '-loglevel', 'error',
-    '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${WIDTH}x${HEIGHT}`, '-r', String(FPS), '-i', 'pipe:0',
+    '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', `${WIDTH}x${HEIGHT}`, '-r', String(FPS), '-i', 'pipe:0',
     '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '19', '-preset', process.env.X264_PRESET || 'medium',
     '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });
   const t0 = Date.now();
