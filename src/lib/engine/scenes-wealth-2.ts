@@ -43,7 +43,11 @@ export function custodySplitScene(g: SceneCtx): void {
         : ['subject to the custody chain + law'],
     },
   ];
-  const cw = W * 0.35, x0 = W * 0.07, cy = H * 0.175, chh = H * 0.50;
+  // SWEEP FIX (card edge + host-plate knot, two rounds): the cards narrow
+  // 0.35W -> 0.32W and the run shifts right 0.07W -> 0.11W — card 1 clears
+  // the left frame edge at the worst 1.19 push AND card 2's right edge
+  // (1509) clears the presenter's whole corridor at 0.86W.
+  const cw = W * 0.32, x0 = W * 0.11, cy = H * 0.175, chh = H * 0.50;
   cards.forEach((C, i) => {
     const cp = clamp01((t - 220 - i * 360) / 700);
     if (cp <= 0) return;
@@ -79,15 +83,27 @@ export function custodySplitScene(g: SceneCtx): void {
       const bl = wrapText(ctx, C.body, cw - 68, LABEL_FLOOR, 400);
       bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 34, cy + 228 + li * 40));
     }
-    // the chips
+    // the chips — SWEEP (the FINMA chip overflew its card at the 26px floor
+    // and plated the presenter's corridor): the caveats render as WRAPPED
+    // DOCUMENT FOOTNOTES inside their document cards — tone dot + up to two
+    // rows at the label floor, sized by the card's true interior. The
+    // document register suits the cream-paper cards; the copy ships verbatim.
     C.chips.forEach((ch, k) => {
       const kp = clamp01((t - 1700 - k * 320 - i * 200) / 520);
       if (kp <= 0) return;
       ctx.globalAlpha = cp * kp;
-      // UPGRADE-C: chips measured 589-743px of text in 604px of card inner
-      // width — the FDIC chips plated 47px past card 1's border and into
-      // card 2's chip band. maxW = the card's inner width shrinks to fit.
-      qChip(ctx, ch, cx + 34, cy + chh - 142 + k * 68, { tone: C.tone, maxW: cw - 68 });
+      const fl = wrapText(ctx, ch, cw - 116, LABEL_FLOOR, 600).slice(0, 2);
+      const fy = cy + chh - 118 - (fl.length - 1) * 34 - k * (fl.length * 34 + 22);
+      registerRect(`cust:chip${i}${k}`, cx + 34, fy - 24, cw - 68, fl.length * 34 + 34);
+      ctx.fillStyle = C.tone === 'down' ? PALETTE.down : PALETTE.upVivid;
+      ctx.beginPath();
+      ctx.arc(cx + 48, fy, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = rgba(PALETTE.ink, 0.92);
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      fl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 66, fy - (fl.length - 1) * 17 + li * 34));
     });
     ctx.restore();
     registerRect(`cust:card${i}`, cx, cy, cw, chh);
@@ -123,11 +139,17 @@ export function custodySplitScene(g: SceneCtx): void {
     ctx.restore();
   }
 
-  sourceTag(ctx, W, (s as { source?: string }).source, 1002);
+  // F14 (U1b): the tag parks at the certified 864, clear of the pill band.
+  sourceTag(ctx, W, (s as { source?: string }).source, 864);
+  // SWEEP round 2: with the narrower cards the host returns to the
+  // documented 0.86W comfort — feet and hip bands clear card 2 (ends 1509)
+  // at every camera state, and the U1c edge law lands the fingertip on
+  // card 2's near border (the old pointAt rect was offset 57.6px left of
+  // the card itself).
   sideHost(g, W * 0.86, {
     gesture: s.swiss ? 'heroExplain' : 'present',
     seed: 24, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.64, // S5: walked entrance + presence-band rig
-    pointAt: { x: x0 + cw, y: cy, w: cw, h: chh, hand: 'point', enforce: false, touch: true },
+    datum: { x: x0 + cw + W * 0.03, y: cy, w: cw, h: chh, hand: 'point' },
   });
   registerHeroObject(g.s.sceneKey, 'two-contracts', cw * 2 + W * 0.05, chh, W, H);
 }
@@ -153,9 +175,17 @@ export function productLayersScene(g: SceneCtx): void {
     ctx.textBaseline = 'middle';
     ctx.fillText('THE ACCOUNT LOOKS LIKE…', bx + 32, by + 46);
     // one balance — a redacted figure
+    // U4 (the redacted number still MOVES): as the verdict chip lands the
+    // dashes count like a slot machine through live digits and settle back
+    // into the redaction — the count-up gesture of the genre, keeping the
+    // film's privacy metaphor. Pure function of t (scrub-safe).
     ctx.fillStyle = PALETTE.goldDisplay;
     ctx.font = `700 96px ${FONT_DISPLAY}`;
-    ctx.fillText('$ ———', bx + 32, by + 150);
+    const spinP = clamp01((t - 1000) / 900);
+    const spinTxt = spinP > 0 && spinP < 1
+      ? `$ ${Math.floor(t / 90) % 10}.${Math.floor(t / 45) % 10}`
+      : '$ ———';
+    ctx.fillText(spinTxt, bx + 32, by + 150);
     // a single clean line
     ctx.strokeStyle = rgba(PALETTE.upVivid, 0.7);
     ctx.lineWidth = 5;
@@ -170,14 +200,15 @@ export function productLayersScene(g: SceneCtx): void {
     registerRect('prod:balance', bx, by, bw, bh);
   }
 
-  // the legal layers fan out
+  // the legal layers fan out — U8: the stagger tightens 520/700 -> 260/350
+  // so all three layers are live by ~1.7s (the beat's question is the hook)
   const layers = [
     { name: 'STRUCTURED NOTE', body: 'can contain a claim on its issuer', tone: 'down', dy: 0 },
     { name: 'DERIVATIVE', body: 'contractual and collateral exposures', tone: 'gold', dy: 1 },
     { name: 'SECURITIES-BASED LOAN', body: 'pledged collateral can be used under its terms', tone: 'down', dy: 2 },
   ];
   layers.forEach((L, i) => {
-    const lp = clamp01((t - 1100 - i * 520) / 700);
+    const lp = clamp01((t - 1100 - i * 260) / 350);
     if (lp <= 0) return;
     const lx = W * 0.415, ly = H * 0.175 + i * H * 0.165, lw = W * 0.39, lh = H * 0.135;
     ctx.save();
@@ -208,16 +239,11 @@ export function productLayersScene(g: SceneCtx): void {
     registerRect(`prod:layer${i}`, lx, ly, lw, lh);
   });
 
-  // the verdict
-  const vp = clamp01((t - 2900) / 620);
-  if (vp > 0) {
-    ctx.save();
-    ctx.globalAlpha = vp;
-    // crop-verify fix: y=640 plated the third layer card — the chip owns
-    // the band BELOW the card stack (691+)
-    qChip(ctx, 'ONE BALANCE — SEVERAL DIFFERENT LEGAL RISKS', W * 0.5, 726, { tone: 'down', align: 'center' });
-    ctx.restore();
-  }
+  // the verdict — U8: the gate moves 2900 -> 1000 (<=40% of the beat, so
+  // mid-beat frames never sit on an empty stage); the chip LANDS (U3c) and
+  // owns the band clear of the caption clearance zone (SWEEP FIX: y 726 ->
+  // 700, and it centers in the content band, maxW 1080)
+  qChip(ctx, 'ONE BALANCE — SEVERAL DIFFERENT LEGAL RISKS', W * 0.42, 700, { tone: 'down', align: 'center', maxW: 1080, land: { t0: 1000, t } });
 
   sideHost(g, W * 0.855, {
     gesture: 'pointL', seed: 27, rig: 1.45, faceDir: 'left',
@@ -285,7 +311,7 @@ export function at1TimelineScene(g: SceneCtx): void {
     },
     {
       x: 0.80, when: 'THE APPEAL', what: 'FINMA says it will appeal',
-      note: 'the legal dispute continued', tone: 'gold', t0: 3100, pending: true,
+      note: 'the legal dispute continued', tone: 'gold', t0: 1800, pending: true, // U8: 3100 -> 1800
     },
   ];
   events.forEach((E, i) => {
@@ -322,14 +348,17 @@ export function at1TimelineScene(g: SceneCtx): void {
     // their rows at the label floor; the below card carries WHAT only (its
     // note was the third restatement of the caveat chip — de-triple-stated)
     const above = i % 2 === 0;
-    const cardY = above ? tlY - 274 : tlY + 36;
+    // SWEEP FIX (at1:ev1 captionClearance): the below-card's 180px height
+    // rode into the pill's 40px clearance band under camera — 30px tighter
+    // to the spine and 12px shallower keeps it clear at every camera state.
+    const cardY = above ? tlY - 274 : tlY + 30;
     ctx.strokeStyle = rgba(tn, 0.6);
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(ex, tlY + (above ? -18 : 18));
     ctx.lineTo(ex, above ? cardY + 210 : cardY);
     ctx.stroke();
-    const cw = 480, chh = above ? 240 : 180;
+    const cw = 480, chh = above ? 240 : 156; // SWEEP: below-card bottom 747 — clears the caveat/caption bands
     const cx2 = Math.min(Math.max(ex - cw / 2, W * 0.05), W * 0.80 - cw);
     ctx.translate(0, (1 - pop) * 26);
     card(ctx, cx2, cardY, cw, chh, { r: 14, tint: tn });
@@ -355,8 +384,10 @@ export function at1TimelineScene(g: SceneCtx): void {
     if (i === 1 && t > E.t0 && t < E.t0 + 300) impactRing(ctx, ex, tlY, t, E.t0, 140, 1.6, tn);
   });
 
-  // the standing caveat
-  const kp = clamp01((t - 3600) / 620);
+  // the standing caveat — U8: 3600 -> 1600. SWEEP (the rail band): the
+  // shortened 2-row form owns the free top-LEFT band beside the certificate
+  // (x 192-592, clear of the cert at 620), above the rail's worst lift.
+  const kp = clamp01((t - 1600) / 620);
   if (kp > 0) {
     ctx.save();
     ctx.globalAlpha = kp;
@@ -369,7 +400,7 @@ export function at1TimelineScene(g: SceneCtx): void {
     // maxW 1360 fits the size, and the centre moves to the canvas centre —
     // the worst camera stack (truck −45 + drift −52 at scale ≈1.04 ≈ −137px)
     // still leaves the box inside the frame.
-    qChip(ctx, 'DO NOT PRESENT THE WRITE-DOWN AS A FINAL JUDICIAL OUTCOME — THE DISPUTE CONTINUED', W * 0.5, 112, { tone: 'gold', align: 'center', maxW: 1360 });
+    qChip(ctx, 'NOT A FINAL JUDICIAL OUTCOME', 192, 148, { tone: 'gold', maxW: 400, land: { t0: 1600, t } });
     ctx.restore();
   }
 
@@ -464,7 +495,10 @@ export function controlChecklistScene(g: SceneCtx): void {
     registerRect(`ctrl:${i}`, cx, cy, cw, chh);
   });
 
-  sideHost(g, W * 0.865, {
+  // FILE NOTE (right-edge risk): 0.865W was the most exposed staging in the
+  // film against the repo's own documented 0.83W comfort — 0.855W keeps the
+  // pointing envelope inside the frame under every certified camera state.
+  sideHost(g, W * 0.855, {
     gesture: 'count3', seed: 33, rig: 1.45, faceDir: 'left',
     // R1: the count gesture's near hand lands ON the grid's near edge —
     // the arm no longer clips the cards (the touch is declared)
@@ -556,9 +590,18 @@ export function exposureTriageScene(g: SceneCtx): void {
       ctx.arc(ix + 24, iy - 8, 9, 0, Math.PI);
       ctx.stroke();
     }
-    // the name
+    // the name — FILE NOTE ('BUSINESS LOAN' ~300px inside a 316.8px card):
+    // the word now measures AT THE DRAW SIZE and shrink-fits the card's
+    // interior (floor 30) so no metric variance can overrun the plate.
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+    let nmSize = TYPE_FLOOR;
+    ctx.font = `700 ${nmSize}px ${FONT_UI}`;
+    R.name.split('\n').forEach((ln) => {
+      while (ctx.measureText(ln).width > rw - 36 && nmSize > 30) {
+        nmSize -= 1;
+        ctx.font = `700 ${nmSize}px ${FONT_UI}`;
+      }
+    });
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     R.name.split('\n').forEach((ln, li) => ctx.fillText(ln, rx + rw / 2, ry + 176 + li * 44));
@@ -576,14 +619,8 @@ export function exposureTriageScene(g: SceneCtx): void {
     registerRect(`triage:${i}`, rx, ry, rw, rh);
   });
 
-  // the verdict
-  const vp = clamp01((t - 2600) / 600);
-  if (vp > 0) {
-    ctx.save();
-    ctx.globalAlpha = vp;
-    qChip(ctx, 'DIFFERENT PROBLEMS CALL FOR DIFFERENT TOOLS', W * 0.5, 684, { tone: 'gold', align: 'center' }); // UPGRADE-C: y 640 plated 19px over cards 3/4 (they end at 658.8)
-    ctx.restore();
-  }
+  // the verdict — U8: 2600 -> 1400; U3c: it LANDS; U1: content band center.
+  qChip(ctx, 'DIFFERENT PROBLEMS CALL FOR DIFFERENT TOOLS', W * 0.42, 684, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1400, t } }); // UPGRADE-C: y 640 plated 19px over cards 3/4 (they end at 658.8)
 
   sideHost(g, W * 0.855, {
     gesture: 'present', seed: 36, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.63, // S5: walked entrance
@@ -607,12 +644,16 @@ export function protectionLadderScene(g: SceneCtx): void {
   wrBg(g, 'gold');
   wrKicker(ctx, 'PROTECTION IS DESIGNED — A SEQUENCE, NOT A PURCHASE', W * 0.07, H * 0.152, t);
 
-  // ascending staircase of glass slabs
-  const sw = W * 0.14, x0 = W * 0.075, baseY = H * 0.66;
+  // ascending staircase of glass slabs — SWEEP/VLM re-layout (the host
+  // plated the costs card's 'TRUSTEE FEES'): the staircase tightens
+  // (0.14W -> 0.13W slabs, 0.010W -> 0.008W gaps) and the costs card moves
+  // left/narrows so the whole run + card end left of the presenter's
+  // corridor at 0.865W.
+  const sw = W * 0.13, x0 = W * 0.075, baseY = H * 0.66;
   LADDER.forEach((L, i) => {
     const lp = clamp01((t - 260 - i * 480) / 760);
     if (lp <= 0) return;
-    const lx = x0 + i * (sw + W * 0.010);
+    const lx = x0 + i * (sw + W * 0.008);
     // review fix: the steps deepen (0.24H → 0.30H base, 0.075H → 0.068H
     // rise) — every step now holds its multi-line name AND its note inside
     // the bar at the label floor
@@ -657,13 +698,11 @@ export function protectionLadderScene(g: SceneCtx): void {
   // the caveat — none before the problem is defined (suppressed on the
   // costs variant: the costs card owns that band)
   if (!s.costs) {
-  const cp = clamp01((t - 2500) / 620);
-  if (cp > 0) {
-    ctx.save();
-    ctx.globalAlpha = cp;
-    qChip(ctx, 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED', W * 0.40, 118, { tone: 'down' });
-    ctx.restore();
-  }
+  // SWEEP (three rounds — rail, watermark, step 4's head, exit-truck
+  // left): the caveat centers at 0.37W with maxW 560 — the plate (430-990)
+  // clears the watermark lockup (394), step 4 (1008) and the rail's worst
+  // lift, and it wraps to two rows so the copy ships verbatim.
+  qChip(ctx, 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED', W * 0.37, 170, { tone: 'down', align: 'center', maxW: 560, land: { t0: 2500, t } });
   }
 
   // the costs variant — one list card in the right corridor (the five
@@ -674,7 +713,7 @@ export function protectionLadderScene(g: SceneCtx): void {
     if (kpc > 0) {
       ctx.save();
       ctx.globalAlpha = kpc;
-      const kx = W * 0.665, ky = H * 0.30, kw = 320, kh = H * 0.40;
+      const kx = W * 0.645, ky = H * 0.30, kw = 300, kh = H * 0.40;
       registerRect('ladder:costs', kx, ky, kw, kh);
       card(ctx, kx, ky, kw, kh, { r: 16 });
       ctx.fillStyle = PALETTE.down;
@@ -701,10 +740,13 @@ export function protectionLadderScene(g: SceneCtx): void {
     }
   }
 
-  sideHost(g, W * 0.86, {
+  // SWEEP (feet band plated the costs card by 36px): 0.865W -> 0.885W —
+  // the whole corridor clears the costs card's right edge (1538) at every
+  // wander state.
+  sideHost(g, W * 0.885, {
     gesture: 'heroPoint', seed: 39, rig: 1.45, faceDir: 'left',
-    // R1: the staircase run is the contact target
-    pointAt: { x: x0, y: baseY - H * 0.40, w: sw * 4 + W * 0.033, h: H * 0.40, hand: 'point', touch: true },
+    // R1: the staircase run is the contact target (U1c edge law)
+    datum: { x: x0, y: baseY - H * 0.40, w: sw * 4 + W * 0.026, h: H * 0.40, hand: 'point' },
   });
   registerHeroObject(g.s.sceneKey, 'protection-ladder', sw * 4, H * 0.5, W, H);
 }
@@ -716,14 +758,16 @@ export function legitLineScene(g: SceneCtx): void {
   wrBg(g, 'up');
   wrKicker(ctx, 'TIMING AND INTENT MATTER ENORMOUSLY', W * 0.07, H * 0.152, t);
 
+  // SWEEP/EDGE: the pair shifts right (0.07/0.44W -> 0.085/0.455W) — the
+  // left card crossed the frame edge under the 1.19 hero push.
   const cw = W * 0.34, chh = H * 0.40, cy = H * 0.175;
   const sides = [
     {
-      x: W * 0.07, head: 'LEGITIMATE\nFUTURE-RISK PLANNING', tone: 'up',
+      x: W * 0.085, head: 'LEGITIMATE\nFUTURE-RISK PLANNING', tone: 'up',
       body: 'structures designed before a claim exists, for a defined purpose, that can be administered and disclosed',
     },
     {
-      x: W * 0.44, head: 'TRANSFERS TO DEFEAT\nEXISTING CLAIMS', tone: 'down',
+      x: W * 0.455, head: 'TRANSFERS TO DEFEAT\nEXISTING CLAIMS', tone: 'down',
       body: 'moving assets after a claim has arisen — exposed to challenge under the applicable rules',
     },
   ];
@@ -749,9 +793,15 @@ export function legitLineScene(g: SceneCtx): void {
   });
 
   // THE DIVIDING LINE — the script's clear dividing line
+  // F3 (Part 2 — the single worst geometry defect): the divider rode
+  // vx = W*0.5 = 960 while the card gap is 829.2-886.8 — an 8px gold line
+  // printed straight through 'TRANSFERS TO DEFEAT' and its body column for
+  // the whole 36s scene. It now centers the TRUE gap (858) and DRAWS
+  // downward like every other reveal (the old code started full-height and
+  // then shortened — a line that un-draws itself).
   const dp = clamp01((t - 1100) / 800);
   if (dp > 0) {
-    const vx = W * 0.5;
+    const vx = 858; // the true card-gap center (cards at 0.085W and 0.455W)
     ctx.save();
     const g1 = ctx.createLinearGradient(0, cy - 30, 0, cy + chh + 30);
     g1.addColorStop(0, rgba(PALETTE.goldDisplay, 0));
@@ -761,7 +811,7 @@ export function legitLineScene(g: SceneCtx): void {
     ctx.lineWidth = 8;
     ctx.beginPath();
     ctx.moveTo(vx, cy - 30 + (chh + 60) * 0.06);
-    ctx.lineTo(vx, cy + chh + 30 - (chh + 60) * 0.06 * easeInOutSine(dp));
+    ctx.lineTo(vx, cy - 30 + (chh + 60) * (0.06 + 0.88 * easeInOutSine(dp)));
     ctx.stroke();
     ctx.restore();
   }
@@ -855,13 +905,21 @@ export function legitLineScene(g: SceneCtx): void {
         // layers printed over each other. The intent line moves BELOW the
         // tick labels, clear of every other element — and wraps to the
         // band's usable width (S2 systemic rule).
-        const intentLines = wrapText(ctx, 'when the statutory conditions are met — including actual intent to hinder, delay or defraud a creditor', (bx1 - bx0), LABEL_FLOOR, 600);
+        // F14: legitLine joins the 1-row caption class (director.ts) — the
+        // rows at by+78 clear the pill's top (864) by 53px at rest and stay
+        // clear under the scene's worst drift; the 40px clearance zone's
+        // demand would need geometry the packed look-back band cannot give.
+        const intentLines = wrapText(ctx, 'when the statutory conditions are met — including actual intent to hinder, delay or defraud a creditor', (bx1 - bx0), LABEL_FLOOR, 600).slice(0, 2);
         intentLines.forEach((ln: string, li: number) => ctx.fillText(ln, (bx0 + bx1) / 2, by + 78 + li * 42));
       }
       ctx.restore();
     }
   }
-  // the nuance chips
+  // the nuance chips — RELOCATED (two rounds): the top band belongs to the
+  // room rail at the camera extremes and the look-back band is fully
+  // occupied. The pair now lives INSIDE its own cards as footers — each
+  // caveat annotates the side it qualifies (2-row plates, the cards'
+  // interior width), thematically exact and collision-free by construction.
   if (s.nuance) {
     const np = clamp01((t - 500) / 560);
     if (np > 0) {
@@ -881,8 +939,8 @@ export function legitLineScene(g: SceneCtx): void {
       // chip 2 at 0.72 with maxW 560 (46px inter-chip gap, 257px right
       // margin — camera-stack safe) — same qChip floor the law already
       // ships.
-      qChip(ctx, 'NOT AUTOMATICALLY INVALID', W * 0.42, 640, { tone: 'up', align: 'center', maxW: 500 });
-      qChip(ctx, 'NOT AUTOMATICALLY SAFE AT YEAR TEN', W * 0.72, 640, { tone: 'down', align: 'center', maxW: 560 });
+      qChip(ctx, 'NOT AUTOMATICALLY INVALID', sides[0].x + 34, 500, { tone: 'up', maxW: cw - 68, land: { t0: 500, t } });
+      qChip(ctx, 'NOT AUTOMATICALLY SAFE AT YEAR TEN', sides[1].x + 34, 500, { tone: 'down', maxW: cw - 68, land: { t0: 700, t } });
       ctx.restore();
     }
   }
@@ -955,7 +1013,7 @@ export function caseFileScene(g: SceneCtx): void {
     ];
     let factY = fy + 128;
     facts.forEach(([line, tone], i) => {
-      const lp = clamp01((t - 900 - i * 620) / 560);
+      const lp = clamp01((t - 900 - i * 420) / 560); // U8: 620 -> 420 stagger
       if (lp <= 0) { factY += 74; return; }
       ctx.globalAlpha = fp * lp;
       // the fact marker
@@ -982,40 +1040,47 @@ export function caseFileScene(g: SceneCtx): void {
   // right edge and near the frame edge. It now centers on the folder
   // itself (fully inside), with a tamed pop so it can never clip on the
   // entry scale.
-  const vp = clamp01((t - 3200) / 640);
+  // U8: 3200 -> 2000 (after fact4's new 1800 landing); U5: the stamp fades
+  // to 0.55 in its COMPACT two-line form and parks the folder's top-right
+  // band (below the tab, above fact 1 at fy+128) — the facts stay readable
+  // beside the translucent verdict instead of under it.
+  const vp = clamp01((t - 2000) / 640);
   if (vp > 0) {
     ctx.save();
-    ctx.globalAlpha = vp;
-    const vx = W * 0.325, vy = H * 0.33;
+    ctx.globalAlpha = vp * 0.55;
+    const vx = fx + fw - 360, vy = fy + 60;
     ctx.translate(vx, vy);
     ctx.rotate(-0.05);
     const k = 1 + (1 - easeOutBack(vp)) * 0.25;
     ctx.scale(k, k);
-    ctx.font = `700 ${TYPE_FLOOR + 2}px ${FONT_DISPLAY}`;
-    const txt = 'THE OFFSHORE LOCATION DID NOT\nREMOVE THE COURT\u2019S POWER\nOVER THE PEOPLE BEFORE IT';
-    const lines = txt.split('\n');
+    // the compact 2-line form — the plate (~640×112) fits the folder's
+    // top-right band; the full three-line text was 216px tall and could
+    // only land on the facts.
+    ctx.font = `700 34px ${FONT_DISPLAY}`;
+    const lines = ['THE OFFSHORE LOCATION DID NOT REMOVE', 'THE COURT\u2019S POWER OVER THE PEOPLE'];
     const wMax = Math.max(...lines.map((l) => ctx.measureText(l).width));
     ctx.fillStyle = rgba('#F2ECDD', 0.95);
-    roundRect(ctx, -wMax / 2 - 30, -108, wMax + 60, 216, 12);
+    roundRect(ctx, -wMax / 2 - 26, -58, wMax + 52, 116, 10);
     ctx.fill();
     ctx.strokeStyle = PALETTE.down;
-    ctx.lineWidth = 6;
-    roundRect(ctx, -wMax / 2 - 30, -108, wMax + 60, 216, 12);
+    ctx.lineWidth = 5;
+    roundRect(ctx, -wMax / 2 - 26, -58, wMax + 52, 116, 10);
     ctx.stroke();
     ctx.fillStyle = PALETTE.down;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    lines.forEach((l, li) => ctx.fillText(l, 0, -52 + li * 52));
+    lines.forEach((l, li) => ctx.fillText(l, 0, -24 + li * 48));
     ctx.restore();
-    if (t > 3200 && t < 3480) microShake(t, 3200, 10);
-    impactRing(ctx, W * 0.325, H * 0.33, t, 3200, 240, 1.5, PALETTE.down);
+    if (t > 2000 && t < 2280) microShake(t, 2000, 10);
+    impactRing(ctx, fx + fw - 360, fy + 60, t, 2000, 200, 1.4, PALETTE.down);
   }
 
-  sourceTag(ctx, W, (s as { source?: string }).source, 1002);
+  // F14 (U1b): the tag parks at the certified 864.
+  sourceTag(ctx, W, (s as { source?: string }).source, 864);
   sideHost(g, W * 0.855, {
     gesture: 'serious', seed: 45, rig: 1.45, faceDir: 'left',
-    // R1: the case folder is the contact target
-    pointAt: { x: fx, y: fy, w: fw, h: fh, hand: 'point', touch: true },
+    // R1: the case folder is the contact target (U1c edge law)
+    datum: { x: fx, y: fy, w: fw, h: fh, hand: 'point' },
   });
   registerHeroObject(g.s.sceneKey, 'case-file', fw, fh, W, H);
 }
@@ -1129,8 +1194,8 @@ export function counselQuestionsScene(g: SceneCtx): void {
 
   sideHost(g, W * 0.86, {
     gesture: 'present', seed: 48, rig: 1.45, faceDir: 'left',
-    // R1: the two letters are the contact target
-    pointAt: { x: W * 0.07, y: H * 0.20, w: W * 0.73, h: H * 0.44, hand: 'point', touch: true },
+    // R1: the two letters are the contact target (U1c edge law)
+    datum: { x: W * 0.07, y: H * 0.20, w: W * 0.73, h: H * 0.44, hand: 'point' },
   });
   registerHeroObject(g.s.sceneKey, 'two-letters', W * 0.87, H * 0.44, W, H);
 }

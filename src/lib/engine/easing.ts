@@ -61,6 +61,22 @@ export const easeOutExpo = (t: number): number =>
   t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
 export const easeInOutSine = (t: number): number => -(Math.cos(Math.PI * t) - 1) / 2;
 
+// ── U3c (Part 3 — a shared "land" for every card/chip/verdict) ───────────────
+// The rig's craft (settle squash, easeOutBack) exists but scene builds were
+// alpha-only: elements faded up flat and the payoff popped in the final 15%.
+// Every reveal now LANDS — a 26px settle drop dissolving to zero under an
+// easeOutBack scale that overshoots to 1.0 — the same grammar the repo's best
+// scenes already ship, standardized for every caller.
+export interface LandIn { alpha: number; dy: number; scale: number }
+export function landIn(t0: number, dur: number, t: number): LandIn {
+  const p = clamp01((t - t0) / dur);
+  return {
+    alpha: p,
+    dy: (1 - easeOutCubic(p)) * 26,
+    scale: 0.94 + 0.06 * easeOutBack(p),
+  };
+}
+
 /** Smooth window that rises 0→1 over [a,b], holds, falls over [c,d]. */
 export function window4(t: number, a: number, b: number, c: number, d: number): number {
   if (t < a || t > d) return 0;

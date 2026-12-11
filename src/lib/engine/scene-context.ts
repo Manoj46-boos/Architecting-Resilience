@@ -82,6 +82,20 @@ export function declareOnScreenHeadline(text: string): void {
   if (words.length) headlineWords = words;
 }
 
+/** F17/U10 (the dedup's overlap ratio): the same word-overlap measure as
+ *  captionDuplicatesHeadline, as a 0..1 ratio — the caption pill DISSOLVES
+ *  proportionally as its window drifts into the on-screen headline instead
+ *  of toggling off in one frame. */
+export function headlineOverlapRatio(windowWords: string[]): number {
+  if (!headlineWords.length || !windowWords.length) return 0;
+  const ws = windowWords.map(normWord).filter(Boolean);
+  if (!ws.length) return 0;
+  const head = new Set(headlineWords);
+  let hits = 0;
+  for (const w of ws) if (head.has(w)) hits++;
+  return hits / ws.length;
+}
+
 export function captionDuplicatesHeadline(windowWords: string[]): boolean {
   if (!headlineWords.length || !windowWords.length) return false;
   const ws = windowWords.map(normWord).filter(Boolean);

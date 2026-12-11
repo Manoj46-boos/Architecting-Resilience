@@ -50,7 +50,13 @@ const CUT = flag('cut') ? arg('cut', 'first') : null; // 'first' = the 9-12min f
 const FPS = Number(arg('fps', 30));
 const WIDTH = Number(arg('width', 1920));
 const HEIGHT = Number(arg('height', 1080));
-const GUARD = flag('guard'); // R6: render-time collision gate
+// U1a (Part 3 — the collision law is SHIPPING-BLOCKING): the guard is ON
+// by default on every render; --no-guard opts out for local drafts only.
+// The fatal class widens from pill-only to everything a viewer reads:
+// caption plating, reading-text-on-reading-text, host-body plating, frame
+// edges, hand-on-text, card padding and caption clearance. A render that
+// ships any of these fails loudly.
+const GUARD = !flag('no-guard');
 const MAXSEC = flag('test') ? Number(arg('test', 4)) : Infinity; // --test 4 → smoke render
 const FROM = Number(arg('from', 0));      // chunked render: first frame index
 const TO = Number(arg('to', Infinity));   // chunked render: last frame index (exclusive)
@@ -160,6 +166,31 @@ ctx.imageSmoothingQuality = 'high';
     if (typeof sd.FIRST_UPLOAD_CUT !== 'undefined') sd.SCRIPT = sd.FIRST_UPLOAD_CUT;
   }
   const tl = buildTimeline(manifest, FPS);
+  // U8 (Part 3 — gate uploads on the repo's own retention lint): the
+  // anchor-rotation lint exists in director.ts but nothing ran it. It runs on
+  // EVERY render now, plus the one rule it lacked — no 2.5s window without a
+  // visual event (a landing, a count-up, an annotation pop, a contact or a
+  // camera move). Both must come back clean before a frame is encoded.
+  {
+    // U8: the retention lints PRINT on every render (the render itself must
+    // never block); the UPLOAD GATE (tools/gate-check.mjs) is where they
+    // block a publish, exactly as the report prescribes ("gate uploads").
+    const { anchorRotationViolations, retentionGaps } = require(path.join(BUILD, 'director.js'));
+    const anchorV = anchorRotationViolations(tl);
+    const gaps = retentionGaps(tl, 2500);
+    if (anchorV.length) {
+      console.log(`[retention] anchor-rotation violations (${anchorV.length}) — the upload gate blocks on these:`);
+      for (const v of anchorV.slice(0, 8)) console.log(`  ${v.kind} run of ${v.runLen}: ${v.sceneKey} (${v.sceneType})`);
+    } else {
+      console.log('[retention] anchor rotation: clean');
+    }
+    if (gaps.length) {
+      console.log(`[retention] ${gaps.length} windows >2.5s without a visual event — the upload gate blocks on these:`);
+      for (const gp of gaps.slice(0, 8)) console.log(`  ${(gp.fromMs / 1000).toFixed(1)}s–${(gp.toMs / 1000).toFixed(1)}s (${gp.sceneKey})`);
+    } else {
+      console.log('[retention] 2.5s visual-event law: clean');
+    }
+  }
   const totalFrames = Math.min(tl.totalFrames, Math.ceil(MAXSEC * FPS));
   const f0 = Math.max(0, Math.min(FROM, totalFrames));
   const f1 = Math.min(totalFrames, TO === Infinity ? totalFrames : Math.min(TO, totalFrames));
@@ -220,11 +251,15 @@ ctx.imageSmoothingQuality = 'high';
   // as a counted LEDGER — the film's pre-existing layout debts at this sweep
   // density, visible on every render, tracked for the QA harness.
   if (GUARD) {
-    const FATAL_KIND = (k) => k === undefined || k === 'pill';
+    // U1a: the fatal class is every reading surface — pill plating, text on
+    // text, host body over content, frame-edge crossings, hand over text,
+    // card bottom-padding and caption-clearance intrusions all block ship.
+    const FATAL_KIND = (k) => k === undefined || k === 'pill' || k === 'text' || k === 'host'
+      || k === 'edge' || k === 'hand' || k === 'cardPad' || k === 'captionClearance';
     const fatal = guardHits.filter((h) => FATAL_KIND(h.kind));
     const ledger = guardHits.filter((h) => !FATAL_KIND(h.kind));
     if (fatal.length) {
-      console.error(`[guard] FATAL — ${fatal.length} caption-pill plating violations on ${new Set(fatal.map((h) => h.frame)).size} frames:`);
+      console.error(`[guard] FATAL — ${fatal.length} shipping-blocking violations on ${new Set(fatal.map((h) => h.frame)).size} frames:`);
       for (const h of fatal.slice(0, 40)) {
         console.error(`  frame ${h.frame} (t=${h.t}s) ${h.id} vs pill — depth ${h.depth}px`);
       }

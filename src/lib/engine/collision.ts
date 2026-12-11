@@ -72,7 +72,7 @@ interface State {
    *  compares the two classes — a side host must never plate a card, chart
    *  or dot field. QA-SWEEP (guard v2.2): noEdge marks intentionally
    *  off-frame scenery (scrolling racks) — exempt from the edge rule only. */
-  content: Array<GuardRect & { id: string; cls?: 'content' | 'host' | 'contact'; noEdge?: boolean }>;
+  content: Array<GuardRect & { id: string; cls?: 'content' | 'host' | 'contact'; noEdge?: boolean; walkGrace?: boolean }>;
   /** v10 (PANEL-11 D-01/D-02): READING-text rects — the subset of content
    *  that carries words the viewer must read (scene titles, source tags,
    *  big captions, count badges). Checked against EACH OTHER, because the
@@ -169,13 +169,13 @@ export function setGuardOverlay(on: boolean): void {
 export function registerRect(
   id: string, x: number, y: number, w: number, h: number,
   cls: 'content' | 'host' | 'contact' = 'content',
-  opts: { edge?: boolean } = {}
+  opts: { edge?: boolean; walkGrace?: boolean } = {}
 ): void {
   const g = collisionGuard;
   if (!g.enabled || w <= 0 || h <= 0) return;
   // Ignore degenerate far-offscreen rects (camera bleed fills etc.)
   if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
-  g.content.push({ id, x, y, w, h, cls, noEdge: opts.edge === false });
+  g.content.push({ id, x, y, w, h, cls, noEdge: opts.edge === false, walkGrace: opts.walkGrace });
 }
 
 /** v10 (PANEL-11): register a READING-text rect. Same registry rules as
@@ -186,12 +186,16 @@ export function registerRect(
  *  `screen: true` for text painted in SCREEN space (identity transform,
  *  never rides the camera — e.g. the source tag): it joins the text-text
  *  check untransformed and is NOT treated as camera-riding content. */
-export function registerText(id: string, x: number, y: number, w: number, h: number, screen = false): void {
+export function registerText(id: string, x: number, y: number, w: number, h: number, screen = false, content = true): void {
   const g = collisionGuard;
   if (!g.enabled || w <= 0 || h <= 0) return;
   if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
   const entry = { id, x, y, w, h, screen };
-  if (!screen) g.content.push({ id, x, y, w, h });
+  // U1a/F5: `content = false` registers a reading-text rect for the
+  // text-vs-text pass ONLY (e.g. the chart axis-label band) — it must never
+  // feed the host-vs-content aisle, where a walker legitimately standing
+  // near the plot's foot would false-positive against its own axis.
+  if (!screen && content) g.content.push({ id, x, y, w, h });
   g.texts.push(entry);
 }
 
@@ -312,6 +316,13 @@ export function collectViolations(): CollisionViolation[] {
       const transitioning = !camG ? false : Math.abs(camG.dy) > 30 || camG.scale > 1.08;
       const isFigure = r0.cls === 'host' || r0.id.startsWith('stickman@');
       if (transitioning && isFigure && (ob.kind === 'pill' || ob.kind === undefined)) continue;
+      // U1a sweep round 5 (protectionLadder/host beats): during the
+      // certified transition cameras the outgoing room slides under the
+      // FIXED top furniture (watermark, room rail) — the chrome floats over
+      // the leaving scene by design, the same grammar the figure exemption
+      // above certifies. Content crosses the top furniture ONLY during that
+      // ~1s window; at rest the rule is absolute.
+      if (transitioning && ob.kind === 'fixed') continue;
       // R6 (the render-time guard's first finding — the cold-open close-up):
       // a HIP band whose bottom edge runs PAST the design frame belongs to a
       // deliberate CLOSE-UP crop staging (the figure's legs are cropped by
@@ -377,13 +388,22 @@ export function collectViolations(): CollisionViolation[] {
     // pill band, and the top band's only furniture is the watermark, which
     // is registered as fixed furniture above). QA-SWEEP: noEdge rects
     // (scrolling scenery) are exempt — they cross the edge by design.
+    // U1a sweep follow-up (the certified exit grammar): during transition
+    // cameras (scale > 1.08 — the exit trucks and breathing zooms) figure
+    // bands are exempt from the LATERAL edge rule too, the same window the
+    // top-edge dive rule already pauses for: the certified exit camera
+    // legitimately sweeps the parked presenter across the frame edge for
+    // ~1s. A host cropped at REST (scale <= 1.08) stays fatal.
     // PLAYBOOK D3: a stickman feet-band whose anchor sits OFF the design
     // grid entirely (x < 0 or x > 1920) is a figure MID-ENTRANCE — walking
     // in from off-frame is staging, not a crop (the sweep's @88s class:
     // stickman@-29,682, 242px "violation" on a figure arriving from the
     // left). Exempt while the anchor is off-grid; the moment he plants a
     // foot inside the frame the rule resumes.
-    if (cam && !r0.noEdge && !(r0.id.startsWith('stickman@') && (r0.x < 0 || r0.x + r0.w > 1920))) {
+    const figureLateral = r0.cls === 'host' || r0.id.startsWith('stickman@') || r0.cls === 'contact';
+    if (cam && !r0.noEdge
+        && !(figureLateral && cam.scale > 1.08)
+        && !(r0.id.startsWith('stickman@') && (r0.x < 0 || r0.x + r0.w > 1920))) {
       const overL = EDGE_PAD - r.x;
       const overR = r.x + r.w - (1920 - EDGE_PAD);
       // 100-JUDGE AUDIT ROUND-2 (PANEL ACCEPTANCE — THE HEAD CROP): the
@@ -400,8 +420,16 @@ export function collectViolations(): CollisionViolation[] {
       // frames — the host-band top rule exists for RESTING framing, not
       // the certified transition grammar. The top check pauses inside the
       // dive window; the x rules stay live at every frame.
+      // U1a sweep round 3: the room-change dive (|dy| > 120) sweeps the WHOLE
+      // room across the top band — the outgoing scene's content crossing the
+      // top rail during the dive is the certified room-change grammar, not
+      // a framing defect (the resting-frame rule stays absolute for every
+      // rect class). Non-host content keeps the codebase's own certified
+      // ≤14px hero-punch graze (8 of 965 frames, the PANEL-9 certification)
+      // — only crossings deeper than 15px flag.
       const diving = Math.abs(cam.dy) > 120 || cam.scale > 1.08;
-      const overT = r0.cls === 'host' && !diving ? EDGE_PAD - r.y : 0;
+      const graze = r0.cls === 'host' ? 0 : 15;
+      const overT = !diving ? EDGE_PAD - r.y - graze : 0;
       const depth = Math.max(overL, overR, overT);
       if (depth >= MIN_DEPTH) {
         out.push({
@@ -471,6 +499,12 @@ export function collectViolations(): CollisionViolation[] {
   // plating a card, chart or dot field.
   const hosts = g.content.filter((r) => r.cls === 'host');
   for (const hst of hosts) {
+    // U1a sweep round 4 (the chartJourney walker mid-entrance): a WALKING
+    // figure's bands carry walkGrace — the walk-past occlusion is the
+    // codebase's own certified depth grammar ("a presenter passing in front
+    // of a wall of signs", the oddsSpread certification). Resting figures
+    // assert against everything, as always.
+    if (hst.walkGrace) continue;
     for (const c of g.content) {
       if (c.cls === 'host') continue;
       // CONTACT VERBS: the hand rect ('contact') and any object the scene
@@ -594,11 +628,20 @@ export function collectViolations(): CollisionViolation[] {
   // is binary.
   const handRects = g.content.filter((r0) => r0.cls === 'contact');
   for (const hnd of handRects) {
+    // U1a sweep fix (the complianceStack false positives): the hand rect
+    // rides the scene camera like the text it is compared against — the old
+    // pass compared a DESIGN-space hand against a SCREEN-space text, so any
+    // camera state ≠ identity manufactured phantom hand-on-text hits.
+    const hS = cam ? {
+      x: (hnd.x - 960) * cam.scale + 960 + cam.dx,
+      y: (hnd.y - 540) * cam.scale + 540 + cam.dy,
+      w: hnd.w * cam.scale, h: hnd.h * cam.scale,
+    } : hnd;
     for (const t of texts) {
       if (g.contactIds.has(t.id)) continue;
       const ts2 = toScreen(t);
-      const oxH = Math.min(hnd.x + hnd.w, ts2.x + ts2.w) - Math.max(hnd.x, ts2.x);
-      const oyH = Math.min(hnd.y + hnd.h, ts2.y + ts2.h) - Math.max(hnd.y, ts2.y);
+      const oxH = Math.min(hS.x + hS.w, ts2.x + ts2.w) - Math.max(hS.x, ts2.x);
+      const oyH = Math.min(hS.y + hS.h, ts2.y + ts2.h) - Math.max(hS.y, ts2.y);
       if (oxH > 0 && oyH > 0 && Math.min(oxH, oyH) >= 8 && oxH * oyH >= 300) {
         out.push({
           frame: g.frame,

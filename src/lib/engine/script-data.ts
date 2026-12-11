@@ -50,6 +50,11 @@ export const SCRIPT: ChapterSpec[] = [
   {
     id: 'ch1',
     title: 'Owned is not accessible',
+    // U8 (Part 3 — the hook's payoff inside 15s, the market standard): the
+    // Bernstein stat (the film's strongest number) moves to beat 2 (~0:08)
+    // and the OWNED≠ACCESSIBLE slam to ~0:20; the portfolio wide becomes
+    // the SETUP (beats 4-5) instead of the opener. Same voiceover, same
+    // scenes, market-standard order.
     beats: [
       {
         vo:
@@ -59,23 +64,6 @@ export const SCRIPT: ChapterSpec[] = [
         scene: P('portfolioQuestions', 'c1-portfolio', {
           opening: true,
           chartTitle: 'A CLEAN PORTFOLIO',
-        }),
-      },
-      {
-        vo:
-          'Not because the investments are bad. Because too much depends on one custodian, one currency, one legal assumption… or one person knowing how everything works.',
-        pauseAfter: 520,
-        scene: P('portfolioQuestions', 'c1-portfolio', {
-          dependencies: true,
-        }),
-      },
-      {
-        vo:
-          'That is the part of wealth management a portfolio chart usually leaves out.',
-        pauseAfter: 620,
-        voStyle: 'reveal',
-        scene: P('portfolioQuestions', 'c1-portfolio', {
-          leavesOut: true,
         }),
       },
       {
@@ -99,6 +87,23 @@ export const SCRIPT: ChapterSpec[] = [
         dropOut: true,
         scene: P('bigText', 'c1-distinction', {
           lines: ['OWNED', '≠ ACCESSIBLE'],
+        }),
+      },
+      {
+        vo:
+          'Not because the investments are bad. Because too much depends on one custodian, one currency, one legal assumption… or one person knowing how everything works.',
+        pauseAfter: 520,
+        scene: P('portfolioQuestions', 'c1-portfolio', {
+          dependencies: true,
+        }),
+      },
+      {
+        vo:
+          'That is the part of wealth management a portfolio chart usually leaves out.',
+        pauseAfter: 620,
+        voStyle: 'reveal',
+        scene: P('portfolioQuestions', 'c1-portfolio', {
+          leavesOut: true,
         }),
       },
       {

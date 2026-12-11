@@ -1237,7 +1237,14 @@ export function walkIn(
   // planted foot's residual slide drops to <1px per step at rig 1.
   // P10: stride ±8% per seed; the cruise wobble rides the phase (a ±3%
   // tempo drift over ~0.9s — nobody walks like a metronome).
-  const stridePx = 152 * (0.92 + 0.16 * seedN) * speed * Math.max(0.1, rigScale);
+  // U3a (Part 2 F9 — sub-stride entrances): the stride now FITS the runway.
+  // Short runways shrink the stride (floor 120px) so the figure completes
+  // >= 2.2 stride cycles on ANY entrance — one stride on a 240px runway
+  // read as a body gliding with a frozen split stride. Long runways keep
+  // the natural personality stride.
+  const naturalStride = 152 * (0.92 + 0.16 * seedN) * speed * Math.max(0.1, rigScale);
+  const runway = Math.abs(to - from);
+  const stridePx = Math.min(naturalStride, Math.max(120, runway / 2.2));
   // P10: the cruise wobble rides the CADENCE (the speed term walkPose
   // consumes), never the planted phase — phase modulation would slide the
   // feet the keyed-walk machinery exists to prevent.

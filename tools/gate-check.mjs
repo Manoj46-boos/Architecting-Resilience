@@ -131,3 +131,44 @@ console.log(fails === 0
   ? `\ngate-check: PASS — ${rows.length} checkpoints, all >= ${GAP_FLOOR}/255`
   : `\ngate-check: FAIL — ${fails}/${rows.length} checkpoints under ${GAP_FLOOR}/255 (fix the value plan, not the numbers)`);
 process.exit(fails === 0 ? 0 : 1);
+
+// ── U8 (Part 3 — GATE UPLOADS ON THE RETENTION LINT) ────────────────────────
+// The repo's own anchor-rotation lint existed but nothing ran it; this gate
+// runs it (plus the one rule it lacked — no 2.5s window without a visual
+// event) on the SAME timeline the render builds. Both must be clean before
+// an upload: staging variety and a living frame are retention law.
+{
+  const { buildTimeline } = require(path.join(BUILD, 'timeline.js'));
+  const { anchorRotationViolations, retentionGaps } = require(path.join(BUILD, 'director.js'));
+  const { SCRIPT } = require(path.join(BUILD, 'script-data.js'));
+  const { splitSentences } = require(path.join(BUILD, 'easing.js'));
+  const estWords = (text) => {
+    const words = text.split(/\s+/).filter(Boolean);
+    const out = []; let t = 0;
+    for (const w of words) { const d = Math.min(650, 180 + w.length * 38); out.push({ t: Math.round(t), d: Math.round(d), w }); t += d + 45; }
+    return { words: out, durMs: Math.round(t) };
+  };
+  const manifest = { lines: {} };
+  SCRIPT.forEach((chapter, ci) => chapter.beats.forEach((beat, bi) => {
+    splitSentences(beat.vo).forEach((text, si) => {
+      const { words, durMs } = estWords(text);
+      manifest.lines[`${ci}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words };
+    });
+  }));
+  const tl = buildTimeline(manifest, 30);
+  const anchorV = anchorRotationViolations(tl);
+  const gaps = retentionGaps(tl, 2500);
+  let retentionFail = false;
+  if (anchorV.length) {
+    retentionFail = true;
+    console.error(`[retention] FAIL — ${anchorV.length} anchor-rotation violations (max 2 consecutive same-anchor stagings):`);
+    for (const v of anchorV.slice(0, 16)) console.error(`  ${v.kind} run of ${v.runLen}: ${v.sceneKey} (${v.sceneType})`);
+  }
+  if (gaps.length) {
+    retentionFail = true;
+    console.error(`[retention] FAIL — ${gaps.length} windows >2.5s without a visual event:`);
+    for (const gp of gaps.slice(0, 16)) console.error(`  ${(gp.fromMs / 1000).toFixed(1)}s–${(gp.toMs / 1000).toFixed(1)}s (${gp.sceneKey})`);
+  }
+  if (retentionFail) process.exitCode = 1;
+  else console.log('[retention] clean — anchor rotation + the 2.5s visual-event law hold');
+}

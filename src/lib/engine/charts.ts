@@ -190,6 +190,12 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
     // band) so the caption clearance holds at the feed-scale size.
     const bandH = Math.ceil(axSize * 1.2);
     registerRect('lineChart:xLabels', x, y + h - bandH, w, bandH);
+    // F5 (U1a): the axis-label band is READING TEXT — an annotation pill
+    // landing on "OCT"/"NOV" is text-on-text, invisible to every previous
+    // check. Registered for the text-vs-text pass only (content=false): a
+    // walker legitimately standing beside the plot foot must not
+    // false-positive against his own axis.
+    registerText('lineChart:xLabels', x, y + h - bandH, w, bandH, false, false);
     // 100-JUDGE PANEL REPORT (defect D3 — THE SMEARED LABEL): each label
     // clamped inward independently, so when two labels landed within a
     // half-width of each other ("Jun" and "today" under the truck) both
@@ -682,7 +688,29 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
       const LEAD_MIN = 14; // the shortest leader that still reads as "tied"
       const half = tw / 2 + pillTop;
       const lx = Math.min(Math.max(px, x + half), Math.max(x + half, x + w - half));
-      const lyMax = opts.xLabels && opts.xLabels.length ? y + h - 56 : y + h - 12;
+      // F5 (Part 2 — annotations landed ON the axis labels on the film's
+      // showcase chart): the old clamp (y+h-56) left the plate's bottom 8px
+      // inside the registered x-label band (and its shadow 15px in). The
+      // plate — shadow included — must clear the band's TOP edge, so the
+      // row ceiling subtracts the band height AND the plate's own bottom
+      // offset. The band height is recomputed with the same formula the
+      // label pass uses (TYPE_FLOOR × axisScale × 1.2).
+      const xBandH = opts.xLabels && opts.xLabels.length
+        ? Math.ceil(Math.round(TYPE_FLOOR * (opts.axisScale ?? 1)) * 1.2)
+        : 0;
+      const lyMax = xBandH ? (y + h - xBandH - pillBot - 7) : y + h - 12;
+      // F5: the label band is an OBSTACLE for the least-harm fallback too —
+      // on the peaky gilt series the escape grid exhausts and the fallback
+      // used to ship an overlapping placement. Landing on the axis labels is
+      // now worse than any stroke graze (8000 penalty vs 4000 for the
+      // walker/band hits).
+      const labelBandHit = (row: number, lxA: number): boolean => {
+        if (!xBandH) return false;
+        const bTop = y + h - xBandH;
+        const pL = lxA - tw / 2 - 16;
+        const pR = lxA + tw / 2 + 16;
+        return pR > x + 8 && pL < x + w - 8 && row + pillBot + 7 > bTop;
+      };
       const yMin2 = opts.peakBand ? y + 88 : y + 52;
       // PHASE 3 fix: the walker-lane bound is part of the clamp itself — the
       // search must explore only CROWN-LEGAL rows, so the shipped row is
@@ -803,8 +831,13 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
       // S5/B-fix ("the 'collateral spiral' annotation collides with the
       // plotted line"): the escape grid widens — 10 row steps (±300px)
       // and dx slides to ±640px, so a fast-climbing stroke can always be
-      // out-flanked instead of shipping the least-harm graze
-      for (let k = 1; k <= 10; k++) rowCands.push(belowLy + 30 * k, aboveLy - 30 * k);
+      // out-flanked instead of shipping the least-harm graze.
+      // F5 round 2 (the gilt series STILL exhausted the grid — the 62px
+      // pills are ~745px wide on a peaky chart): the ladder extends to
+      // 16 steps (±480px) so the wide plates can always out-flank the
+      // peak band; the yield rule below stays the referee when even that
+      // fails.
+      for (let k = 1; k <= 16; k++) rowCands.push(belowLy + 30 * k, aboveLy - 30 * k);
       const dxCands = [0, 80, -80, 160, -160, 240, -240, 320, -320, 400, -400, 480, -480, 560, -560, 640, -640];
       // the slide-search right bound — the scene's certified camera-safe
       // plate edge (default: the chart's own right edge, the v1 bound)
@@ -825,15 +858,29 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
           if (strokeOverlap(cr, lxS) > 0) continue;
           if (walkerHit(cr, lxS)) continue;
           if (bandHit(cr, lxS)) continue;
+          if (labelBandHit(cr, lxS)) continue;
           lyT = cr;
           lxF = lxS;
           break outer;
         }
       }
       if (lyT === -Infinity) {
-        // degenerate chart — the stroke spans every reachable band. Ship the
-        // candidate with the smallest residual overlap (the v1 behaviour was
-        // the blind first candidate; this is the least-harm placement).
+        // degenerate chart — the stroke spans every reachable band. The pill
+        // YIELDS entirely (the data dot keeps the anchor — F5's own rule);
+        // nothing ships a plate over the stroke.
+        if (opts.xLabels && opts.xLabels.length) {
+          const pyKeep2 = y + h - ((av - yMin) / (yMax - yMin)) * h;
+          const pxKeep2 = x + xf * w;
+          ctx.save();
+          ctx.globalAlpha = app;
+          ctx.fillStyle = tone;
+          ctx.beginPath(); ctx.arc(pxKeep2, pyKeep2, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(pxKeep2, pyKeep2, 6, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+          return;
+        }
+        // (no axis labels: keep the least-harm path for the legacy callers)
         for (const dx of [0, 160, -160, 320, -320, 480, -480, 640, -640]) {
           const lxS = Math.min(Math.max(px + dx, x + half), Math.max(x + half, slideRight - half));
           for (const cand of rowCands) {
@@ -841,7 +888,8 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
             if (coversPoint(cr)) continue;
             const area = strokeOverlap(cr, lxS)
               + (walkerHit(cr, lxS) ? 4000 : 0)
-              + (bandHit(cr, lxS) ? 4000 : 0);
+              + (bandHit(cr, lxS) ? 4000 : 0)
+              + (labelBandHit(cr, lxS) ? 8000 : 0);
             if (area < bestArea) {
               bestArea = area;
               bestRow = cr;
@@ -1774,6 +1822,44 @@ export function statCard(
   }
   ctx.restore();
   void t;
+}
+
+// ── U4 (Part 3 — COUNT EVERY NUMBER): the finance-genre baseline gesture ────
+// Static numerals read as slides; counting numbers read as living data. The
+// helper is a pure function of (t0, dur, t) — scrub-safe like every clock in
+// the engine — and every landing stat now routes through it.
+
+/** The count-up envelope: from → to over [t0, t0+dur], eased. */
+export function countUp(
+  t0: number, dur: number, t: number,
+  from: number, to: number,
+  fmt: (v: number) => string,
+  ease: (p: number) => number = easeOutCubic
+): string {
+  const p = clamp01((t - t0) / dur);
+  return fmt(from + (to - from) * ease(p));
+}
+
+/** Parse a display numeral like "$4.42T" / "42.9%" / "2 in 3" / "107" into
+ *  prefix + value + suffix + decimals, so countUp can animate the digits
+ *  while the typography stays identical. Returns null when the string is
+ *  not a single readable number (e.g. "2 in 3" — ratio copy, not a counter). */
+export function parseNumericLabel(s: string): { prefix: string; value: number; suffix: string; decimals: number } | null {
+  const m = /^([^\d.,\-]*)(\d[\d.,]*)(.*)$/.exec(s.replace(/\u2212/g, '-'));
+  if (!m) return null;
+  const numStr = m[2].replace(/,/g, '');
+  const value = parseFloat(numStr);
+  if (!Number.isFinite(value)) return null;
+  // ratio copy ("2 in 3", "1 of 500") counts once as a whole — animate only
+  // the leading figure's family when there is no second number in the tail
+  if (/\d/.test(m[3])) return null;
+  const decimals = (numStr.split('.')[1] || '').length;
+  return { prefix: m[1], value, suffix: m[3], decimals };
+}
+
+/** Format a parsed numeral back to display form at value v. */
+export function formatNumericLabel(p: { prefix: string; suffix: string; decimals: number }, v: number): string {
+  return p.prefix + v.toFixed(p.decimals) + p.suffix;
 }
 
 export function wrapText(

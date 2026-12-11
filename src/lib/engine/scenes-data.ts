@@ -11,7 +11,7 @@ import { bokehField, kMotifs, lightRays, drawK, drawK3D, sparkles, hazeBands, im
 import { SceneCtx } from './scene-context';
 import { REACTIONS, reactionAt, reactionStart } from './scene-context';
 import { pivotTakeStart } from './pivots';
-import { lineChart, lineChartYBounds, pieChart, barRow, dotGrid, gauge, statCard, sourceTag, sceneTitle, wrapText, chartDebug } from './charts';
+import { lineChart, lineChartYBounds, pieChart, barRow, dotGrid, gauge, statCard, sourceTag, sceneTitle, wrapText, chartDebug, countUp, parseNumericLabel, formatNumericLabel } from './charts';
 import { Stickman, POSES, blendPose, accentPulse, take, walkIn } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { walkStrike, walkPush } from './scenes-host';
@@ -812,9 +812,10 @@ export function chartJourneyScene(g: SceneCtx): void {
     // label '−35.8' measures ~120px at the 40px axis face) and the walker's
     // grip mapping below rides the SAME rect.
     x: chartX + 150, y: chartY + (series.length > 1 ? 66 : 0), w: chartW - 150, h: chartH,
-    // U12: the walk-the-line verb plants a flag at the endpoint once the
-    // draw completes - the line is claimed, not just drawn.
-    flag: true,
+    // FILE FIX (double pennant): the scene plants its OWN gold pennant at
+    // the walker's grip (xf 0.94, doneAt+120); this chart-level flag at
+    // xf 1.0 printed a SECOND pennant 67px apart, rising in sync. Retired.
+    flag: false,
     series,
     annotations: (s.annotations as any[]) || [],
     band: s.band as any,
@@ -917,7 +918,10 @@ export function chartJourneyScene(g: SceneCtx): void {
         // caption pill band, clipped behind it. The report's zone-clamp law:
         // a late-reveal chart label never occupies the caption zone — the
         // walk now clamps to CAPTION_ZONE_TOP.
-        y0 = Math.min(y0, CAPTION_ZONE_TOP - 82);
+        // SWEEP (journey:col2 rode into the caption clearance zone under the
+        // chart truck): the camera-exact clamp — plate bottom 742 stays left
+        // of the zone's 756 top at the worst 1.05/+20 state.
+        y0 = Math.min(y0, CAPTION_ZONE_TOP - 138);
         chipTaken.push({ x: colX - 10, y: y0 - 10, w: plateW + 20, h: 72 });
         const x0 = colX + (1 - easeOutCubic(cp)) * 26;
         y0 = y0 - (1 - easeOutCubic(cp)) * 14;
@@ -980,10 +984,12 @@ export function chartJourneyScene(g: SceneCtx): void {
       ctx.fillStyle = PALETTE.gold;
       roundRect(ctx, qx + 30, qy + 26, 6, 138, 3);
       ctx.fill();
+      // U10 (the 27px font reset inside wrapText): the quote measures AND
+      // draws at the 34px floor — it rendered 27px (4.5px glyphs at the feed)
       setFont(ctx, 34, 600);
       ctx.fillStyle = PALETTE.ink;
-      wrapText(ctx, quote, qw - 80, 27, 600).forEach((ln, i) => {
-        ctx.fillText(ln, qx + 56, qy + 64 + i * 38);
+      wrapText(ctx, quote, qw - 80, 34, 600).forEach((ln, i) => {
+        ctx.fillText(ln, qx + 56, qy + 64 + i * 40);
       });
       ctx.restore();
     }
@@ -1247,7 +1253,12 @@ export function chartJourneyScene(g: SceneCtx): void {
     // presenter (he stands BEHIND the table), wall-chart lifts him onto a
     // step stool (52px - two drawn steps under his feet).
     const stoolJ = compJ === 2 ? 52 : 0;
-    const walkerRigJ = compJ === 1 ? Math.min(walkerRig, 1.15) : (g.sceneT < 1150 ? walkerRig : walkerRigParked);
+    // FILE FIX (the rig popped 1.7 -> 1.55 in one frame at the park): the
+    // scale eases over the entrance's last 300ms — the figure settles onto
+    // the stage instead of snapping a size tier.
+    const parkBlend = clamp01((g.sceneT - 850) / 300);
+    const walkerRigJ = compJ === 1 ? Math.min(walkerRig, 1.15)
+      : walkerRig + (walkerRigParked - walkerRig) * easeOutCubic(parkBlend);
     if (compJ === 2 && g.sceneT > 900) {
       // the step stool - two drawn steps under the walker's park
       const sp = easeOutCubic(clamp01((g.sceneT - 900) / 500));
@@ -1447,9 +1458,13 @@ export function pieChartScene(g: SceneCtx): void {
   // into it — and hostSmall's own pointBias wiring turns his head with it.
   // CONTACT VERB edition: hand ON the pie rim, facing the pie (faceDir
   // 'left' — he stands left of centre but his content is further left).
+  // U5 (Part 3 — point at the datum, not the card): the card-shaped prop is
+  // DROPPED — it covered part of the gold slice and crowded the presenter's
+  // own face. His palm owns the pulled wedge's rim (pieTouch, already
+  // computed to advance with the pull).
   hostSmall(g, hxPie, 'pointL', 6, hyPie, heroRig(t, 1.7, 4200, 1.95), 0, 'aha', 1.4, 1, true, 0.4,
     undefined, undefined, { x: pieTouch.x, y: pieTouch.y, hand: 'palm' }, 'left', undefined,
-    resolveProp('pieChart', 'holdCard', true) ? 'holdCard' : undefined);
+    undefined);
   sourceTag(ctx, W, s.source as string, H - 60);
 }
 
@@ -3835,7 +3850,17 @@ export function statCardsScene(g: SceneCtx): void {
     ctx.fillStyle =
       valuePlane === 'room' ? PALETTE.ink : tone.main;
     ctx.textAlign = 'left';
-    ctx.fillText(hero.big, hx0 + 72, hy0 + 232);
+    // U4 (Part 2 F12 — the hero numeral was a static fillText): the number
+    // COUNTS with its own impact ring (t0 400, landed by 1300 — the ring's
+    // own clock). parseNumericLabel keeps the typography identical; copy
+    // that is not a single number ("2 in 3") keeps its designed static form.
+    {
+      const parsedHero = parseNumericLabel(String(hero.big));
+      const heroTxt = parsedHero
+        ? countUp(400, 900, t, 0, parsedHero.value, (v) => formatNumericLabel(parsedHero, v))
+        : String(hero.big);
+      ctx.fillText(heroTxt, hx0 + 72, hy0 + 232);
+    }
     // the label — READ text at the floor (40), one wrap, max 2 lines
     // 100-JUDGE PANEL REPORT (defect D5 — THE TRUNCATED HERO LABEL): the
     // wrap width was hw−900 = 250px inside a 1150px card — "total U.S.
@@ -3920,8 +3945,13 @@ export function statCardsScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.fillStyle =
       valuePlane === 'room' ? PALETTE.ink : ct.main;
-    const bw = ctx.measureText(c.big).width;
-    ctx.fillText(c.big, cx2 + 34, cy2 + 58);
+    // U4: the demoted numerals count on the chip's own landing clock
+    const parsedChip = parseNumericLabel(String(c.big));
+    const chipTxt = parsedChip
+      ? countUp(1500 + i * 550, 700, t, 0, parsedChip.value, (v) => formatNumericLabel(parsedChip, v))
+      : String(c.big);
+    const bw = ctx.measureText(chipTxt).width;
+    ctx.fillText(chipTxt, cx2 + 34, cy2 + 58);
     // the chip's label — measured, wrapped to 2 rows inside the 84px pill
     // (the v10.1 single-line draw ran long labels past the chip's right
     // edge INTO the next chip: "S&P 500 net profit m…" plated "12.4%",
@@ -4970,10 +5000,13 @@ export function oddsSpreadScene(g: SceneCtx): void {
     return null;
   };
   // measure every card first (lines + heights), then place
+  // U1b (Part 3 — measure at the draw size): the cards measured their
+  // labels at 24px but drew at 34px — a ~40% text overrun of the 350px
+  // plates. The wrap measures at 34 and the card grows to hold its rows.
   setFont(ctx, 34, 600);
   const cardMetas = markers.map((m: any) => {
-    const lines = wrapText(ctx, m.label, 330, 24, 600);
-    return { lines, h: 30 + lines.length * 32 + 18 };
+    const lines = wrapText(ctx, m.label, 330, 34, 600);
+    return { lines, h: 30 + lines.length * 44 + 18 };
   });
   // the spread chip measures into the same system (rope midpoint)
   const spread = markers.length >= 5 ? {
@@ -5083,7 +5116,9 @@ export function oddsSpreadScene(g: SceneCtx): void {
       ctx.stroke();
       ctx.fillStyle = c.main;
       ctx.textAlign = 'center';
-      m2.lines.forEach((ln: string, j: number) => ctx.fillText(ln, cx2, cy2 + 42 + j * 32));
+      // U1b: draw at the MEASURED size with the matched 44px row pitch
+      setFont(ctx, 34, 600);
+      m2.lines.forEach((ln: string, j: number) => ctx.fillText(ln, cx2, cy2 + 42 + j * 44));
     }
     ctx.restore();
   });

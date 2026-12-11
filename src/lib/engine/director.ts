@@ -1057,6 +1057,13 @@ export function drawFrame(
     ctx.restore();
     guardRef.enabled = gEnabled;
   }
+  // U7 (Part 2 F13 — the chapter card fights itself): during a chapter card
+  // the incoming scene NO LONGER draws underneath. The old crossfade printed
+  // two hosts, the kWipe's letterform strokes through the numeral and title,
+  // and the card's own signpost host over the incoming scene's host — the
+  // film's most repeated signature (5x) read as a mistake. The card gets a
+  // CLEAN ROOM in the chapter's own tone: one figure, one tone, one wipe.
+  const inChapterCard = tl.chapterCards.some((c) => t >= c.startMs && t < c.endMs);
   // B9 RE-SPEC: the room-family ledger resets every frame; the scene's
   // scenePlate re-declares it and the rail draws AFTER the camera restore.
   setRoomFamily(null);
@@ -1066,7 +1073,13 @@ export function drawFrame(
   setRoomLook('studio');
   try {
     g.chapterTone = chapterTone;
-    drawer(g);
+    if (inChapterCard) {
+      // U7: paintBg only — the card's own drawChapterCard carries the stage
+      // world, signpost host, chapter map and accents on top.
+      paintBg(ctx, 1920, 1080, gt, chapterTone);
+    } else {
+      drawer(g);
+    }
   } catch (err) {
     // PANEL-9 R5 (silent white frames): a throwing scene used to render a
     // blank background with NO trace — in a 35,049-frame render that is a
@@ -1085,7 +1098,8 @@ export function drawFrame(
     let recovered = false;
     try {
       g.chapterTone = chapterTone;
-      drawer(g); // retry 1: the same pure drawer, fresh frame state
+      if (inChapterCard) paintBg(ctx, 1920, 1080, gt, chapterTone);
+      else drawer(g); // retry 1: the same pure drawer, fresh frame state
       recovered = true;
     } catch { /* falls through to the interstitial */ }
     if (!recovered) {
@@ -1319,10 +1333,12 @@ export function drawFrame(
       const cct = t - cc.startMs;
       const overall = clamp01(t / tl.durationMs);
       // v8: the K-WIPE — the brand's own transition. A giant soft K sweeps
-      // across the frame behind the card content for the first 420ms of
-      // every chapter card: an owned piece of motion grammar that no
-      // template video has. Cheap (one clipped drawK), deterministic.
-      kWipe(ctx, W, H, cct);
+      // across the frame behind the card content: an owned piece of motion
+      // grammar that no template video has. Cheap, deterministic.
+      // U7: half-speed and gone by 640ms — the old timing crossed the
+      // numeral and title as they settled ("CHAPTER 03 struck through by a
+      // gold bar").
+      kWipe(ctx, W, H, cct * 0.5, 320);
       drawChapterCard(ctx, W, H, cct, cc.endMs - cc.startMs, cc.index + 1, cc.title, overall, tl.chapters.length, CHAPTER_TONES[Math.min(cc.chapter, CHAPTER_TONES.length - 1)]);
     }
   }
@@ -1384,7 +1400,19 @@ export function drawFrame(
     || beat.beat.scene.type === 'exposureMap' || beat.beat.scene.type === 'portfolioQuestions'
     || beat.beat.scene.type === 'at1Timeline' || beat.beat.scene.type === 'controlChecklist'
     || beat.beat.scene.type === 'caseFile' || beat.beat.scene.type === 'stressTest'
-    || beat.beat.scene.type === 'productLayers';
+    || beat.beat.scene.type === 'productLayers'
+    // U1a sweep follow-up: every WR scene whose content owns the 796-870 band
+    // joins the 1-row class — the 2-row pill's envelope plated their bottom
+    // furniture under camera (cards to 729-734, chips to 748, footers 778+).
+    || beat.beat.scene.type === 'fourLayers' || beat.beat.scene.type === 'threeColumns'
+    || beat.beat.scene.type === 'currencyMatch' || beat.beat.scene.type === 'complianceStack'
+    || beat.beat.scene.type === 'custodySplit' || beat.beat.scene.type === 'legitLine'
+    || beat.beat.scene.type === 'protectionLadder' || beat.beat.scene.type === 'counselQuestions'
+    || beat.beat.scene.type === 'exposureTriage' || beat.beat.scene.type === 'liquidityCalendar'
+    || beat.beat.scene.type === 'gatedExit' || beat.beat.scene.type === 'ltvMath'
+    || beat.beat.scene.type === 'liquidityBuckets' || beat.beat.scene.type === 'cashLike'
+    || beat.beat.scene.type === 'netLiquid' || beat.beat.scene.type === 'quoteCard'
+    || beat.beat.scene.type === 'vccUmbrella';
   drawCaptions(ctx, W, H, t, tl.captionLines, {
     mode: opts.captions,
     maxRows: isOneRowScene ? 1 : 2,
@@ -1508,13 +1536,22 @@ export function drawFrame(
   if (veil > 0.001) {
     // WR: the film opens and closes on the MIDNIGHT veil carrying the
     // champagne R monogram — frame 0 is a designed brand plate (the feed's
-    // first-frame thumbnail), never dead white
-    ctx.fillStyle = rgba(PALETTE.bgTop, veil);
+    // first-frame thumbnail), never dead white.
+    // F19 (Part 2 — the veil letterform read as an ambiguous B/D hybrid,
+    // dim, mid-morph, over the cold open's first content): the letterform
+    // now exists ONLY on the solid brand plate (fadeIn > 0.5, t < 160ms) —
+    // a crisp R on full ink, gone before the content breathes in. No
+    // half-alpha letterform ever shares a frame with scene content.
+    const brandPlate = fadeIn > 0.5;
+    ctx.fillStyle = brandPlate ? rgba(PALETTE.bgTop, 1) : rgba(PALETTE.bgTop, veil);
     ctx.fillRect(0, 0, W, H);
-    if (fadeIn > 0.02) {
+    if (brandPlate) {
+      // F19 round 2 (the VLM still read the letterform as an ambiguous
+      // B/D hybrid at 190px): the plate's R commits at 250px, full alpha —
+      // the stem + bowl + kicked leg read as an R at every scale.
       ctx.save();
-      ctx.globalAlpha = fadeIn * 0.92;
-      drawK3D(ctx, W / 2, H / 2 - 30, 190, 1, 0, false);
+      ctx.globalAlpha = 1;
+      drawK3D(ctx, W / 2, H / 2 - 30, 250, 1, 0, false);
       ctx.restore();
     }
   }
@@ -1569,15 +1606,57 @@ export function drawIdleFrame(
 // run of 3+ that would train the viewer that "the next 10 seconds look like
 // the last". The render harness prints the result on every run.
 const ANCHOR_CHARACTER_LED = new Set([
-  'host', 'channelIntro', 'divergeK', 'ownerWorker', 'stampCard',
+  'host', 'channelIntro', 'divergeK', 'ownerWorker',
   'quoteCard', 'commentPrompt', 'endScreen', 'takeaways',
 ]);
+// U8: STATEMENT beats are their own anchor class — a bigText/stampCard slam
+// is the narrator's voice as typography: neither a character staging nor a
+// data staging. Two-class lints miscounted [data, data, statement] as a
+// 3-run (and [host, statement, host] as a character run); the three-class
+// model counts what the viewer actually anchors on.
+const ANCHOR_STATEMENT_LED = new Set(['bigText', 'stampCard']);
 
 export interface AnchorViolation {
   sceneKey: string;
   sceneType: string;
   kind: 'anchor' | 'pattern';
   runLen: number;
+}
+
+// ── U8 (Part 3 — the retention lint the anchor rule lacked) ──────────────────
+// NO 2.5s WINDOW WITHOUT A VISUAL EVENT: a landing (beat staging), a
+// count-up/karaoke tick (every word onset punches the pill), an annotation
+// pop, a contact or a camera move (chapter cards, reaction windows). The
+// walker collects every event time the timeline can know deterministically
+// and reports any window longer than the budget where the frame is dead.
+export interface RetentionGap { fromMs: number; toMs: number; sceneKey: string }
+
+export function retentionGaps(tl: Timeline, maxGapMs = 2500): RetentionGap[] {
+  const events: number[] = [0, tl.durationMs];
+  for (const b of tl.beats) events.push(b.startMs);            // landings/entrances
+  for (const l of tl.captionLines) {
+    events.push(l.start);                                       // the pill's window restage
+    for (const w of l.words) events.push(w.t);                  // karaoke word punches (ABSOLUTE times)
+  }
+  for (const c of tl.chapterCards) { events.push(c.startMs); events.push(c.endMs); } // camera moves
+  events.sort((a, b) => a - b);
+  const out: RetentionGap[] = [];
+  const lastBeat = tl.beats[tl.beats.length - 1];
+  for (let i = 1; i < events.length; i++) {
+    if (events[i] - events[i - 1] > maxGapMs) {
+      const mid = (events[i - 1] + events[i]) / 2;
+      // the film's FINAL beat is the outro hold — the end card's waving
+      // host and progress bar are the designed rest after the last word;
+      // the walker does not count the farewell against the law.
+      if (lastBeat && mid >= lastBeat.startMs) continue;
+      const b = tl.beats.find((x) => mid >= x.startMs && mid < x.endMs);
+      out.push({
+        fromMs: events[i - 1], toMs: events[i],
+        sceneKey: String((b?.beat.scene as { sceneKey?: string })?.sceneKey ?? b?.beat.scene.type ?? 'film'),
+      });
+    }
+  }
+  return out;
 }
 
 export function anchorRotationViolations(tl: Timeline): AnchorViolation[] {
@@ -1594,8 +1673,9 @@ export function anchorRotationViolations(tl: Timeline): AnchorViolation[] {
   }
   let i = 0;
   while (i < runs.length) {
-    const cls = (r: Run): 'character' | 'data' =>
-      ANCHOR_CHARACTER_LED.has(r.type) ? 'character' : 'data';
+    const cls = (r: Run): 'character' | 'data' | 'statement' =>
+      ANCHOR_STATEMENT_LED.has(r.type) ? 'statement'
+      : ANCHOR_CHARACTER_LED.has(r.type) ? 'character' : 'data';
     // anchor run: consecutive stagings of the same class
     let j = i;
     while (j + 1 < runs.length && cls(runs[j + 1]) === cls(runs[i])) j++;

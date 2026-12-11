@@ -94,19 +94,19 @@ export function fitCheck(
  *  PAIR the panel asked to bake in — "MARKET +20%. FEELING BROKE?" — the
  *  hook that survives 320px because each line is 3 words. */
 export const THUMB_VARIANTS: ThumbVariant[] = [
-  // WR — the script's own packaging notes: "a restrained, institutional
-  // visual: a portfolio statement partially overlaid by four labels —
-  // JURISDICTION / CUSTODY / PROTECTION / LIQUIDITY. Recommended copy:
-  // OWNED ≠ ACCESSIBLE. Alternative: TEST THE STRUCTURE." Loss-first,
-  // ≤3 words per line, the number completes in the video.
-  // R7: the weak-grammar completion ('...for who?') retires — every
-  // variant carries a 3-word CONSEQUENCE (the click the panel asked for).
-  { punch: ['OWNED', '≠ ACCESSIBLE'], sub: "...and can't touch it.", badge: { big: '2 in 3',  label: 'feel exposed' } },
-  { punch: ['OWNED', '≠ ACCESSIBLE'], sub: "...but can't get it.", badge: { big: '30 DAYS', label: 'custodian out' } },
-  { punch: ['TEST THE', 'STRUCTURE.'],            sub: "...and can't touch it.", badge: { big: '4',       label: 'layers' } },
-  { punch: ['ONE MISSING', 'SIGNATURE.'],         sub: "...but can't get it.", badge: { big: '42.9%',   label: 'LTV' } },
-  { punch: ['CAN YOU', 'WAIT?'],                  sub: "...and can't touch it.", badge: { big: '2%',      label: 'per month' } },
-  { punch: ['OWNED', '≠ ACCESSIBLE'], sub: "...but can't get it.", badge: { big: '10 YRS',  label: 'look-back' } },
+  // U2 (Part 2 F7 — the package fought itself): every variant now carries a
+  // sub line that completes ITS OWN headline (the old v2-v5 subs were
+  // leftover OWNED≠ACCESSIBLE non-sequiturs under unrelated numbers), the
+  // badge label renders (it was dead data in all six variants), and the
+  // three layouts rotate C/D/B/B/D/C so Test & Compare races three REAL
+  // compositions instead of two. CTR law: ≤3-4 words per line, one number,
+  // one face.
+  { punch: ['OWNED', '≠ ACCESSIBLE'],       sub: "\u2026and can\u2019t touch it.",        badge: { big: '2 in 3', label: 'feel exposed' } },     // C
+  { punch: ['LOCKED OUT.'],                 sub: "\u2026but can\u2019t get it.",          badge: { big: '30 DAYS', label: 'custodian out' } },   // D
+  { punch: ['TEST THE', 'STRUCTURE.'],      sub: "one fails \u2014 all four wobble.",      badge: { big: '4',       label: 'layers' } },           // B
+  { punch: ['ONE MISSING', 'SIGNATURE.'],   sub: "the loan outgrew the collateral.",        badge: { big: '42.9%',  label: 'LTV' } },              // B
+  { punch: ['CAN YOU', 'WAIT?'],            sub: "gate opens \u2014 eventually.",          badge: { big: '2%',     label: 'per month' } },        // D
+  { punch: ['THE CLOCK', 'STARTS AT THE CLAIM.'], sub: "the clock starts at the claim.",   badge: { big: '10 YRS', label: 'look-back' } },        // C
 ];
 
 /**
@@ -160,10 +160,12 @@ export function drawThumbnail(
   // mush), variant C (number-led) and the NEW variant D (the host's shock
   // close-up at the 20px head read, the number in a coral circle) carry
   // the race; the data-wall family keeps one slot.
+  // U2: the six variants rotate THREE compositions (C/D/B/B/D/C) — the old
+  // mapping put four variants on the same layout (template fatigue).
   const layout = (
     variant === 1 || variant === 4 ? 'D'
-    : variant < 2 || variant === 2 || variant === 5 ? 'C'
-    : 'B'
+    : variant === 2 || variant === 3 ? 'B'
+    : 'C'
   ) as 'A' | 'B' | 'C' | 'D';
 
   if (layout === 'A') {
@@ -421,19 +423,25 @@ export function drawThumbnail(
     // 3.5 THE GUARD on the badge too — the numeral and its completion line
     // fit the plate interior (52px pad each side) minus the 8% margin, so
     // no variant wording can ever cross its own plate again
+    // U2: the badge LABEL renders on every plate (it was dead data in all
+    // six variants) — small caps under the numeral, the number's own caption.
     const bigSize = fitCheck(ctx, [v.badge.big], layout === 'C' ? 96 : 117, 84, 640, FONT_UI);
     setFont(ctx, bigSize, 700, FONT_UI);
     const bigW = ctx.measureText(v.badge.big).width;
-    // fix 5 + R7: the alarming consequence replaces the S&P source line
     const sub = v.sub ?? '...and can\'t touch it.';
     const subSize = fitCheck(ctx, [sub], 44, 30, 640, FONT_UI);
     setFont(ctx, subSize, 600, FONT_UI);
     const subW = ctx.measureText(sub).width;
+    const labelTxt = v.badge.label.toUpperCase();
+    const labelSize = fitCheck(ctx, [labelTxt], 34, 26, 640, FONT_UI);
+    setFont(ctx, labelSize, 700, FONT_UI);
+    const labelW = ctx.measureText(labelTxt).width;
+    setFont(ctx, subSize, 600, FONT_UI);
     // R7: C's plate carries ONLY the consequence — the number already
-    // leads at 200px+, printing it twice was the v0 defect
+    // leads at 200px+; the label rides under it in small caps
     const plateW = layout === 'C'
-      ? subW + 128
-      : Math.max(bigW, subW) + 110;
+      ? Math.max(subW, labelW) + 128
+      : Math.max(bigW, subW, labelW) + 110;
     const plateH = layout === 'C' ? 150 : 225;
     // A/B: bottom-right (the scan ends on the number; the top-right
     // quadrant belongs to the question). B: bottom-LEFT — the small
@@ -446,11 +454,15 @@ export function drawThumbnail(
     // lower-RIGHT, contradicting the film's upper-right key light. Same
     // magnitude, corrected direction: lower-left like every plate.
     if (layout === 'D') {
-      // U17: variant D's badge - the number INSIDE A CORAL CIRCLE (the
-      // circle owns the corner; the white plate retires). The sub-line
-      // rides beneath the circle's rim, ivory on coral.
-      const cx2 = bx + plateW / 2, cy2 = by + plateH / 2 - 6;
-      const rr2 = Math.max(plateW, plateH) * 0.60;
+      // U17: variant D's badge — the number INSIDE A CORAL CIRCLE (the
+      // circle owns the corner; the white plate retires).
+      // F7 (Part 2 — the circle crossed x<0 and ran 130-155px past the
+      // bottom edge): the radius clamps to BOTH frame margins, the circle
+      // parks at the certified bottom-left corner, and the sub-line rides
+      // BESIDE the circle (ivory with the poster stroke) — every pixel of
+      // the badge lands inside the 8% crop-safe area.
+      const cx2 = 36 + 190, cy2 = H - 210;
+      const rr2 = Math.max(60, Math.min(190, cx2 - 8, H - cy2 - 52));
       ctx.save();
       ctx.fillStyle = 'rgba(4, 9, 20, 0.45)';
       ctx.beginPath(); ctx.arc(cx2 - 5, cy2 + 9, rr2, 0, Math.PI * 2); ctx.fill();
@@ -459,13 +471,44 @@ export function drawThumbnail(
       ctx.lineWidth = 7;
       ctx.strokeStyle = rgba(GOLD, 0.9);
       ctx.stroke();
-      setFont(ctx, bigSize, 700, FONT_UI);
+      // the number fits the CIRCLE (0.78 chord), never the old 640 plate
+      let dSize = bigSize;
+      setFont(ctx, dSize, 700, FONT_UI);
+      while (ctx.measureText(v.badge.big).width > rr2 * 1.56 && dSize > 34) {
+        dSize -= 2;
+        setFont(ctx, dSize, 700, FONT_UI);
+      }
+      setFont(ctx, dSize, 700, FONT_UI);
       ctx.fillStyle = '#E9CB82';
       ctx.textAlign = 'center';
-      ctx.fillText(v.badge.big, cx2, cy2 + 2);
-      setFont(ctx, subSize, 600, FONT_UI);
+      ctx.fillText(v.badge.big, cx2, cy2 - 8);
+      setFont(ctx, labelSize, 700, FONT_UI);
       ctx.fillStyle = '#B9C2CF';
-      ctx.fillText(sub, cx2, cy2 + 62);
+      ctx.fillText(labelTxt, cx2, cy2 + 40);
+      // the sub beside the circle — poster-registered white
+      const sx = cx2 + rr2 + 34;
+      setFont(ctx, subSize, 600, FONT_UI);
+      ctx.textAlign = 'left';
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      ctx.lineWidth = Math.max(7, subSize * 0.16);
+      ctx.strokeStyle = '#0A1426';
+      const subLines = (() => {
+        const words = sub.split(' ');
+        const rows: string[] = [];
+        let cur = '';
+        for (const w of words) {
+          const t = cur ? cur + ' ' + w : w;
+          if (ctx.measureText(t).width > 460 && cur) { rows.push(cur); cur = w; } else cur = t;
+        }
+        if (cur) rows.push(cur);
+        return rows.slice(0, 2);
+      })();
+      subLines.forEach((ln, i) => {
+        ctx.strokeText(ln, sx, cy2 - 12 + i * 54);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(ln, sx, cy2 - 12 + i * 54);
+      });
       ctx.restore();
     } else {
     ctx.fillStyle = 'rgba(15, 40, 34, 0.42)';
@@ -482,15 +525,21 @@ export function drawThumbnail(
     ctx.fillStyle = GOLDD; // WR: champagne numeral on the cream plate
     ctx.textAlign = 'left';
     if (layout === 'C') {
-      // R7: the consequence alone — the giant number above IS the stat
+      // R7: the consequence + the label — the giant number above IS the stat
+      setFont(ctx, labelSize, 700, FONT_UI);
+      ctx.fillStyle = GOLDD;
+      ctx.fillText(labelTxt, bx + 52, by + 64);
       setFont(ctx, subSize, 600, FONT_UI);
       ctx.fillStyle = '#3E4E70';
-      ctx.fillText(sub, bx + 52, by + 84);
+      ctx.fillText(sub, bx + 52, by + 112);
     } else {
-      ctx.fillText(v.badge.big, bx + 52, by + 128);
+      ctx.fillText(v.badge.big, bx + 52, by + 116);
+      setFont(ctx, labelSize, 700, FONT_UI);
+      ctx.fillStyle = GOLDD;
+      ctx.fillText(labelTxt, bx + 52, by + 162);
       setFont(ctx, subSize, 600, FONT_UI);
       ctx.fillStyle = '#3E4E70';
-      ctx.fillText(sub, bx + 52, by + 192);
+      ctx.fillText(sub, bx + 52, by + 202);
     }
     ctx.restore();
     }
@@ -505,7 +554,12 @@ export function drawThumbnail(
     // R7 fix ("the R logo clips the corner"): the tag parks INSIDE the 8%
     // crop-safe margin (1280·0.08 = 102px) — the diagonal leg can never
     // cross the YouTube crop line
-    const kx = layout === 'C' ? W - 190 : 84, ky = 116, ks = 54;
+    // F7 (Part 2 — the gold K printed gold-on-gold over the wall's slabs):
+    // on layout B the tag parks RIGHT of the data wall (x 742 — the wall's
+    // gold block spans x 63-254 with tall bars to y ~50, and the report's
+    // own kx=200 still crossed the last gold column's top). Clear of the
+    // wall, clear of the punch column (x 838+), inside the crop margin.
+    const kx = layout === 'C' ? W - 190 : layout === 'B' ? 700 : 84, ky = 116, ks = 54;
     ctx.save();
     ctx.strokeStyle = GOLD;
     ctx.lineWidth = 10;

@@ -717,7 +717,12 @@ export function hostSceneV2(g: SceneCtx): void {
     // starts at x=240: the walking hip band (±185px at contact, camera drift
     // ±37) clears the left frame edge with margin, and every walk-entrance
     // beat gets a real 221-384px cross with planted feet.
-    const walkFrom = Math.max(240, hxTarget - 500);
+    // U3b (Part 2 F9 — sub-stride entrances): hxTarget-500 gave 221-384px
+    // of runway — under one stride cycle at rig 2.65, so the entrance read
+    // as a gliding body with a frozen split stride. The runway lengthens to
+    // ~980px (walking in from off-frame is staging): with U3a's stride-fit
+    // the figure completes 2+ real planted steps on every walk-entrance beat.
+    const walkFrom = Math.max(120, hxTarget - 980);
     const r = hxTarget - walkFrom >= 120
       ? walkIn(t, walkFrom, hxTarget, 1500, arrive, HOST_SCALE, 5.2)
       : null;
@@ -985,12 +990,17 @@ export function hostSceneV2(g: SceneCtx): void {
     declareOnScreenHeadline(lines.join(' '));
     ctx.save();
     ctx.globalAlpha = hp;
-    registerRect('hostV2:headline', hx2, 240, W - hx2 - 180, 320);
+    // SWEEP (c5-percent breathing peak 1.157/+70 — the headline column's
+    // tail crossed the right edge by 22px): the wrap column reserves 150px
+    // of camera headroom; the registration covers the fitted column + 20px,
+    // not the full remaining width's empty air.
+    const headColW = W - 96 - hx2 - 150;
+    registerRect('hostV2:headline', hx2, 240, headColW + 20, 320);
     // PHASE 2 item 2: the headline joins the READING-TEXT registry — the
     // guard's hand-vs-text pass verifies the clearance rule (the host's
     // pointAt above enforces it) on every frame; the text-vs-text pass
     // skips same-family ids, so the pair never self-collides.
-    registerText('hostV2:headlineTxt', hx2, 240, W - hx2 - 180, 320);
+    registerText('hostV2:headlineTxt', hx2, 240, headColW + 20, 320);
     let hSize = 88;
     setFont(ctx, hSize, 700, FONT_SERIF);
     const maxHeadW = W - hx2 - 200; // guard sweep: survives the exit camera
@@ -1018,9 +1028,11 @@ export function hostSceneV2(g: SceneCtx): void {
     // right frame edge, clipped mid-word, no wrap. Each explicit line now
     // WRAPS to the text column (the same wrapText the cards use); the
     // yield-to-K-fig-panel budget applies to the wrapped lines.
-    const colW = W - 96 - hx2;
+    // SWEEP (the headline block crossed the right frame edge under the
+    // hero push): the wrap column reserves 110px of camera headroom.
+    const colW = headColW;
     const subLines = sub.split('\n').flatMap((ln) => wrapText(ctx, ln, colW, 34, 400));
-    const maxSub = Math.max(1, Math.floor((596 - (hairY + 72)) / 44));
+    const maxSub = Math.max(1, Math.floor((578 - (hairY + 72)) / 44)); // SWEEP: panel rises to 590 — the sub copy caps above it
     subLines.slice(0, Math.max(1, maxSub)).forEach((ln, i) => ctx.fillText(ln, hx2, hairY + 72 + i * 44));
     ctx.restore();
   }
@@ -1043,7 +1055,10 @@ export function hostSceneV2(g: SceneCtx): void {
     const fx0 = hx2 + 110; // crop-verify fix: the panel's slabs sat inside
     // the presenter's flattened-arm clearance band (the pointing hand parked
     // ON the first slab) — the panel shifts right, clear of the arm's cone
-    const fy0 = 604;
+    // SWEEP round 2: the panel rides higher (604 -> 590) and compacts (fh
+    // 156) so its bottom clears the pill's 40px zone at the worst breathing
+    // state; the right margin widens for the exit truck.
+    const fy0 = 590;
     // Panel fix (guard sweep, 692s): the right margin widens 180 → 240 so
     // the card survives the worst exit camera (truck + 1.06 push) without
     // crossing the frame edge — the wider column shift demanded it.
@@ -1053,9 +1068,12 @@ export function hostSceneV2(g: SceneCtx): void {
     // S5 fix ("empty floor band below the stack panel"): the panel deepens
     // 152 → 188 — the 2×2 resilience grid + the governance brace own the
     // band down to 792, clear of the caption zone.
-    const fw = W - hx2 - 290; // R6: 240 -> 290 — survives the breathing zoom's mid-group state
-    const fh = 188;
-    registerRect('hostV2:kfig', fx0, fy0, fw, fh);
+    const fw = W - hx2 - 350; // SWEEP round 2: 290 -> 350 — survives the exit truck at the right edge
+    // SWEEP FIX (46 guard hits — hostV2:kfig = card@1012,604, the SAME rect
+    // registered twice): theme.card() already registers the plate; the manual
+    // duplicate retires. The panel compacts 188 -> 156 (bottom 746) so it
+    // clears the caption pill's 40px clearance band at the worst state.
+    const fh = 156;
     card(ctx, fx0, fy0, fw, fh, { r: 24 });
     // WR — THE RESILIENCE STACK: this film's own editorial figure — the
     // four controllable layers as a braced stack of slabs, the motif every
@@ -1068,7 +1086,7 @@ export function hostSceneV2(g: SceneCtx): void {
     const stackX = fx0 + 44;
     const stackW = fw - 88;
     const slabW = (stackW - 14) / 2;
-    const slabH = 44;
+    const slabH = 38; // panel compacted to 164 — rows at +20/+66, brace at +118
     names.forEach((nm, i) => {
       const col = i % 2, row = Math.floor(i / 2);
       const sy = fy0 + 24 + row * (slabH + 10);
@@ -1089,6 +1107,13 @@ export function hostSceneV2(g: SceneCtx): void {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = PALETTE.ink;
+      // SWEEP (narrower panel): the slab label shrink-fits its slab (floor 26)
+      let ls2 = LABEL_FLOOR;
+      setFont(ctx, ls2, 600);
+      while (ctx.measureText(nm).width > slabW - 60 && ls2 > 26) {
+        ls2 -= 1;
+        setFont(ctx, ls2, 600);
+      }
       ctx.fillText(nm, sx + 30, sy + slabH / 2 + 1);
     });
     // the brace — governance holds the stack together (S3/R4: 26px → floor)
@@ -1173,15 +1198,20 @@ export function hostSceneV2(g: SceneCtx): void {
         ctx.arc(fxp(ep[0]), fyp(ep[1]), 6.5, 0, Math.PI * 2);
         ctx.fill();
         // R9: label floor (30 -> 34) — the plate grows with the text
+        // U1b (Part 2 — the badge plated the flat loan line): the old
+        // max() dragged the badge level with the collateral endpoint, so its
+        // plate covered the last ~220px of THE LOAN · FLAT. It now parks
+        // above BOTH lines — the min() of the two clearances.
         setFont(ctx, 34, 700);
         const bt2 = 'LTV ≈ 42.9%';
         const bw2 = ctx.measureText(bt2).width;
         ctx.fillStyle = PALETTE.down;
-        const bdY = Math.max(fyp(ep[1]) - 54, fy0 + 64);
-        roundRect(ctx, fxp(ep[0]) - bw2 - 38, bdY, bw2 + 30, 48, 19);
+        const bdY = Math.min(fyp(ep[1]) - 54, fyp(3) - 60);
+        const bdYc = Math.max(bdY, fy0 + 40); // still inside the exhibit card
+        roundRect(ctx, fxp(ep[0]) - bw2 - 38, bdYc, bw2 + 30, 48, 19);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(bt2, fxp(ep[0]) - bw2 - 38 + 15, bdY + 32);
+        ctx.fillText(bt2, fxp(ep[0]) - bw2 - 38 + 15, bdYc + 32);
         // the loan's label — R9: 24 -> 34 (the hard-error band dies)
         ctx.fillStyle = PALETTE.goldDisplay;
         setFont(ctx, 34, 700);

@@ -156,15 +156,22 @@ export function bigTextScene(g: SceneCtx): void {
   // furniture register (same as dotPayoff): behind every content rect by
   // construction, never guard-registered, rides the camera. Keyed to the
   // BEAT clock (g.t) so entrances fire once per beat — a 12s-cap re-split
-  // never replays them. Band y 680-744 clears the 2-row pill (top 808) at
-  // the dolly's 1.22 end state: 744 design px → 793 screen px.
+  // never replays them.
+  // FILE FIX (VLM: "character standing on top of a UI pill" across the
+  // family): the rail rode y 680-744 — the count host's feet band (679-750)
+  // landed ON the chips at every staging, and no station cleared the rail
+  // horizontally (it spans 180-1740). The rail moves to the TOP band
+  // (y 116-172): clear of the watermark (y 30-76), the statement block
+  // (cap-top 227), the host's whole body column and the pill at every
+  // camera state. The chapter spine reads as a masthead — good editorial
+  // grammar for a statement frame.
   {
     const LAYERS = ['JURISDICTION', 'CUSTODY', 'PROTECTION', 'LIQUIDITY'];
     const lit = g.chapterIdx === 1 ? 0 : g.chapterIdx === 2 ? 1
       : g.chapterIdx === 3 ? 2 : g.chapterIdx === 4 ? 3 : -1;
-    const chipW = 360, chipH = 64, gap = 40;
+    const chipW = 360, chipH = 56, gap = 40;
     const x0 = (W - (4 * chipW + 3 * gap)) / 2;
-    const y0 = 680;
+    const y0 = 116;
     LAYERS.forEach((nm, i) => {
       const rp = clamp01((t - 900 - i * 140) / 380);
       if (rp <= 0) return;
@@ -695,9 +702,19 @@ export function quoteCardScene(g: SceneCtx): void {
   // the quote text — Fraunces 58px/700, measured wrap (the R7h cursor
   // logic survives; the type is now the display face the masthead uses,
   // sized so a row survives the 320px gate at a readable 9.7px)
+  // FILE FIX (unbounded rows ran past the sheet and foot rule to y 788 on
+  // long quotes): the type shrink-fits the furniture — 58 down to a 46
+  // floor until the block holds inside five rows, then the leading picks
+  // its pitch. The furniture never moves.
   const quoteWrap = 980;
-  setFont(ctx, 58, 700, FONT_DISPLAY);
-  const wrapped = lines.map((ln) => wrapText(ctx, ln, quoteWrap, 58, 700));
+  let qSize = 58;
+  let wrapped = lines.map((ln) => wrapText(ctx, ln, quoteWrap, qSize, 700));
+  while (wrapped.reduce((a, ls) => a + ls.length, 0) > 5 && qSize > 46) {
+    qSize -= 4;
+    setFont(ctx, qSize, 700, FONT_DISPLAY);
+    wrapped = lines.map((ln) => wrapText(ctx, ln, quoteWrap, qSize, 700));
+  }
+  setFont(ctx, qSize, 700, FONT_DISPLAY);
   // compress leading if the quote runs long (the furniture never moves)
   const rows = wrapped.reduce((a, ls) => a + ls.length, 0);
   const leading = rows > 4 ? 64 : 72;
@@ -716,7 +733,7 @@ export function quoteCardScene(g: SceneCtx): void {
       ctx.restore();
     }
   }
-  setFont(ctx, 58, 700, FONT_DISPLAY);
+  setFont(ctx, qSize, 700, FONT_DISPLAY);
   ctx.fillStyle = soft ? PALETTE.inkSoft : PALETTE.ink;
   let lnY = qY0;
   lines.forEach((ln, i) => {
@@ -846,7 +863,10 @@ export function quoteCardScene(g: SceneCtx): void {
     // presence band (1.55, ground H*0.72) — a full column figure presenting
     // beside the K mark, palm still ON the foot rule's end (contact verb
     // preserved; the guard sweep re-arbitrates the wider envelope).
-    drawStickmanV2(ctx, 1585, H * 0.72, 1.55, t, { pose, alpha: hp, look: -0.7, parallax: true, contact: { x: 1428, y: footY - 6, hand: 'palm' } }, 33);
+    // FILE FIX (host feet ~833 inside the 2-row pill band): the ground lifts
+    // to 0.685H — the feet band clears the pill top at every camera state
+    // (quoteCard joins the 1-row caption class in director.ts).
+    drawStickmanV2(ctx, 1585, H * 0.685, 1.55, t, { pose, alpha: hp, look: -0.7, parallax: true, contact: { x: 1428, y: footY - 6, hand: 'palm' } }, 33);
   }
 }
 
@@ -1250,12 +1270,23 @@ export function commentPromptScene(g: SceneCtx): void {
       ctx.restore();
     }
   }
+  // FILE FIX (the 84px question had no width fit or wrap — it amputated at
+  // both edges on long prompts): it wraps to two rows inside the 1560
+  // column and shrink-fits to a 56px floor.
   ctx.save();
   ctx.globalAlpha = ap;
   ctx.textAlign = 'center';
-  setFont(ctx, 84, 700);
+  let qSize = 84;
+  setFont(ctx, qSize, 700);
+  let qLines = wrapText(ctx, q, 1560, qSize, 700).slice(0, 2);
+  while ((qLines.length > 1 && ctx.measureText(qLines[0]).width > 1560) || qLines.join(' ').length < q.length) {
+    if (qSize <= 56) break;
+    qSize -= 4;
+    setFont(ctx, qSize, 700);
+    qLines = wrapText(ctx, q, 1560, qSize, 700).slice(0, 2);
+  }
   ctx.fillStyle = PALETTE.ink;
-  ctx.fillText(q, W / 2, H * 0.32);
+  qLines.forEach((ln, i) => ctx.fillText(ln, W / 2, H * 0.32 + i * (qSize + 12)));
   setFont(ctx, 34, 600);
   ctx.fillStyle = PALETTE.inkSoft;
   const sub = s.sub as string;
@@ -1265,7 +1296,10 @@ export function commentPromptScene(g: SceneCtx): void {
   // under stress … without revealing balan…or account…"). Long strings now
   // wrap to a centred two-line stack inside the 1660 safe column — the same
   // wrap law charts.ts already enforces for chart labels.
-  const subW = Math.min(1660, W - 260);
+  // FILE FIX (the sub wrapped to 1660 — under the presenter's head column at
+  // 0.805W; "head overlaps the subtitle"): the column caps at 1000 so both
+  // rows end left of the host's body.
+  const subW = Math.min(1000, W - 260);
   let subLines = [sub];
   if (ctx.measureText(sub).width > subW) {
     const words = sub.split(/\s+/);
@@ -1374,7 +1408,9 @@ export function commentPromptScene(g: SceneCtx): void {
   // band clears both the frame edge and the 2-row pill at max camera.
   // M/U6 GUARD ARBITRATION: 0.83 → 0.805 — the stouter U6 envelope crossed
   // the frame edge by 39px under the guard camera at this staging.
-  drawStickmanV2(ctx, W * 0.805, H * 0.635, 1.25, t, { pose, alpha: clamp01(t / 700), look: -0.5, parallax: true }, 36);
+  // FILE FIX (the host pointed into empty space — no contact, no pointAt):
+  // the near hand points AT the question block's band (the frame's subject).
+  drawStickmanV2(ctx, W * 0.805, H * 0.635, 1.25, t, { pose, alpha: clamp01(t / 700), look: -0.5, parallax: true, pointAt: { x: W * 0.22, y: H * 0.22, w: W * 0.5, h: H * 0.22, hand: 'point' } }, 36);
 }
 
 // ── endScreen v2: next-video teaser + host, YouTube-safe (PATCH 6) ──────────
@@ -1514,10 +1550,12 @@ export function endScreenScene(g: SceneCtx): void {
   ctx.fillStyle = PALETTE.goldDeep;
   ctx.textAlign = 'left';
   ctx.fillText('NEXT WEEK', nx + 24, ny + 330);
+  // FILE FIX (unbounded wrap — 3+ lines ran past the card bottom; and the
+  // 29px font sat under the label floor): 34px, three rows max.
   setFont(ctx, 34, 600);
   ctx.fillStyle = PALETTE.ink;
-  wrapText(ctx, nextVideoTitle, 600, 29, 600).forEach((ln, i) => {
-    ctx.fillText(ln, nx + 24, ny + 366 + i * 38);
+  wrapText(ctx, nextVideoTitle, 600, 34, 600).slice(0, 3).forEach((ln, i) => {
+    ctx.fillText(ln, nx + 24, ny + 366 + i * 42);
   });
   ctx.restore();
 

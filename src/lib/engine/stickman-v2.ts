@@ -1707,7 +1707,8 @@ export function drawStickmanV2(
     registerRect(
       `hostBody@${Math.round(cx)},${Math.round(groundY)}`,
       cx - 40 * scale, groundY - 161 * scale, 80 * scale, 43 * scale,
-      'host'
+      'host',
+      { walkGrace: r.walkPhase !== undefined }
     );
     // PHASE-3 (report §11 Phase 3): the head band follows the drawn
     // silhouette — three widths, not one rectangle. The single ±40 rect's
@@ -1721,12 +1722,14 @@ export function drawStickmanV2(
     registerRect(
       `hostBodyDome@${Math.round(cx)},${Math.round(groundY)}`,
       cx - 26 * scale, groundY - 211 * scale, 52 * scale, 50 * scale,
-      'host'
+      'host',
+      { walkGrace: r.walkPhase !== undefined }
     );
     registerRect(
       `hostBodyApex@${Math.round(cx)},${Math.round(groundY)}`,
       cx - 17 * scale, groundY - 241 * scale, 34 * scale, 30 * scale,
-      'host'
+      'host',
+      { walkGrace: r.walkPhase !== undefined }
     );
     // P4-hygiene (gate-truth fix): the wide torso band registers ONLY while
     // the figure's core is inside the frame. During a walk-IN entrance the
@@ -1738,7 +1741,8 @@ export function drawStickmanV2(
       registerRect(
         `hostBodyHip@${Math.round(cx)},${Math.round(groundY)}`,
         cx - envHalf * scale, groundY - 118 * scale, envHalf * 2 * scale, 142 * scale,
-        'host'
+        'host',
+        { walkGrace: r.walkPhase !== undefined }
       );
     }
     // PLAYBOOK D3 (report §8.3): the same figure's own feet band must be
@@ -1770,7 +1774,8 @@ export function drawStickmanV2(
     registerRect(
       `stickman@${Math.round(cx)},${Math.round(groundY)}`,
       cx - feetHalf * scale, groundY - 12 * scale, feetHalf * 2 * scale, 37 * scale,
-      'host'
+      'host',
+      { walkGrace: r.walkPhase !== undefined }
     );
   } else {
     registerRect(
@@ -2287,7 +2292,9 @@ export function drawStickmanV2(
       const px = pinLx + (pinRx - pinLx) * 0.28, py = lY(0.60, wW * 0.85);
       ctx.save();
       ctx.lineCap = 'round';
-      const ps = 6;
+      // U6 (Part 3 — the pin must READ at rig >= 1.4): 6 -> 8.5 units with a
+      // deeper under-stroke — the champagne R survives the feed downsample.
+      const ps = 8.5;
       const pinPath = () => {
         // WR: the lapel pin is the R monogram — stem, bowl, leg
         ctx.beginPath();
@@ -2300,8 +2307,8 @@ export function drawStickmanV2(
         ctx.lineTo(px + ps * 1.05, py + ps);
       };
       // deep under-stroke: the champagne pin reads ON the navy waistcoat
-      ctx.strokeStyle = rgba('#0E1728', 0.85);
-      ctx.lineWidth = 4.4;
+      ctx.strokeStyle = rgba('#0E1728', 0.9);
+      ctx.lineWidth = 5.4;
       pinPath();
       ctx.stroke();
       ctx.strokeStyle = '#E9CB82';
@@ -2361,9 +2368,18 @@ export function drawStickmanV2(
       ctx.lineTo(rX(0.60, wW * 0.10), rY(0.60, wW * 0.10));
       ctx.moveTo(lX(0.97, wS * 0.30), lY(0.97, wS * 0.30));
       ctx.lineTo(lX(0.60, wW * 0.10), lY(0.60, wW * 0.10));
+      // U6 (Part 3 — the blazer silhouette's collar): the notch curve joining
+      // both lapels under the chin closes the jacket's neckline — the
+      // silhouette reads as a BLAZER, not a vest with straps.
+      ctx.moveTo(rX(0.97, wS * 0.34), rY(0.97, wS * 0.34));
+      ctx.quadraticCurveTo(rX(0.99, 0), rY(0.99, 0), lX(0.97, wS * 0.34), lY(0.97, wS * 0.34));
       ctx.stroke();
       // WR — THE POCKET SQUARE: a small cream triangle breaking the
-      // jacket's right chest (screen-left), the bespoke tell
+      // jacket's right chest (screen-left), the bespoke tell.
+      // U6 (Part 3 — the close-up inspection found NO pocket square): the
+      // cream-on-cream read dissolved into the shirt notch at every scale —
+      // it now carries its own champagne hairline edge so the bespoke tell
+      // survives the 320px feed twin.
       ctx.fillStyle = SHIRT;
       ctx.beginPath();
       ctx.moveTo(rX(0.80, wC * 0.52), rY(0.80, wC * 0.52));
@@ -2371,17 +2387,25 @@ export function drawStickmanV2(
       ctx.lineTo(rX(0.68, wC * 0.62), rY(0.68, wC * 0.62));
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
       // R6 — THE TIE: a champagne ribbon from the collar knot down the
       // vest's center to the waistband (the old "tie" was only the scarf
       // rig's short backward flick — the suited read was a singlet). The
       // tip sways ±1.5 rig units, and R5's follow-through drives it: the
       // cloth LAGS the torso dip (squash) and trails the stride.
       {
-        const tieSway = Math.max(-1.5, Math.min(1.5,
+        // U6 (Part 3 — the tie knot must READ and the cloth must answer the
+        // head): the sway gains a headYaw term (the scarf rig already lags —
+        // the tie now swings ±0.8 units as the head turns through its ±14°
+        // budget, the follow-through the close-up inspection found missing).
+        const tieSway = Math.max(-1.9, Math.min(1.9,
           Math.sin(t / 2100 + seed * 2.3) * 0.5
           + (r.walkPhase !== undefined ? Math.sin(r.walkPhase * Math.PI * 2 + 0.9) * 1.0 : 0)
           + (r.squash ?? 0) * 2.0
-          + (r.smear ?? 0) * 1.2));
+          + (r.smear ?? 0) * 1.2
+          + (((r.pose as { headYaw?: number })?.headYaw ?? 0) / 14) * 0.8));
         const tieTop = 0.965, tieBot = 0.46;
         const tw0 = 1.9, tw1 = 3.1;
         ctx.fillStyle = PALETTE.gold;
@@ -2396,6 +2420,28 @@ export function drawStickmanV2(
         ctx.strokeStyle = PALETTE.goldDeep;
         ctx.lineWidth = 1.4;
         ctx.stroke();
+        // U6: THE KNOT — a three-bead champagne knot at the collar (the
+        // inspection read 'no knot detail': the ribbon started at the
+        // collar as a flat edge). Diamond body + two shoulder beads, edged
+        // goldDeep — it reads as a tied tie at every rig >= 1.4.
+        {
+          const kx0 = rX(tieTop + 0.02, tieSway * 0.4), ky0 = rY(tieTop + 0.02, tieSway * 0.4);
+          const kw = tw0 * 1.7, kh = 5.2;
+          ctx.beginPath();
+          ctx.moveTo(kx0 - kw, ky0 - kh);
+          ctx.lineTo(kx0 + kw, ky0 - kh);
+          ctx.lineTo(kx0 + kw * 0.55, ky0 + kh);
+          ctx.lineTo(kx0 - kw * 0.55, ky0 + kh);
+          ctx.closePath();
+          ctx.fillStyle = PALETTE.gold;
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.goldDeep;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = rgba(PALETTE.goldDeep, 0.55);
+          ctx.beginPath(); ctx.arc(kx0 - kw * 0.9, ky0, 1.6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(kx0 + kw * 0.9, ky0, 1.6, 0, Math.PI * 2); ctx.fill();
+        }
       }
       // C3 FIX (market review §2.1 — THE VEST MONOGRAM): the small K
       // monogram is retired. Below rig 2 it is unreadable noise; at hero

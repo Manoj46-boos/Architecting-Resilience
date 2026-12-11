@@ -21,16 +21,18 @@
  */
 
 import { drawFrame, RenderOptions } from './director';
+import { collisionGuard, resetGuard, collectViolations } from './collision';
 import { drawCaptions } from './textfx';
 import { Timeline } from './timeline';
 import { paintBg, scenePlate, PALETTE, TONE, card, rgba, roundRect, setFont, FONT_DISPLAY, FONT_UI } from './theme';
 import { renderVideo } from './encode';
 import { getSharedAudioContext } from './audio';
-import { clamp01, easeOutCubic, lerp, springTo } from './easing';
+import { clamp01, easeOutCubic, easeInOutCubic, easeInOutSine, lerp, springTo } from './easing';
 import { bokehField, drawK3D, lightRays, sparkles } from './effects';
 import { Stickman, blendPose, POSES } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
-import { gauge, barRow, lineChart } from './charts';
+import { gauge, barRow, lineChart, wrapText } from './charts';
+import { glowBlob } from './theme';
 
 /** AUDIT-2 / §10.5 (report Phase 4): the chapter tone rotation director.ts
  *  uses (same array, same indices — the Short travels the same color
@@ -44,6 +46,10 @@ const SHORT_TONES: Array<'up' | 'down' | 'gold' | 'neutral'> = [
  *  frame) — set by drawShortFrame before the native drawer runs, consumed
  *  by drawShortHost. Pure function of (tMs, spec) per frame. */
 let hostZoneFrom = Infinity;
+
+/** U9: the Short's guard ledger — every violation the 16:9 fallback frame
+ *  collected during a Shorts render (read by the harness after render). */
+export const shortGuardViolations: Array<{ frame: string; id: string; kind: string; depth: number }> = [];
 
 /** 100-JUDGE PANEL / Phase 4 item 4.4 — THE 5% RAIL MARGIN RULE.
  *  The packaging board (D-11) caught two native drawers whose content rode
@@ -61,7 +67,8 @@ const RAIL_SAFE_RIGHT = 940;
  *  P1-4 (report): + 'bars' (barsCompare) and 'journey' (chartJourney) —
  *  the two data-scene families the report called out, both reusing the
  *  long-form's own chart renderers at 9:16 geometry. */
-export type NativeMode = 'k' | 'text' | 'stats' | 'paradox' | 'gauge' | 'pump' | 'bars' | 'journey';
+export type NativeMode = 'k' | 'text' | 'stats' | 'paradox' | 'gauge' | 'pump' | 'bars' | 'journey'
+  | 'pfq' | 'custody' | 'at1' | 'ltv' | 'stress' | 'map';
 
 export interface ShortSpec {
   /** timeline ms where the short starts */
@@ -103,17 +110,17 @@ export function pickShortMoments(tl: Timeline): ShortSpec[] {
   // loss-first hooks, the 12-second group rhythm, and the reaction
   // windows (the AT1 twist, the LTV crossing) anchored inside each cut.
   const list = [
-    mk('portfolioQuestions', 'You own it. Can you use it?', 'text', 42_000,
+    mk('portfolioQuestions', 'You own it. Can you use it?', 'pfq', 42_000,
       ['3 questions your portfolio chart can’t answer', 'owned ≠ accessible']),
-    mk('custodySplit', 'Your deposit is a loan to the bank.', 'text', 38_000,
+    mk('custodySplit', 'Your deposit is a loan to the bank.', 'custody', 38_000,
       ['a deposit = a claim against the bank', 'custody is a different contract'], 0.2),
-    mk('at1Timeline', 'The bond that went to zero. Then didn’t.', 'text', 42_000,
+    mk('at1Timeline', 'The bond that went to zero. Then didn’t.', 'at1', 42_000,
       ['FINMA wrote AT1 down in 2023', 'a Swiss court overturned it in 2025'], 0.2),
-    mk('ltvMath', '30% LTV. Then the phone rings.', 'stats', 40_000,
+    mk('ltvMath', '30% LTV. Then the phone rings.', 'ltv', 40_000,
       ['$10M collateral. $3M loan.', 'a 30% fall = a collateral call'], 0.1),
-    mk('stressTest', '4 shocks. One page. Zero excuses.', 'text', 42_000,
+    mk('stressTest', '4 shocks. One page. Zero excuses.', 'stress', 42_000,
       ['custodian out for 30 days', 'markets fall. calls still arrive'], 0.2),
-    mk('exposureMap', 'The one page worth saving.', 'text', 40_000,
+    mk('exposureMap', 'The one page worth saving.', 'map', 40_000,
       ['the exposure map + 4 questions', 'save it. share it with your coordinator'], 0.2),
   ];
   return list.filter((x): x is ShortSpec => x !== null);
@@ -1091,6 +1098,451 @@ function drawNativeVerticalJourney(
   drawShortHost(ctx, tl, tMs, 'present', clamp01((t - 1000) / 600), 0.5, 23);
 }
 
+
+// ── U9 (Part 3 — the six WR moments, composed NATIVELY for 9:16) ─────────────
+// One layout grammar per moment, all in the film's own material language
+// (navy glass cards, champagne hairlines, porcelain ink, emerald/copper
+// tones). Hero zone y 380-1080; the title band, captions, host zone and
+// engagement band are drawn by drawShortFrame around whichever drawer runs.
+
+/** The beat-relative clock every drawer shares. */
+function shortClock(tl: Timeline, tMs: number): { t: number; bt: number } {
+  const beat = beatAt(tl, tMs);
+  return {
+    t: beat ? Math.max(0, tMs - beat.startMs) : tMs % 4000,
+    bt: beat ? Math.max(0, tMs - beat.startMs) : tMs % 4000,
+  };
+}
+
+/** Shared glass card + gold hairline (the film's card language). */
+function shortCard(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r = 18, alpha = 0.95): void {
+  ctx.fillStyle = `rgba(27, 42, 69, ${alpha})`;
+  roundRect(ctx, x, y, w, h, r);
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+  ctx.lineWidth = 2;
+  roundRect(ctx, x, y, w, h, r);
+  ctx.stroke();
+}
+
+/** A tone dot + label chip (the film's qChip language, vertical-safe). */
+function shortChip(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, tone: string, alpha = 1): number {
+  setFont(ctx, 34, 700);
+  let size = 34;
+  while (ctx.measureText(text).width > 760 && size > 24) { size -= 1; setFont(ctx, size, 700); }
+  const w = ctx.measureText(text).width + 88;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(27, 42, 69, 0.94)';
+  roundRect(ctx, x, y, w, 52, 12);
+  ctx.fill();
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+  ctx.lineWidth = 2;
+  roundRect(ctx, x, y, w, 52, 12);
+  ctx.stroke();
+  ctx.fillStyle = tone;
+  ctx.beginPath(); ctx.arc(x + 30, y + 26, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = PALETTE.ink;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + 52, y + 27);
+  ctx.restore();
+  return w;
+}
+
+/** 01 · the portfolio that asks three questions — statement + chips. */
+function drawNativeVerticalPfq(ctx: CanvasRenderingContext2D, W: number, _H: number, tl: Timeline, tMs: number): void {
+  const { t } = shortClock(tl, tMs);
+  bokehField(ctx, W, 1920, tMs, { intensity: 0.7, seed: 221, gold: 0.4 });
+  // the statement card — portrait register
+  const cardP = clamp01(t / 400);
+  if (cardP > 0) {
+    const x = 72, y = 392, w = W - 144, h = 470;
+    ctx.save();
+    ctx.globalAlpha = cardP;
+    ctx.translate(0, (1 - easeOutCubic(cardP)) * 26);
+    shortCard(ctx, x, y, w, h, 22);
+    setFont(ctx, 34, 700);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('A CLEAN PORTFOLIO', x + 36, y + 44);
+    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    setFont(ctx, 30, 600);
+    ctx.textAlign = 'right';
+    ctx.fillText('REDACTED', x + w - 36, y + 44);
+    const rows = [
+      { pct: 34, tone: PALETTE.goldDisplay }, { pct: 22, tone: PALETTE.upVivid },
+      { pct: 18, tone: PALETTE.upVivid }, { pct: 16, tone: PALETTE.sage }, { pct: 10, tone: PALETTE.sage },
+    ];
+    rows.forEach((r, i) => {
+      const rp = clamp01((t - 220 - i * 90) / 300);
+      if (rp <= 0) return;
+      const ry = y + 108 + i * 68;
+      ctx.globalAlpha = cardP * rp;
+      ctx.fillStyle = 'rgba(120, 130, 150, 0.34)';
+      roundRect(ctx, x + 36, ry, 190, 26, 6); ctx.fill();
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      setFont(ctx, 26, 600);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('REDACTED', x + 46, ry + 14);
+      ctx.fillStyle = 'rgba(120, 130, 150, 0.3)';
+      roundRect(ctx, x + 246, ry + 2, w - 400, 22, 8); ctx.fill();
+      ctx.fillStyle = rgba(r.tone, 0.85);
+      roundRect(ctx, x + 246, ry + 2, (w - 400) * (r.pct / 40) * easeOutCubic(rp), 22, 8); ctx.fill();
+      ctx.fillStyle = PALETTE.ink;
+      setFont(ctx, 28, 700);
+      ctx.textAlign = 'right';
+      ctx.fillText(`${r.pct}%`, x + w - 36, ry + 14);
+    });
+    ctx.restore();
+  }
+  // the three questions — stacked chips
+  const qs = [
+    { q: 'WHO HOLDS IT?', tone: PALETTE.up },
+    { q: 'WHAT LAW APPLIES?', tone: PALETTE.down },
+    { q: 'WHEN CAN YOU USE IT?', tone: PALETTE.goldDisplay },
+  ];
+  qs.forEach((qd, i) => {
+    const qp = clamp01((t - 700 - i * 240) / 480);
+    if (qp <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = qp;
+    ctx.translate((1 - easeOutCubic(qp)) * -40, 0);
+    shortChip(ctx, qd.q, 72, 906 + i * 78, qd.tone);
+    ctx.restore();
+  });
+  drawShortSource(ctx, scenePropsAt(tl, tMs).source as string | undefined);
+  // U9 round 2: no persistent host on the WR drawers — the face-first entry
+  // close-up carries the character; the content owns the whole hero band
+  // (the 2.9x standing host plated these scenes' chips and cards).
+}
+
+/** 02 · the two contracts — deposit vs custodied security. */
+function drawNativeVerticalCustody(ctx: CanvasRenderingContext2D, W: number, _H: number, tl: Timeline, tMs: number): void {
+  const { t } = shortClock(tl, tMs);
+  bokehField(ctx, W, 1920, tMs, { intensity: 0.7, seed: 222, gold: 0.35 });
+  const cards = [
+    { head: 'A BANK DEPOSIT', status: 'A CLAIM AGAINST THE BANK', tone: PALETTE.down, y: 392 },
+    { head: 'A CUSTODIED SECURITY', status: 'AN OWNERSHIP INTEREST', tone: PALETTE.upVivid, y: 742 },
+  ];
+  cards.forEach((C, i) => {
+    const cp = clamp01((t - 200 - i * 420) / 620);
+    if (cp <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = cp;
+    ctx.translate(0, (1 - easeOutCubic(cp)) * 30);
+    const x = 72, w = W - 144, h = 296;
+    shortCard(ctx, x, C.y, w, h, 20);
+    ctx.fillStyle = rgba(C.tone, 0.16);
+    roundRect(ctx, x, C.y, w, 64, 20); ctx.fill();
+    setFont(ctx, 38, 700);
+    ctx.fillStyle = C.tone;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(C.head, x + 32, C.y + 34);
+    const sp = clamp01((t - 700 - i * 420) / 500);
+    if (sp > 0) {
+      ctx.globalAlpha = cp * sp;
+      setFont(ctx, 44, 700, FONT_DISPLAY);
+      ctx.fillStyle = PALETTE.inkDeep;
+      wrapText(ctx, C.status, w - 72, 44, 700).forEach((ln, li) => ctx.fillText(ln, x + 32, C.y + 128 + li * 52));
+    }
+    ctx.restore();
+  });
+  // the vs medallion between the cards
+  const vp = clamp01((t - 1100) / 500);
+  if (vp > 0) {
+    ctx.save();
+    ctx.globalAlpha = vp;
+    const pop = easeOutCubic(vp);
+    ctx.fillStyle = PALETTE.bgTop;
+    ctx.beginPath(); ctx.arc(W / 2, 712, 34 * pop, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.8); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(W / 2, 712, 34 * pop, 0, Math.PI * 2); ctx.stroke();
+    setFont(ctx, 36, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('vs', W / 2, 713);
+    ctx.restore();
+  }
+  drawShortSource(ctx, scenePropsAt(tl, tMs).source as string | undefined);
+  // U9 round 2: no persistent host (see pfq note).
+}
+
+/** 03 · the AT1 timeline — a vertical spine, three events. */
+function drawNativeVerticalAt1(ctx: CanvasRenderingContext2D, W: number, _H: number, tl: Timeline, tMs: number): void {
+  const { t } = shortClock(tl, tMs);
+  bokehField(ctx, W, 1920, tMs, { intensity: 0.7, seed: 223, gold: 0.3 });
+  // the certificate
+  const cp = clamp01((t - 180) / 500);
+  if (cp > 0) {
+    ctx.save();
+    ctx.globalAlpha = cp;
+    ctx.translate(0, (1 - easeOutCubic(cp)) * -24);
+    ctx.fillStyle = '#F2ECDD';
+    roundRect(ctx, 140, 388, W - 280, 96, 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(185, 174, 147, 0.7)'; ctx.lineWidth = 2;
+    roundRect(ctx, 140, 388, W - 280, 96, 10); ctx.stroke();
+    setFont(ctx, 38, 700, FONT_DISPLAY);
+    ctx.fillStyle = '#1F2A40';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('ADDITIONAL TIER 1 BONDS', W / 2, 436);
+    ctx.restore();
+  }
+  // the spine
+  const spineP = clamp01((t - 500) / 800);
+  if (spineP > 0) {
+    ctx.strokeStyle = rgba(PALETTE.inkFaint, 0.6);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(W / 2, 500);
+    ctx.lineTo(W / 2, 500 + 500 * easeInOutSine(spineP));
+    ctx.stroke();
+  }
+  const events = [
+    { when: 'MARCH 2023', what: 'FINMA orders the write-down', tone: PALETTE.down, t0: 900 },
+    { when: 'OCTOBER 2025', what: 'a Swiss court overturns the order', tone: PALETTE.upVivid, t0: 1600 },
+    { when: 'THE APPEAL', what: 'FINMA says it will appeal', tone: PALETTE.goldDisplay, t0: 2300, pending: true },
+  ];
+  events.forEach((E, i) => {
+    const ep = clamp01((t - E.t0) / 520);
+    if (ep <= 0) return;
+    const ey = 570 + i * 170;
+    const left = i % 2 === 0;
+    ctx.save();
+    ctx.globalAlpha = ep;
+    // the node
+    ctx.fillStyle = E.tone;
+    ctx.beginPath(); ctx.arc(W / 2, ey, 13 * easeOutCubic(ep), 0, Math.PI * 2); ctx.fill();
+    if (E.pending) {
+      ctx.strokeStyle = E.tone; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.arc(W / 2, ey, 24 * easeOutCubic(ep), 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // the card — alternating side
+    const cw = 380, cx = left ? W / 2 - 40 - cw : W / 2 + 40;
+    ctx.translate(0, (1 - easeOutCubic(ep)) * 22);
+    shortCard(ctx, cx, ey - 56, cw, 112, 14);
+    setFont(ctx, 30, 700);
+    ctx.fillStyle = E.tone;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(E.when, cx + 24, ey - 26);
+    setFont(ctx, 28, 600);
+    ctx.fillStyle = PALETTE.ink;
+    wrapText(ctx, E.what, cw - 48, 28, 600).slice(0, 2).forEach((ln, li) => ctx.fillText(ln, cx + 24, ey + 10 + li * 32));
+    ctx.restore();
+  });
+  drawShortSource(ctx, scenePropsAt(tl, tMs).source as string | undefined);
+  // U9 round 2: no persistent host (see pfq note).
+}
+
+/** 04 · the LTV math — the two masses + the gauge, vertical. */
+function drawNativeVerticalLtv(ctx: CanvasRenderingContext2D, W: number, _H: number, tl: Timeline, tMs: number): void {
+  const { t } = shortClock(tl, tMs);
+  bokehField(ctx, W, 1920, tMs, { intensity: 0.7, seed: 224, gold: 0.35 });
+  const phase2 = clamp01((t - 2900) / 900);
+  const ltv = 0.30 + 0.129 * easeInOutCubic(phase2);
+  // the two masses
+  const colP = clamp01((t - 260) / 700);
+  if (colP > 0) {
+    const bx = 96, bw = 320, bh0 = 330, bh = bh0 * (1 - 0.30 * easeInOutCubic(phase2));
+    const by = 392 + bh0 - bh;
+    ctx.save();
+    ctx.globalAlpha = colP;
+    const g = ctx.createLinearGradient(0, by, 0, 392 + bh0);
+    g.addColorStop(0, rgba(PALETTE.upVivid, 0.8)); g.addColorStop(1, rgba(PALETTE.up, 0.5));
+    ctx.fillStyle = g;
+    roundRect(ctx, bx, by, bw, bh, 12); ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.upVivid, 0.9); ctx.lineWidth = 3;
+    roundRect(ctx, bx, by, bw, bh, 12); ctx.stroke();
+    setFont(ctx, 60, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`$${(10 - 3 * easeInOutCubic(phase2)).toFixed(0)}M`, bx + bw / 2, by - 44);
+    setFont(ctx, 28, 600);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillText('COLLATERAL', bx + bw / 2, by - 92);
+    ctx.restore();
+  }
+  const dbP = clamp01((t - 700) / 700);
+  if (dbP > 0) {
+    const dx = 508, dw = 320, dh = 99;
+    const dy = 392 + 330 - dh;
+    ctx.save();
+    ctx.globalAlpha = dbP;
+    const g = ctx.createLinearGradient(0, dy, 0, dy + dh);
+    g.addColorStop(0, rgba(PALETTE.downVivid, 0.8)); g.addColorStop(1, rgba(PALETTE.down, 0.5));
+    ctx.fillStyle = g;
+    roundRect(ctx, dx, dy, dw, dh, 12); ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.downVivid, 0.9); ctx.lineWidth = 3;
+    roundRect(ctx, dx, dy, dw, dh, 12); ctx.stroke();
+    setFont(ctx, 60, 700, FONT_DISPLAY);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('$3M', dx + dw / 2, dy - 44);
+    setFont(ctx, 28, 600);
+    ctx.fillStyle = PALETTE.inkSoft;
+    ctx.fillText('THE LOAN · UNCHANGED', dx + dw / 2, dy - 92);
+    ctx.restore();
+  }
+  // the gauge + the readout
+  const rp = clamp01((t - 1300) / 600);
+  if (rp > 0) {
+    const gx = 96, gw = W - 192, gy = 856;
+    ctx.save();
+    ctx.globalAlpha = rp;
+    ctx.fillStyle = rgba(PALETTE.inkFaint, 0.5);
+    roundRect(ctx, gx, gy, gw, 26, 13); ctx.fill();
+    ctx.fillStyle = rgba(PALETTE.up, 0.4);
+    roundRect(ctx, gx, gy, gw * 0.4, 26, 13); ctx.fill();
+    const limX = gx + gw * 0.4;
+    ctx.strokeStyle = PALETTE.goldDisplay; ctx.lineWidth = 4; ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.moveTo(limX, gy - 20); ctx.lineTo(limX, gy + 46); ctx.stroke();
+    ctx.setLineDash([]);
+    setFont(ctx, 26, 600);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('A LENDER\u2019S 40% LIMIT', limX, gy + 72);
+    const mx = gx + gw * ltv;
+    ctx.fillStyle = ltv > 0.4 ? PALETTE.downVivid : PALETTE.upVivid;
+    ctx.beginPath();
+    ctx.moveTo(mx, gy - 10); ctx.lineTo(mx + 12, gy + 13); ctx.lineTo(mx, gy + 36); ctx.lineTo(mx - 12, gy + 13);
+    ctx.closePath(); ctx.fill();
+    setFont(ctx, 74, 700, FONT_DISPLAY);
+    ctx.fillStyle = ltv > 0.4 ? PALETTE.down : PALETTE.inkDeep;
+    ctx.fillText(`LTV ${(ltv * 100).toFixed(1)}%`, W / 2, 1006);
+    ctx.restore();
+  }
+  // U9 round 2: no persistent host (see pfq note).
+}
+
+/** 05 · the stress test — the hub, four slabs, the shocks. */
+function drawNativeVerticalStress(ctx: CanvasRenderingContext2D, W: number, _H: number, tl: Timeline, tMs: number): void {
+  const { t } = shortClock(tl, tMs);
+  bokehField(ctx, W, 1920, tMs, { intensity: 0.7, seed: 225, gold: 0.3 });
+  const hubP = clamp01((t - 150) / 560);
+  const hx = W / 2, hy = 640;
+  if (hubP > 0) {
+    ctx.save();
+    ctx.globalAlpha = hubP;
+    glowBlob(ctx, hx, hy, 200, PALETTE.upVivid, 0.18);
+    ctx.fillStyle = 'rgba(27, 42, 69, 0.95)';
+    ctx.beginPath(); ctx.arc(hx, hy, 104, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.upVivid, 0.85); ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(hx, hy, 104, 0, Math.PI * 2); ctx.stroke();
+    setFont(ctx, 34, 700);
+    ctx.fillStyle = PALETTE.inkDeep;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('GOVERNANCE', hx, hy - 14);
+    setFont(ctx, 28, 600);
+    ctx.fillStyle = PALETTE.upVivid;
+    ctx.fillText('holds it together', hx, hy + 30);
+    ctx.restore();
+  }
+  const layers = ['JURISDICTION', 'CUSTODY', 'PROTECTION', 'LIQUIDITY'];
+  layers.forEach((L, i) => {
+    const lp = clamp01((t - 320 - i * 180) / 520);
+    if (lp <= 0) return;
+    const ly = 402 + i * 128;
+    ctx.save();
+    ctx.globalAlpha = lp;
+    ctx.translate(0, (1 - easeOutCubic(lp)) * 18);
+    // connector to the hub
+    ctx.strokeStyle = rgba(PALETTE.inkFaint, 0.55); ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 7]);
+    ctx.beginPath(); ctx.moveTo(72 + 180, ly + 34); ctx.lineTo(hx - 60 + (i % 2 ? 40 : -40), hy - 40 + (i % 2 ? 30 : -30)); ctx.stroke();
+    ctx.setLineDash([]);
+    shortCard(ctx, 72, ly, 360, 68, 12);
+    setFont(ctx, 30, 700);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(i + 1).padStart(2, '0'), 96, ly + 35);
+    ctx.fillText(L, 148, ly + 35);
+    ctx.restore();
+  });
+  // the shocks land
+  const shockDefs = [
+    { label: 'CUSTODIAN OUT — 30 DAYS', at: 1500 },
+    { label: 'SPENDING CURRENCY RISES', at: 2100 },
+    { label: 'MARKETS FALL · CALLS ARRIVE', at: 2700 },
+    { label: 'THE COORDINATOR IS OUT', at: 3300 },
+  ];
+  shockDefs.forEach((S2, i) => {
+    const age = t - S2.at;
+    if (age < 0) return;
+    const sp = clamp01(age / 500);
+    const ringP = clamp01(age / 800);
+    if (ringP < 1) {
+      ctx.save();
+      ctx.strokeStyle = rgba(PALETTE.downVivid, (1 - ringP) * 0.85);
+      ctx.lineWidth = Math.max(2, 22 * (1 - ringP));
+      ctx.beginPath(); ctx.arc(hx, hy, 110 + 260 * easeOutCubic(ringP), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.globalAlpha = sp;
+    shortChip(ctx, S2.label, 72, 952 + (i % 2) * 66, PALETTE.down);
+    ctx.restore();
+  });
+  // U9 round 2: no persistent host (see pfq note).
+}
+
+/** 06 · the exposure map — the save card, portrait. */
+function drawNativeVerticalMap(ctx: CanvasRenderingContext2D, W: number, _H: number, tl: Timeline, tMs: number): void {
+  const { t } = shortClock(tl, tMs);
+  bokehField(ctx, W, 1920, tMs, { intensity: 0.7, seed: 226, gold: 0.4 });
+  const rows = [
+    'entities and beneficial owners',
+    'custodians and underlying banking groups',
+    'currencies versus future spending',
+    'guarantees and debt terms',
+    'unfunded commitments and expected distributions',
+    'decision-makers and backup authority',
+  ];
+  const mp = clamp01((t - 220) / 700);
+  if (mp > 0) {
+    const x = 72, y = 392, w = W - 144, h = 560;
+    ctx.save();
+    ctx.globalAlpha = mp;
+    ctx.translate(0, (1 - easeOutCubic(mp)) * 30);
+    ctx.fillStyle = 'rgba(4, 9, 20, 0.18)';
+    roundRect(ctx, x - 5, y + 10, w, h, 10); ctx.fill();
+    ctx.fillStyle = '#F2ECDD';
+    roundRect(ctx, x, y, w, h, 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(185, 174, 147, 0.7)'; ctx.lineWidth = 2;
+    roundRect(ctx, x, y, w, h, 10); ctx.stroke();
+    setFont(ctx, 36, 700, FONT_DISPLAY);
+    ctx.fillStyle = '#1F2A40';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('WEALTH RESILIENCE', x + 34, y + 46);
+    ctx.fillText('EXPOSURE MAP', x + 34, y + 92);
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.65); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x + 34, y + 122); ctx.lineTo(x + w - 34, y + 122); ctx.stroke();
+    rows.forEach((R, i) => {
+      const rp = clamp01((t - 800 - i * 260) / 480);
+      if (rp <= 0) return;
+      const ry = y + 162 + i * 62;
+      ctx.globalAlpha = mp * rp;
+      ctx.strokeStyle = '#3E4E70'; ctx.lineWidth = 2.5;
+      roundRect(ctx, x + 36, ry - 13, 27, 27, 6); ctx.stroke();
+      ctx.fillStyle = '#26324B';
+      setFont(ctx, 29, 600);
+      ctx.textAlign = 'left';
+      wrapText(ctx, R, w - 150, 29, 600).slice(0, 1).forEach((ln) => ctx.fillText(ln, x + 82, ry + 1));
+    });
+    ctx.restore();
+  }
+  // the SAVE ribbon
+  const sp = clamp01((t - 2600) / 560);
+  if (sp > 0) {
+    ctx.save();
+    ctx.globalAlpha = sp;
+    ctx.translate(0, (1 - easeOutCubic(sp)) * 24);
+    shortChip(ctx, 'SAVE THIS MAP — AND THE FOUR QUESTIONS', 72, 1000, PALETTE.goldDisplay);
+    ctx.restore();
+    sparkles(ctx, W / 2, 1026, tMs, 2600, { count: 8, radius: 150, gold: true });
+  }
+  // U9 round 2: no persistent host (see pfq note).
+}
+
 const NATIVE_SCENE_TYPES: Record<NativeMode, string> = {
   k: 'divergeK',
   text: 'bigText',
@@ -1100,6 +1552,14 @@ const NATIVE_SCENE_TYPES: Record<NativeMode, string> = {
   pump: 'gasPump',
   bars: 'barsCompare',
   journey: 'chartJourney',
+  // U9 (Part 2 F8 — the six WR moments all fell back to the crop): every
+  // wealth-resilience moment type now has its own native 9:16 composition.
+  pfq: 'portfolioQuestions',
+  custody: 'custodySplit',
+  at1: 'at1Timeline',
+  ltv: 'ltvMath',
+  stress: 'stressTest',
+  map: 'exposureMap',
 };
 
 const NATIVE_DRAWERS: Record<NativeMode, (ctx: CanvasRenderingContext2D, W: number, H: number, tl: Timeline, tMs: number) => void> = {
@@ -1111,6 +1571,12 @@ const NATIVE_DRAWERS: Record<NativeMode, (ctx: CanvasRenderingContext2D, W: numb
   pump: drawNativeVerticalPump,
   bars: drawNativeVerticalBars,
   journey: drawNativeVerticalJourney,
+  pfq: drawNativeVerticalPfq,
+  custody: drawNativeVerticalCustody,
+  at1: drawNativeVerticalAt1,
+  ltv: drawNativeVerticalLtv,
+  stress: drawNativeVerticalStress,
+  map: drawNativeVerticalMap,
 };
 
 /** PANEL-9 R7i (mid-short crop clipping): reverse map scene type → native
@@ -1168,45 +1634,52 @@ export function drawShortFrame(
   if (native) {
     native(ctx, W, H, tl, tMs);
   } else {
-    // scene frame with captions/watermark/progress suppressed — we
-    // re-caption vertically below
-    const octx = offscreen.getContext('2d')!;
-    drawFrame(octx, tl, tMs, {
-      ...opts,
-      captions: 'off',
-      progressBar: false,
-      watermark: false,
-    });
-
-    // PANEL-9 R7j (fallback amputates 16:9 scenes): the old fallback cropped
-    // a 1034px window out of the 1920px frame at full scale — every scene
-    // wider than the window lost content at the window edge (S1: stat cards
-    // "…D"/"…gins" cut at the left, the sources chip cut at the right; S2:
-    // axis labels and bar-value pills clipped both sides). The fallback now
-    // LETTERBOXES the entire 16:9 frame, fit to canvas width, centred in the
-    // hero band on a soft-shadow matte — every scene is fully visible at
-    // 0.5625 scale. The six hero moments still get their full-size native
-    // drawers (R7i), and the vertical captions + title band stay full-size,
-    // so the small inset type is context, never the reading surface.
+    // PANEL-9 R7j (fallback amputates 16:9 scenes): the fallback LETTERBOXES
+    // the entire 16:9 frame, fit to canvas width, centred in the hero band.
+    // F8 (Part 2 — the fallback shipped a blurry double-exposed letterbox):
+    // the blurred full-canvas copy of the SAME frame stacked under the sharp
+    // letterbox at full alpha read as a ghost/reflection duplicate with a
+    // hard seam at the letterbox edges — VLM: "double exposure… reads as a
+    // hack". The blurred duplicate is GONE: the letterbox floats on the
+    // room-tone plate drawShortFrame already painted (paintBg + scenePlate,
+    // step 1), with two 240px gradient seams dissolving the frame's edges
+    // into that plate. The letterbox reads as a room, not a ghost.
     const fw = W;
     const fh = fw * (1080 / 1920); // 607.5
     const fy = 410 + (1080 - fh) / 2;
-    // P2-5 (audit Table 4 — "kill letterboxed panels"): the phone panel
-    // read the v5 inset-card matte as a letterboxed TV on a phone ("a
-    // mounted plate"). The fallback now speaks the PLATFORM's own
-    // grammar: the 16:9 frame scaled to FILL the 9:16 canvas, heavily
-    // blurred and dimmed — a full-bleed ambient field — with the sharp
-    // frame floating centred on it. No card matte, no hairline, no bars:
-    // every pixel of the Short is either the moment or its atmosphere.
-    ctx.save();
-    try { ctx.filter = 'blur(26px)'; } catch { /* older canvas: unblurred fill still full-bleed */ }
-    const fhFull = W * (1920 / 1080); // 1920 tall at canvas width
-    ctx.drawImage(offscreen, 0, 0, 1920, 1080, (W - W) / 2, (H - fhFull) / 2, W, fhFull);
-    ctx.filter = 'none';
-    ctx.fillStyle = rgba(PALETTE.bgTop, 0.34);
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
+    // U9: wire the guard — the 16:9 offscreen draw runs UNDER the guard and
+    // its violations are collected per Short frame (the harness/read path
+    // reads shortGuardViolations after a render).
+    {
+      const octx = offscreen.getContext('2d')!;
+      const gEnabled = collisionGuard.enabled;
+      collisionGuard.enabled = true;
+      resetGuard(`short@${Math.round(tMs)}`);
+      try { drawFrame(octx, tl, tMs, { ...opts, captions: 'off', progressBar: false, watermark: false }); } finally { collisionGuard.enabled = gEnabled; }
+      const vs = collectViolations();
+      if (vs.length && !shortGuardViolations.some((v) => v.frame === `short@${Math.round(tMs)}`)) {
+        for (const v of vs.slice(0, 8)) {
+          shortGuardViolations.push({ frame: `short@${Math.round(tMs)}`, id: v.id, kind: String(v.kind ?? 'pill'), depth: v.depth });
+        }
+      }
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+    }
     ctx.drawImage(offscreen, 0, 0, 1920, 1080, 0, fy, fw, fh);
+    // the soft seams — 240px gradients from the plate's ink into the frame's
+    // top and bottom edges (no hard copy boundary anywhere)
+    {
+      const seam = 240;
+      const topG = ctx.createLinearGradient(0, fy, 0, fy + seam);
+      topG.addColorStop(0, rgba(PALETTE.bgTop, 0.55));
+      topG.addColorStop(1, rgba(PALETTE.bgTop, 0));
+      ctx.fillStyle = topG;
+      ctx.fillRect(0, fy, W, seam);
+      const botG = ctx.createLinearGradient(0, fy + fh - seam, 0, fy + fh);
+      botG.addColorStop(0, rgba(PALETTE.bgTop, 0));
+      botG.addColorStop(1, rgba(PALETTE.bgTop, 0.55));
+      ctx.fillStyle = botG;
+      ctx.fillRect(0, fy + fh - seam, W, seam);
+    }
   }
 
   // 2b) 100-JUDGE PANEL / PHASE 1 item 4 — THE FACE-FIRST ENTRY, RE-STAGED
