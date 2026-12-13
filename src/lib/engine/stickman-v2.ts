@@ -1576,6 +1576,12 @@ export function drawStickmanV2(
      *  scale with the figure and read at the 320px gate. */
     briefcase?: boolean;
     lunchbox?: boolean;
+    /** U7 (Part 3 — THE BRIEFCASE SET-DOWN): the scene/group clock the
+     *  figure's walk keys off. When present and past the walk's plant
+     *  (~1150ms), a carried case leaves the hand and LANDS on the ground
+     *  beside the feet — the arrival tic the mascot repeats at every
+     *  station (repetition is personality). */
+    sceneT?: number;
   },
   seed = 0
 ): void {
@@ -3127,11 +3133,26 @@ export function drawStickmanV2(
   // farHand's solved position with the walk's own swing — a held prop, never
   // a floating decal (the audit's "nothing free-floats" rule).
   if ((r.briefcase || r.lunchbox) && farHandRef) {
-    const swing = Math.sin(t / 340 + seed * 2.2) * 0.09;
+    // U7 (Part 3 — THE BRIEFCASE SET-DOWN): the case rides the far hand
+    // through the walk; the moment the figure PLANTS (the walk clock past
+    // ~1150ms), it leaves the hand and lands on the ground beside his
+    // feet — easeOutCubic over 460ms, the carry swing decaying to zero as
+    // it settles flat. The arrival beat the mascot repeats at every
+    // station; the prop is held-then-set, never a floating decal.
+    const caseClock = r.sceneT ?? r.beatT ?? 9e9;
+    const setDownP = clamp01((caseClock - 1150) / 460);
+    const setE = easeOutCubic(setDownP);
+    const dirX = farHandRef.ex >= cx ? 1 : -1;
+    const restX = cx + dirX * Math.min(74, 46 * scale + 18);
+    const restY = groundY - 34;
+    const propX = farHandRef.ex + (restX - farHandRef.ex) * setE;
+    const propY = farHandRef.ey + 2 + (restY - farHandRef.ey - 2) * setE;
+    const swing = Math.sin(t / 340 + seed * 2.2) * 0.09 * (1 - setE);
     ctx.save();
-    // the prop hangs FROM the hand (handle at the grip) — the case body
-    // starts at the hand line so the carry reads held, never dragged.
-    ctx.translate(farHandRef.ex, farHandRef.ey + 2);
+    // the prop hangs FROM the hand (handle at the grip) while carried —
+    // the case body starts at the hand line so the carry reads held,
+    // never dragged — and lands flat beside the feet once planted.
+    ctx.translate(propX, propY);
     ctx.rotate(swing);
     ctx.lineWidth = 4;
     ctx.strokeStyle = ink;

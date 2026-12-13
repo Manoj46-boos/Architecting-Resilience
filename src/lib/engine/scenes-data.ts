@@ -15,7 +15,7 @@ import { lineChart, lineChartYBounds, pieChart, barRow, dotGrid, gauge, statCard
 import { Stickman, POSES, blendPose, accentPulse, take, walkIn } from './stickman';
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { walkStrike, walkPush } from './scenes-host';
-import { registerRect, registerText, declareHostContact } from './collision';
+import { registerRect, registerText, registerTextContrast, declareHostContact } from './collision';
 // PHASE 1 (100-Judge audit Table 6): the prop ledger + the scale law are
 // resolved at draw time; the harness asserts both registries per frame.
 import { resolveProp } from './scene-props';
@@ -638,7 +638,7 @@ export function chartJourneyScene(g: SceneCtx): void {
   // group); per-beat content keys off beatT.
   const bt = g.beatT;
   const title = s.title as string;
-  const drawP = clamp01(t / 1100); // B18: the draw-on lands inside the 1.8s entrance rule; V3: 1600 → 1100 — the card's blank-curve window shrinks by a third (the V-review sampled mid-draw frames as "wasted cards")
+  const drawP = clamp01(t / 550); // U5 (Part 3 — F-04: the 1.1s draw-on + the late annotation pops left the chart's first second nearly bare): the pen completes by 0.55s; B18's entrance rule and the 0.06 reveal floor keep the card committed from frame one.
   // PLAYBOOK D3 follow-up: title 180→330 and chartX 190→330 — the ch2/ch3
   // hero TRUCKS (±150-190px) + drift ran the title's left edge past the
   // frame bound (sceneTitle:Nasdaq-100, 46px). The journey charts ride the
@@ -871,9 +871,11 @@ export function chartJourneyScene(g: SceneCtx): void {
       const colX = 1190;
       const colW = 236;
       const chipsJ: Array<{ y: number; txt: string; tone: string; when: number }> = [
-        { y: 336, txt: `peak ${fmt(peak[1])}`, tone: 'up', when: 1500 },
-        { y: 404, txt: `low ${fmt(low[1])}`, tone: 'down', when: 3100 },
-        { y: 472, txt: `now ${fmt(last[1])}`, tone: 'gold', when: 4700 },
+        // U5: the column pops at 800/1800/2600 (was 1500/3100/4700) — the
+        // right 40% carries committed content inside the first second.
+        { y: 336, txt: `peak ${fmt(peak[1])}`, tone: 'up', when: 800 },
+        { y: 404, txt: `low ${fmt(low[1])}`, tone: 'down', when: 1800 },
+        { y: 472, txt: `now ${fmt(last[1])}`, tone: 'gold', when: 2600 },
       ];
       // U7 (market review Table 5 — ONE PLACEMENT SYSTEM): the peak/low/now
       // column was hand-pinned and drew OVER the chart's own annotation
@@ -1413,8 +1415,12 @@ export function pieChartScene(g: SceneCtx): void {
   // FP0 fingertip + the 0.42 press shadow seal the touch ON the data.
   const pieTouch = { x: cx + (dxs / dl) * (r - 7) + (dxs / dl) * 30 * pullP, y: cy + (dys / dl) * (r - 7) + (dys / dl) * 30 * pullP };
   {
-    const lx = W * 0.62;
-    const lw = 590;
+    // FLAW FIX (the pie legend's registered block crossed the right frame
+    // edge under the hero camera — guard-caught 37px): the column pulls in
+    // (0.62W → 0.60W, 590 → 560) so even the worst hero-truck + drift
+    // stack keeps the block inside the frame bound.
+    const lx = W * 0.60;
+    const lw = 560;
     setFont(ctx, 42, 600);
     let ly = H * 0.37;
     legend.forEach((sl, i) => {
@@ -3796,9 +3802,13 @@ export function statCardsScene(g: SceneCtx): void {
   // returns to the house card. Geometry identical in all three planes.
   const valuePlane = valuePlaneFor(g.chapterIdx);
   // ── THE HERO CARD — 1150px wide (60% of frame), one 190px numeral ──
-  const hx0 = 180;
+  // FLAW FIX (render-time edge graze, guard-caught 19px at the exit-truck
+  // window): the hero plate's left edge pulled inside the frame bound with
+  // camera margin at every certified camera state (the mid-plane depth
+  // shift + the 1.15 truck sweep no longer carry it past the bound).
+  const hx0 = 200;
   const hy0 = H * 0.22;
-  const hw = 1150;
+  const hw = 1120;
   const hh = 400;
   // P3-5: the hero rack's mid-plane translate (the guard registers the
   // SHIFTED rect — the depth offset is part of the frame's truth)
@@ -3859,7 +3869,14 @@ export function statCardsScene(g: SceneCtx): void {
       const heroTxt = parsedHero
         ? countUp(400, 900, t, 0, parsedHero.value, (v) => formatNumericLabel(parsedHero, v))
         : String(hero.big);
-      ctx.fillText(heroTxt, hx0 + 72, hy0 + 232);
+      // FLAW FIX (Part 2 — the hero card's ~55% dead right half): the
+      // numeral CENTERs on the plate as it counts ("2 in 3" at cap 252px
+      // with the old left anchor left the plate's right side dead); the
+      // label stack below centers on the same axis, the tag chip keeps
+      // the top-right corner.
+      ctx.textAlign = 'center';
+      ctx.fillText(heroTxt, hx0 + hw / 2, hy0 + 232);
+      ctx.textAlign = 'left';
     }
     // the label — READ text at the floor (40), one wrap, max 2 lines
     // 100-JUDGE PANEL REPORT (defect D5 — THE TRUNCATED HERO LABEL): the
@@ -3869,10 +3886,17 @@ export function statCardsScene(g: SceneCtx): void {
     // at hw−140 = 1010px (the full card interior below the numeral and
     // clear of the 40px plate pad), two lines max — the tag chip sits at
     // the card's TOP right (y≈hy0+62), the label at y≥hy0+306: no overlap.
+    // FLAW FIX (Part 2 — the statement block's dead right half): the
+    // numeral + label now CENTER in the card's width — "2 in 3" at cap
+    // 252px with a left anchor left ~55% of the plate's right side dead.
+    // The stack owns the plate optically; the tag chip keeps the top-right
+    // corner; the count-up's width growth rides the same center.
     setFont(ctx, 40, 600);
     ctx.fillStyle = valuePlane === 'room' ? PALETTE.ink : PALETTE.inkSoft;
+    ctx.textAlign = 'center';
     const labelLines = wrapText(ctx, String(hero.label ?? ''), hw - 140, 40, 600).slice(0, 2);
-    labelLines.forEach((ln, j) => ctx.fillText(ln, hx0 + 72, hy0 + 306 + j * 48));
+    labelLines.forEach((ln, j) => ctx.fillText(ln, hx0 + hw / 2, hy0 + 306 + j * 48));
+    ctx.textAlign = 'left';
     // the tag — a tone chip at the card's top right, RIGHT-ALIGNED so it
     // can never reach the side host's envelope (the guard caught the
     // left-anchored version plating the host at 452s)
@@ -3899,7 +3923,7 @@ export function statCardsScene(g: SceneCtx): void {
     const cp2 = clamp01((t - 1500 - i * 550) / 700);
     if (cp2 <= 0) return;
     const ct = TONE(c.tone || 'up');
-    const cx2 = 180 + i * (hw / 2 + 20); // S5 fix: the pair stops crowding
+    const cx2 = 200 + i * (hw / 2 + 20); // S5 fix: the pair stops crowding
     const cy2 = hy0 + hh + 6; // WR: tightened — the mapped bottom clears the pill band
     ctx.save();
     ctx.globalAlpha = cp2;
@@ -3952,26 +3976,45 @@ export function statCardsScene(g: SceneCtx): void {
       : String(c.big);
     const bw = ctx.measureText(chipTxt).width;
     ctx.fillText(chipTxt, cx2 + 34, cy2 + 58);
-    // the chip's label — measured, wrapped to 2 rows inside the 84px pill
+    // the chip's label — measured, wrapped to 2 rows inside the pill
     // (the v10.1 single-line draw ran long labels past the chip's right
     // edge INTO the next chip: "S&P 500 net profit m…" plated "12.4%",
     // vision-verified on the statCards sit-back frame). Same measured
     // grammar as the fundSplit chips: wrap at LABEL_FLOOR, max 2 rows,
     // baselines y+40/y+70; a label that cannot fit two rows inside the
     // column yields (the VO carries the full text).
-    // crop-verify fix: the label drops the whisper alpha — FULL ink, and
-    // the wrap yields a floor of 2 rows that fit the chip's own width
-    setFont(ctx, 34, 600);
-    ctx.fillStyle = valuePlane === 'room' ? PALETTE.ink : rgba(PALETTE.ink, 0.98);
-    const short = String(c.label ?? '').split(' · ')[0];
-    const maxLW = cx2 + (hw / 2 - 60) - 24 - (cx2 + 34 + bw + 22);
-    if (maxLW > 140) {
-      const gl = wrapText(ctx, short, maxLW, 34, 600).slice(0, 2);
-      const baseY = gl.length > 1 ? cy2 + 40 : cy2 + 54;
-      gl.forEach((ln, li) => {
-        ctx.fillText(ln, cx2 + 34 + bw + 22, baseY + li * 30);
-      });
+    // U2c (Part 3 F-03 — THE CONTRAST FLOOR): the demoted labels drew in
+    // rgba(ink, 0.98) — porcelain #EAE4D3 on the cream pill, 1.12:1,
+    // "pale gray-on-cream, nearly invisible" at the phone gate. On the
+    // cream 'card' plane the label now draws in the DARK register
+    // (rgba(15,27,48,0.92) — 12.5:1), declared to the render-time
+    // contrast law via registerTextContrast so the class can never ship
+    // again. The navy room slab keeps the porcelain ink (its own plate is
+    // dark); the desk plane keeps ink on the midnight field.
+    // FLAW FIX ("the '107' pill reads as an unexplained orphan" +
+    // "'average net worth' wraps and clips at the chip edge"): the label
+    // now ALWAYS draws (the old maxLW>140 gate left the second chip's
+    // number orphaned with no label at all) and shrink-fits its two rows
+    // inside the pill's own right edge (34 → 28 floor).
+    const labelFg = valuePlane === 'card' ? 'rgba(15,27,48,0.92)' : (valuePlane === 'room' ? String(PALETTE.ink) : String(PALETTE.ink));
+    const labelBg = valuePlane === 'card' ? String(PALETTE.white) : (valuePlane === 'room' ? String(roomFill(String(c.tone || 'up'))) : '#0F1B30');
+    let lSize = 34;
+    setFont(ctx, lSize, 600);
+    const short0 = String(c.label ?? '').split(' · ')[0];
+    const maxLW2 = Math.max(120, cx2 + (hw / 2 - 60) - 24 - (cx2 + 34 + bw + 22));
+    let glAll = wrapText(ctx, short0, maxLW2, lSize, 600);
+    while (glAll.length > 2 && lSize > 28) {
+      lSize -= 2;
+      setFont(ctx, lSize, 600);
+      glAll = wrapText(ctx, short0, maxLW2, lSize, 600);
     }
+    const gl = glAll.slice(0, 2);
+    ctx.fillStyle = labelFg;
+    registerTextContrast(`statCards:chipLabel${i}`, cx2 + 34 + bw + 22, cy2 + 14, Math.min(maxLW2, 460), 64, labelFg, labelBg);
+    const baseY = gl.length > 1 ? cy2 + 40 : cy2 + 54;
+    gl.forEach((ln, li) => {
+      ctx.fillText(ln, cx2 + 34 + bw + 22, baseY + li * 30);
+    });
     ctx.restore();
   });
   ctx.restore();
@@ -4009,15 +4052,18 @@ export function statCardsScene(g: SceneCtx): void {
   // 1452/1.5 — the premium band; body core (1452±117) keeps 5px more
   // clearance off the hero card's registered right edge 1330, feet still
   // clear of the chip row; palm target (1338, 470) holds. Guard re-arbitrates.
-  hostSmall(g, 1560, 'pointL', 19, g.H * 0.615, heroRig(g.sceneT, 2.0, 4600, 2.45), 0, 'aha', 1.4, 1, true, 0.4,
-    undefined, undefined, { x: 1338, y: 470, hand: 'palm' }, 'left', true,
-    // P2 (Verdict report — HOLD THE NUMBERS): the host grips the hero
-    // card's edge — the ledger-resolved holdCard prop rides the near hand.
-    resolveProp('statCards', 'holdCard', true) ? 'holdCard' : undefined,
-    // A3 (market review, defect A3): the held card carries the beat's OWN
-    // hero stat — value + label rendered in the card, the grey placeholder
-    // retired. A card the host holds is a card the viewer can read.
-    { value: String(hero.big ?? ''), label: String(hero.tag || hero.label || '') });
+  // F-06 FLAW FIX (Part 2 — REDUNDANT DUPLICATE ELEMENTS): the host held a
+  // sign repeating the hero stat ("2 in 3" — 500px away in bigger type);
+  // the vision audit: "duplicate content... if he's holding the stat, the
+  // big card should say something else". ONE HERO PER FRAME — the hero
+  // card is the stat's single statement. The held sign retires; the contact
+  // verb stays (the palm ON the hero card's edge at (1338,470), the
+  // presenter still physically presents the card he stands beside).
+  // Head clearance companion (the figure crowded the top edge at ~40px):
+  // the hero rig caps at 2.30 (was 2.45) so the crown clears the watermark
+  // band's floor with margin at every camera state.
+  hostSmall(g, 1560, 'pointL', 19, g.H * 0.615, heroRig(g.sceneT, 2.0, 4600, 2.30), 0, 'aha', 1.4, 1, true, 0.4,
+    undefined, undefined, { x: 1338, y: 470, hand: 'palm' }, 'left', true);
 }
 
 // ── ownerWorker scene ────────────────────────────────────────────────────────

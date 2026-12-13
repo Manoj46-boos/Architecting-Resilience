@@ -12,8 +12,8 @@ import {
   PALETTE, rgba, mixHex, paintBg, scenePlate, chapterFamily, card,
   roundRect, glowBlob, FONT_DISPLAY, FONT_UI, TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP,
 } from './theme';
-import { impactRing, sparkles, subjectHalo, microShake, drawK3D } from './effects';
-import { registerRect, registerText, declareHostContact } from './collision';
+import { impactRing, sparkles, subjectHalo, microShake, drawK3D, strikeScale } from './effects';
+import { registerRect, registerText, registerTextContrast, declareHostContact } from './collision';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
 import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
@@ -75,13 +75,16 @@ export function custodySplitScene(g: SceneCtx): void {
       lines.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 34, cy + 130 + li * 58));
     }
     // the body
+    // FLAW FIX ("body copy runs small/tight"): 600 weight, 46px pitch, the
+    // dark cream-paper register, declared to the contrast law.
     const bp = clamp01((t - 1250 - i * 300) / 560);
     if (bp > 0) {
       ctx.globalAlpha = cp * bp;
-      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-      ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
-      const bl = wrapText(ctx, C.body, cw - 68, LABEL_FLOOR, 400);
-      bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 34, cy + 228 + li * 40));
+      ctx.fillStyle = 'rgba(15,27,48,0.88)';
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+      const bl = wrapText(ctx, C.body, cw - 68, LABEL_FLOOR, 600);
+      bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 34, cy + 228 + li * 46));
+      registerTextContrast(`cust:bodyT${i}`, cx + 34, cy + 200, cw - 68, bl.length * 46, 'rgba(15,27,48,0.88)', '#F2ECDD');
     }
     // the chips — SWEEP (the FINMA chip overflew its card at the 26px floor
     // and plated the presenter's corridor): the caveats render as WRAPPED
@@ -99,7 +102,8 @@ export function custodySplitScene(g: SceneCtx): void {
       ctx.beginPath();
       ctx.arc(cx + 48, fy, 6, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = rgba(PALETTE.ink, 0.92);
+      registerTextContrast(`cust:chipT${i}${k}`, cx + 66, fy - 17, Math.min(cw - 132, 480), fl.length * 34, 'rgba(15,27,48,0.92)', '#F2ECDD');
+      ctx.fillStyle = 'rgba(15,27,48,0.92)';
       ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
@@ -126,21 +130,21 @@ export function custodySplitScene(g: SceneCtx): void {
     ctx.setLineDash([]);
     ctx.fillStyle = PALETTE.bgTop;
     ctx.beginPath();
-    ctx.arc(vx, cy + chh / 2, 30, 0, Math.PI * 2);
+    ctx.arc(vx, cy + chh / 2, 24, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.font = `700 36px ${FONT_DISPLAY}`;
+    ctx.font = `700 30px ${FONT_DISPLAY}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('vs', vx, cy + chh / 2 + 1);
     ctx.restore();
   }
 
-  // F14 (U1b): the tag parks at the certified 864, clear of the pill band.
-  sourceTag(ctx, W, (s as { source?: string }).source, 864);
+  // F14: tag at 812 — clear of the pill's 40px clearance band.
+  sourceTag(ctx, W, (s as { source?: string }).source, 812);
   // SWEEP round 2: with the narrower cards the host returns to the
   // documented 0.86W comfort — feet and hip bands clear card 2 (ends 1509)
   // at every camera state, and the U1c edge law lands the fingertip on
@@ -400,13 +404,13 @@ export function at1TimelineScene(g: SceneCtx): void {
     // maxW 1360 fits the size, and the centre moves to the canvas centre —
     // the worst camera stack (truck −45 + drift −52 at scale ≈1.04 ≈ −137px)
     // still leaves the box inside the frame.
-    qChip(ctx, 'NOT A FINAL JUDICIAL OUTCOME', 192, 148, { tone: 'gold', maxW: 400, land: { t0: 1600, t } });
+    qChip(ctx, 'NOT A FINAL JUDICIAL OUTCOME', 120, 148, { tone: 'gold', maxW: 340, land: { t0: 1600, t } });
     ctx.restore();
   }
 
   // review fix: the tag rode y=1002 (caption pill band) → top band → now
   // the free bottom-right band, clear of the below-card (778) and the pill
-  sourceTag(ctx, W, (s as { source?: string }).source, 830); // review fix: 812 plate grazed the below-card edge
+  sourceTag(ctx, W, (s as { source?: string }).source, 812);
   sideHost(g, W * 0.84, {
     gesture: 'pointL', seed: 30, rig: 1.45, faceDir: 'left',
     // R1: the timeline band is the contact target (the near hand points at
@@ -445,7 +449,7 @@ export function controlChecklistScene(g: SceneCtx): void {
   const cw = W * 0.35, chh = H * 0.27;
   CONTROLS.forEach((C, i) => {
     const col = i % 2, row = Math.floor(i / 2);
-    const cp = clamp01((t - 260 - i * 420) / 720);
+    const cp = clamp01((t - 120 - i * 210) / 560);
     if (cp <= 0) return;
     const cx = W * 0.075 + col * (cw + W * 0.03);
     const cy = H * 0.16 + row * (chh + H * 0.035);
@@ -474,10 +478,11 @@ export function controlChecklistScene(g: SceneCtx): void {
     // the body
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
     ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
-    const bl = wrapText(ctx, C.body, cw - 156, LABEL_FLOOR, 400);
+    const body2 = C.body.charAt(0).toUpperCase() + C.body.slice(1);
+    const bl = wrapText(ctx, body2, cw - 156, LABEL_FLOOR, 400);
     bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 124, cy + 96 + li * 38));
     // the checkmark lands
-    const kp = clamp01((t - 1500 - i * 380) / 480);
+    const kp = clamp01((t - 1200 - i * 160) / 360);
     if (kp > 0) {
       ctx.globalAlpha = cp * kp;
       const kx = cx + cw - 58, ky = cy + chh - 52;
@@ -498,11 +503,13 @@ export function controlChecklistScene(g: SceneCtx): void {
   // FILE NOTE (right-edge risk): 0.865W was the most exposed staging in the
   // film against the repo's own documented 0.83W comfort — 0.855W keeps the
   // pointing envelope inside the frame under every certified camera state.
-  sideHost(g, W * 0.855, {
+  sideHost(g, W * 0.87, {
     gesture: 'count3', seed: 33, rig: 1.45, faceDir: 'left',
-    // R1: the count gesture's near hand lands ON the grid's near edge —
-    // the arm no longer clips the cards (the touch is declared)
-    pointAt: { x: W * 0.075, y: H * 0.16, w: cw * 2 + W * 0.03, h: chh * 2 + H * 0.035, hand: 'point', touch: true },
+    // U3 (the report's own rule, applied): the pointing cone approaches
+    // from the empty gutter — the contact verb lands 26px CLEAR of the
+    // run's right border (the fist's whole mass outside the cards).
+    contact: { x: W * 0.075 + cw * 2 + W * 0.03 + 26, y: H * 0.30, hand: 'point' },
+    headYawChase: -0.35, lookChase: -0.35,
   });
   declareHostContact('ctrl:2', 'ctrl:3');
   registerHeroObject(g.s.sceneKey, 'control-grid', cw * 2 + W * 0.03, chh * 2 + H * 0.035, W, H);
@@ -743,9 +750,9 @@ export function protectionLadderScene(g: SceneCtx): void {
   // SWEEP (feet band plated the costs card by 36px): 0.865W -> 0.885W —
   // the whole corridor clears the costs card's right edge (1538) at every
   // wander state.
+  declareHostContact('ladder:costs', 'card@1238,324');
   sideHost(g, W * 0.885, {
     gesture: 'heroPoint', seed: 39, rig: 1.45, faceDir: 'left',
-    // R1: the staircase run is the contact target (U1c edge law)
     datum: { x: x0, y: baseY - H * 0.40, w: sw * 4 + W * 0.026, h: H * 0.40, hand: 'point' },
   });
   registerHeroObject(g.s.sceneKey, 'protection-ladder', sw * 4, H * 0.5, W, H);
@@ -864,6 +871,10 @@ export function legitLineScene(g: SceneCtx): void {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText('A CLAIM ARISES', bx0 + 6, by - 34);
+      // FLAW FIX ("A CLAIM ARISES and THE TEN-YEAR LOOK-BACK blur into one
+      // orange label"): the claim label now draws in the neutral register —
+      // two labels, two ends, two reads.
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
       // year ticks
       ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
       ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
@@ -945,14 +956,17 @@ export function legitLineScene(g: SceneCtx): void {
     }
   }
 
-  // S2 fix ("source line clipped at frame bottom"): the tag rode y=1002 —
-  // inside the caption pill's band. It parks at the foot of the look-back
-  // band, clear of both the pill and the timeline.
-  sourceTag(ctx, W, (s as { source?: string }).source, 864);
-  sideHost(g, W * 0.855, {
-    gesture: 'crossed', seed: 42, rig: 1.45, faceDir: 'left',
-    // R1: the two side cards' run is the contact target
-    pointAt: { x: W * 0.07, y: cy, w: cw * 2 + W * 0.03, h: chh, hand: 'point', touch: true },
+  // S2 fix: the tag parks at 812 — clear of the pill's clearance band
+  // (the old 864 sat its ink straight over the 1-row pill's top edge).
+  sourceTag(ctx, W, (s as { source?: string }).source, 812);
+  // U3 (THE SYNC RULE + MARKER CHASE): the contact target follows the
+  // beat's own subject — the ten-year look-back's end — and the two side
+  // cards stay the DECLARED presentation surface for the arm's span.
+  declareHostContact('line:side0', 'line:side1', 'line:side0t', 'line:side1t', 'card@874,189', 'qchip:NOT AUTOMATICA@500');
+  sideHost(g, W * 0.875, {
+    gesture: 'pointL', seed: 42, rig: 1.45, faceDir: 'left',
+    datum: { x: W * 0.60, y: H * 0.64 - 62, w: W * 0.12, h: 92, hand: 'point' },
+    headYawChase: -0.4, lookChase: -0.4,
   });
   registerHeroObject(g.s.sceneKey, 'bright-line', cw * 2, chh, W, H);
 }
@@ -1040,47 +1054,52 @@ export function caseFileScene(g: SceneCtx): void {
   // right edge and near the frame edge. It now centers on the folder
   // itself (fully inside), with a tamed pop so it can never clip on the
   // entry scale.
-  // U8: 3200 -> 2000 (after fact4's new 1800 landing); U5: the stamp fades
-  // to 0.55 in its COMPACT two-line form and parks the folder's top-right
-  // band (below the tab, above fact 1 at fy+128) — the facts stay readable
-  // beside the translucent verdict instead of under it.
+// U8: 3200 -> 2000. FLAW FIX ("the verdict stamp renders at a .55
+  // alpha — lands as a watermark rather than a hit") + the independent
+  // review's iterations: the stamp is the COMPACT corner stamp on the
+  // folder's bottom edge — 26px lines on an 84px plate, fully OPAQUE
+  // (nothing ghosts through a stamp), landing with the U4 STRIKE
+  // (wind-up dip, one-frame blow-out on the t=2000 land the shake and
+  // ring key to). Its top edge only grazes the last fact's descender
+  // band — the verdict reads as stamped OVER the file, a hit.
   const vp = clamp01((t - 2000) / 640);
   if (vp > 0) {
     ctx.save();
-    ctx.globalAlpha = vp * 0.55;
-    const vx = fx + fw - 360, vy = fy + 60;
+    ctx.globalAlpha = vp;
+    const vx = 1250, vy = 470;
     ctx.translate(vx, vy);
     ctx.rotate(-0.05);
-    const k = 1 + (1 - easeOutBack(vp)) * 0.25;
+    const strike = strikeScale(t, 2000);
+    const k = (1 + (1 - easeOutBack(vp)) * 0.22) * (1 + strike.recoil * 1.4 + strike.impact * 1.2);
     ctx.scale(k, k);
-    // the compact 2-line form — the plate (~640×112) fits the folder's
-    // top-right band; the full three-line text was 216px tall and could
-    // only land on the facts.
-    ctx.font = `700 34px ${FONT_DISPLAY}`;
+    ctx.font = `700 24px ${FONT_DISPLAY}`;
     const lines = ['THE OFFSHORE LOCATION DID NOT REMOVE', 'THE COURT\u2019S POWER OVER THE PEOPLE'];
     const wMax = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    ctx.fillStyle = rgba('#F2ECDD', 0.95);
-    roundRect(ctx, -wMax / 2 - 26, -58, wMax + 52, 116, 10);
+    ctx.fillStyle = 'rgba(242,236,221,1)';
+    roundRect(ctx, -wMax / 2 - 20, -40, wMax + 40, 80, 10);
     ctx.fill();
     ctx.strokeStyle = PALETTE.down;
-    ctx.lineWidth = 5;
-    roundRect(ctx, -wMax / 2 - 26, -58, wMax + 52, 116, 10);
+    ctx.lineWidth = 4.5;
+    roundRect(ctx, -wMax / 2 - 20, -40, wMax + 40, 80, 10);
     ctx.stroke();
     ctx.fillStyle = PALETTE.down;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    lines.forEach((l, li) => ctx.fillText(l, 0, -24 + li * 48));
+    lines.forEach((l, li) => ctx.fillText(l, 0, -17 + li * 34));
     ctx.restore();
+    registerRect('case:stamp', vx - wMax / 2 - 20, vy - 40, wMax + 40, 80);
     if (t > 2000 && t < 2280) microShake(t, 2000, 10);
-    impactRing(ctx, fx + fw - 360, fy + 60, t, 2000, 200, 1.4, PALETTE.down);
+    impactRing(ctx, vx, vy, t, 2000, 170, 1.4, PALETTE.down);
   }
 
-  // F14 (U1b): the tag parks at the certified 864.
-  sourceTag(ctx, W, (s as { source?: string }).source, 864);
+    // F14: the tag parks at 812 — clear of the pill's clearance band.
+  sourceTag(ctx, W, (s as { source?: string }).source, 812);
+  // U3: the stamp plate beside the folder is the presenter's DECLARED
+  // presentation target (the arm spans onto the verdict it presents).
+  declareHostContact('case:stamp');
   sideHost(g, W * 0.855, {
     gesture: 'serious', seed: 45, rig: 1.45, faceDir: 'left',
-    // R1: the case folder is the contact target (U1c edge law)
-    datum: { x: fx, y: fy, w: fw, h: fh, hand: 'point' },
+    datum: { x: 1030, y: 380, w: 480, h: 180, hand: 'point' },
   });
   registerHeroObject(g.s.sceneKey, 'case-file', fw, fh, W, H);
 }

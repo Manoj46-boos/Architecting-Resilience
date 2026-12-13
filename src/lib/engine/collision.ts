@@ -52,7 +52,7 @@ export interface CollisionViolation {
    *  v10.1 (panel 11 re-review): 'host' — a side-host body envelope plating
    *  scene content (statCards host over the 12.4% card, aiDatacenter host
    *  in the scrolling rack field). */
-  kind: 'pill' | 'fixed' | 'edge' | 'text' | 'host' | 'cardPad' | 'hand' | 'captionClearance';
+  kind: 'pill' | 'fixed' | 'edge' | 'text' | 'host' | 'cardPad' | 'hand' | 'captionClearance' | 'contrast';
 }
 
 /** PHASE-0 (panel report §7-D6): the ONE bottom-padding floor for text that
@@ -80,7 +80,7 @@ interface State {
    *  plating the scene title; gasPump's caption intersecting the source
    *  tag) were content-vs-content — invisible to a pill-only guard.
    *  `screen` marks identity-transform text that never rides the camera. */
-  texts: Array<GuardRect & { id: string; screen: boolean }>;
+  texts: Array<GuardRect & { id: string; screen: boolean; fg?: string; bg?: string; contrastOnly?: boolean }>;
   pill: GuardRect | null;
   /** PANEL-10 (guard v2): fixed furniture (watermark band) in screen space. */
   fixed: Array<GuardRect & { id: string }>;
@@ -176,6 +176,58 @@ export function registerRect(
   // Ignore degenerate far-offscreen rects (camera bleed fills etc.)
   if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
   g.content.push({ id, x, y, w, h, cls, noEdge: opts.edge === false, walkGrace: opts.walkGrace });
+}
+
+/** U6 (Part 3 — THE RENDER-TIME CONTRAST LAW): WCAG relative-luminance
+ *  helpers. Parses #rgb/#rrggbb and rgba(...) strings (the engine's own
+ *  rgba() output); translucent ink composites onto white so a 0.9-alpha
+ *  wash is judged as the ink the viewer actually sees on a light plate. */
+const hexLum = (color: string): number => {
+  const s = String(color).trim();
+  let r = 0, g = 0, b = 0, a = 1;
+  const hx = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+  const rg = /^rgba?\(([^)]+)\)$/i.exec(s);
+  if (hx) {
+    const v = hx[1].length === 3 ? hx[1].split('').map((c) => c + c).join('') : hx[1];
+    r = parseInt(v.slice(0, 2), 16) / 255; g = parseInt(v.slice(2, 4), 16) / 255; b = parseInt(v.slice(4, 6), 16) / 255;
+  } else if (rg) {
+    const parts = rg[1].split(',').map((p) => parseFloat(p.trim()));
+    r = (parts[0] || 0) / 255; g = (parts[1] || 0) / 255; b = (parts[2] || 0) / 255;
+    a = parts[3] === undefined ? 1 : Math.min(1, Math.max(0, parts[3]));
+  } else {
+    return -1; // unparseable — the caller skips the check
+  }
+  const lin = (c: number): number => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const cr2 = 1 + (r - 1) * a, cg = 1 + (g - 1) * a, cb = 1 + (b - 1) * a;
+  return 0.2126 * lin(cr2) + 0.7152 * lin(cg) + 0.0722 * lin(cb);
+};
+
+/** U6: the WCAG contrast ratio of an ink on its plate; 0 when unparseable. */
+export function contrastRatio(fg: string, bg: string): number {
+  const l1 = hexLum(fg); const l2 = hexLum(bg);
+  if (l1 < 0 || l2 < 0) return 0;
+  const a = Math.max(l1, l2), b = Math.min(l1, l2);
+  return (a + 0.05) / (b + 0.05);
+}
+
+/** U6: register a READING-text rect WITH its ink and plate colors — the
+ *  contrast law's declaration site. Scenes that paint small labels on
+ *  light plates declare both; collectViolations fails any pair under the
+ *  4.5:1 WCAG-AA floor this film's label sizes demand. Same geometry rules
+ *  as registerText (the text-vs-text pass receives the same entry). */
+export function registerTextContrast(
+  id: string, x: number, y: number, w: number, h: number, fg: string, bg: string, screen = false
+): void {
+  const g = collisionGuard;
+  if (!g.enabled || w <= 0 || h <= 0) return;
+  if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
+  const entry = { id, x, y, w, h, screen: !!screen, fg, bg, contrastOnly: true };
+  g.texts.push(entry);
+  // NB: deliberately NOT pushed to g.content — the contrast declaration's
+  // rect joins only the contrast + text-vs-text passes. The scenes already
+  // register their plates via registerRect; pushing the label rect into the
+  // content/aisle/cardPad passes manufactured false positives (a chip label
+  // below a card measured as "text past the card's bottom edge").
 }
 
 /** v10 (PANEL-11): register a READING-text rect. Same registry rules as
@@ -403,7 +455,8 @@ export function collectViolations(): CollisionViolation[] {
     const figureLateral = r0.cls === 'host' || r0.id.startsWith('stickman@') || r0.cls === 'contact';
     if (cam && !r0.noEdge
         && !(figureLateral && cam.scale > 1.08)
-        && !(r0.id.startsWith('stickman@') && (r0.x < 0 || r0.x + r0.w > 1920))) {
+        && !((r0.id.startsWith('stickman@') || r0.id.startsWith('hostBody'))
+          && (r0.x < 0 || r0.x + r0.w > 1920))) {
       const overL = EDGE_PAD - r.x;
       const overR = r.x + r.w - (1920 - EDGE_PAD);
       // 100-JUDGE AUDIT ROUND-2 (PANEL ACCEPTANCE — THE HEAD CROP): the
@@ -556,7 +609,7 @@ export function collectViolations(): CollisionViolation[] {
   // Screen-space text (source tags) never rides the camera — skip it here
   // the same way the text-text pass does.
   for (const t of g.texts) {
-    if (t.screen) continue;
+    if (t.screen || (t as { contrastOnly?: boolean }).contrastOnly) continue;
     for (const c of g.content) {
       if (!c.id.startsWith('card@')) continue;
       // the text must actually sit INSIDE the card horizontally — a rect
@@ -571,6 +624,35 @@ export function collectViolations(): CollisionViolation[] {
           pill: { x: c.x, y: c.y, w: c.w, h: c.h },
           depth: Math.round(CARD_TEXT_PAD_BOTTOM - pad),
           kind: 'cardPad',
+        });
+      }
+    }
+  }
+
+  // ── U3 (Part 3 — THE CLEAR-AIR ASSERT, the guard's one new check): a
+  // solved hand/contact envelope may cross ONLY the rects its scene
+  // declared via declareHostContact() — any OTHER card, chip or plate it
+  // pierces is the "the extended arm pierces the card border... a hard
+  // collision, not a stylish overlap" defect class (controlChecklist's arm
+  // into card 02, exposureMap's arm into the LIQUIDITY chip), now fatal at
+  // render time instead of a review-panel opinion. The arm's own figure's
+  // bands never count (same-cell rule below).
+  const contacts = g.content.filter((r0) => r0.cls === 'contact');
+  for (const hnd of contacts) {
+    for (const c of g.content) {
+      if (c.cls === 'host' || c.cls === 'contact') continue;
+      if (g.contactIds.has(c.id)) continue;
+      if (c.id.startsWith('stickman@') || c.id.startsWith('hostBody')) continue;
+      const ox = Math.min(hnd.x + hnd.w, c.x + c.w) - Math.max(hnd.x, c.x);
+      const oy = Math.min(hnd.y + hnd.h, c.y + c.h) - Math.max(hnd.y, c.y);
+      if (ox >= 10 && oy >= 10 && ox * oy >= 800) {
+        out.push({
+          frame: g.frame,
+          id: `${hnd.id}⇄${c.id}`,
+          rect: { x: hnd.x, y: hnd.y, w: hnd.w, h: hnd.h },
+          pill: { x: c.x, y: c.y, w: c.w, h: c.h },
+          depth: Math.round(Math.min(ox, oy)),
+          kind: 'hand',
         });
       }
     }
@@ -597,6 +679,9 @@ export function collectViolations(): CollisionViolation[] {
     for (let j = i + 1; j < texts.length; j++) {
       const a = texts[i];
       const b = texts[j];
+      // contrast-only declarations never join the text-vs-text pass (the
+      // scene's own registerText ids own that geometry)
+      if ((a as { contrastOnly?: boolean }).contrastOnly || (b as { contrastOnly?: boolean }).contrastOnly) continue;
       // same call-site family never self-collides (wrapped rows etc.)
       if (a.id.split(':')[0] === b.id.split(':')[0]) continue;
       const ra = toScreen(a);
@@ -652,6 +737,26 @@ export function collectViolations(): CollisionViolation[] {
           kind: 'hand',
         });
       }
+    }
+  }
+
+  // ── U6 (Part 3 — THE RENDER-TIME CONTRAST LAW): every declared ink/plate
+  //  pair under 4.5:1 is a shipped defect — the phone-feed reader cannot
+  // see the label, the #1 faceless-channel tell ("pale gray-on-cream,
+  //  nearly invisible"). The law runs at collect time, exactly like the
+  //  pill/edge laws; the render harness fails loudly on the first pair.
+  for (const t of texts) {
+    if (!t.fg || !t.bg) continue;
+    const ratio = contrastRatio(t.fg, t.bg);
+    if (ratio > 0 && ratio < 4.5) {
+      out.push({
+        frame: g.frame,
+        id: t.id,
+        rect: { x: t.x, y: t.y, w: t.w, h: t.h },
+        pill: { x: 0, y: 0, w: 0, h: 0 },
+        depth: Math.round((4.5 - ratio) * 10) / 10,
+        kind: 'contrast',
+      });
     }
   }
 

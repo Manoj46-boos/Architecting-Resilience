@@ -24,7 +24,7 @@ import { registerFigure, hostScaleRig } from './scale-law';
 import { drawStickmanV2, talkAt } from './stickman-v2';
 import { Stickman, POSES, blendPose, nodPulse, accentPulse, launchPulse, walkIn, take, heroTake } from './stickman';
 import { sourceTag, sceneTitle, wrapText, countUp } from './charts';
-import { reactionAt, reactionStart } from './scene-context';
+import { reactionAt, reactionStart, declareOnScreenHeadline } from './scene-context';
 import { AMP } from './perception';
 import { clamp } from './easing';
 
@@ -242,6 +242,10 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
       + (g.speaking ? launchPulse(g.beatT, g.wordTimes) * 0.5 : 0),
     faceScale: 1.12 + (faceTarget - 1.12) * reaction,
     wordTexts: g.wordTexts, wordTimes: g.wordTimes, beatT: g.beatT,
+    // U7: the case-set-down keys off the GROUP clock (the walk's own
+    // plant), so the carried case lands beside the feet exactly once per
+    // arrival and never re-lifts on a mid-group beat split.
+    sceneT: g.sceneT,
     prop, holdCardData: propData,
     contact: contact2, pointAt: pointAt2,
     briefcase: briefcase ?? (walk || undefined), // R6: the case rides the far hand on walk entrances
@@ -393,41 +397,51 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
   const inFirstLine = !!(g.beat.scene as { opening?: boolean }).opening;
   if (inFirstLine) {
     wrBg(g, 'gold');
-    subjectHalo(ctx, W * 0.42, H * 0.50, 470, 0.92);
-    // ── UP-6: THE HOOK'S LEFT THIRD CARRIES THE PROMISE ─────────────────────
+    // ── FLAW FIX (Part 2 — the face-shot staging): the figure stood
+    // dead-center with ~55% of the right frame empty, the ghost glyph
+    // "in limbo", a startled brow, and the caption pill plating his
+    // torso. The hook now splits: the FIGURE owns the left third (rig
+    // 2.30 — the whole torso clears the 1-row pill band; only the shins
+    // cross it, broadcast grammar), calm brow, presenting RIGHT toward
+    // the promise chips which own the right column — the gesture cone
+    // bridges the two blocks, no dead half.
+    subjectHalo(ctx, W * 0.36, H * 0.48, 440, 0.92);
+    // ── UP-6: THE HOOK'S RIGHT COLUMN CARRIES THE PROMISE ────────────────────
     // The swipe-decision frame shipped ~65% dead space: the face host alone
-    // on the right half against an empty navy wall. Premium finance hooks
-    // front-load the stakes in the first seconds (Kurzgesagt's law: the
-    // opening states the question the viewer already wonders). The three
-    // layer-chips of the film's own framework now stagger in on the LEFT
-    // column (40ms apart, on the beat's own clock — no re-run on later
-    // groups): the hook reads "a man with a plan", not "a man in a void".
+    // against an empty navy wall. Premium finance hooks front-load the
+    // stakes in the first seconds (Kurzgesagt's law: the opening states the
+    // question the viewer already wonders). The four layer-chips of the
+    // film's own framework now stagger in on the RIGHT column (40ms apart,
+    // on the beat's own clock — no re-run on later groups): the hook reads
+    // "a man with a plan", not "a man in a void", and the presenter's
+    // gesture cone TALKS TO THEM.
     {
       const chips = ['JURISDICTION', 'CUSTODY', 'PROTECTION', 'LIQUIDITY'];
+      const chipX = W * 0.62;
       chips.forEach((c, i) => {
         const cp = clamp01((t - 260 - i * 260) / 420);
         if (cp <= 0) return;
         ctx.save();
         ctx.globalAlpha = cp * 0.96;
-        ctx.translate((1 - easeOutCubic(cp)) * -36, 0);
+        ctx.translate((1 - easeOutCubic(cp)) * 36, 0);
         const cy = 300 + i * 96;
         ctx.fillStyle = rgba('#1B2A45', 0.9);
-        roundRect(ctx, 150, cy, 400, 66, 14);
+        roundRect(ctx, chipX, cy, 400, 66, 14);
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
-        roundRect(ctx, 150, cy, 400, 66, 14);
+        roundRect(ctx, chipX, cy, 400, 66, 14);
         ctx.stroke();
         ctx.fillStyle = PALETTE.goldDisplay;
         // R9: the hook chips join the label floor (30 -> 34)
         ctx.font = `700 34px ${FONT_UI}`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(String(i + 1).padStart(2, '0'), 180, cy + 33);
+        ctx.fillText(String(i + 1).padStart(2, '0'), chipX + 30, cy + 33);
         ctx.fillStyle = PALETTE.ink;
-        ctx.fillText(c, 238, cy + 33);
+        ctx.fillText(c, chipX + 88, cy + 33);
         ctx.restore();
-        registerText(`hook:chip${i}`, 150, cy, 400, 66);
+        registerText(`hook:chip${i}`, chipX, cy, 400, 66);
       });
       // the stack's kicker — the promise line under the chips
       const kp = clamp01((t - 1200) / 500);
@@ -435,23 +449,23 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
         ctx.save();
         ctx.globalAlpha = kp;
         ctx.fillStyle = rgba(PALETTE.gold, 0.9);
-        ctx.fillRect(150, 700, 44, 5);
+        ctx.fillRect(chipX, 700, 44, 5);
         ctx.fillStyle = PALETTE.goldDeep;
-        // R9: the hook kicker joins the label floor (26 -> 34); the full
-        // copy measured 683px at the floor and crossed the close-up's head
-        // (x 790+) — the compressed promise (484px) clears it by ~100px
         ctx.font = `600 34px ${FONT_UI}`;
         ctx.textAlign = 'left';
-        ctx.fillText('FOUR LAYERS \u00b7 ONE SYSTEM', 208, 702);
+        ctx.fillText('FOUR LAYERS \u00b7 ONE SYSTEM', chipX + 58, 702);
         ctx.restore();
       }
     }
     const pose = Stickman.poseAt(t, {
-      // R3 hook: 'talkB' keeps the gesture cone HIGH — the hands stay clear
-      // of the karaoke pill band instead of dropping into it
+      // FLAW FIX: the gesture cone presents RIGHT — toward the promise
+      // column — and the brow stays CALM (the startled read retired; the
+      // explainer register owns the hook).
       gesture: 'talkB', speaking: g.speaking,
-      wordTimes: g.gWordTimes, pointBias: 'left',
+      wordTimes: g.gWordTimes, pointBias: 'right',
     });
+    pose.browRaise = 0.18;
+    pose.browAngle = 0;
     const talk = g.speaking ? talkAt(g.beatT, g.wordTimes) : 0;
     const nod = g.speaking ? nodPulse(g.beatT, g.wordTimes) : 0;
     const smr = g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
@@ -465,8 +479,8 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     // (the close-up register the S7 rebuild chose) stays - the hip band
     // behind the lower-third pill is broadcast grammar (see the guard's
     // crop-staging rule in collision.ts).
-    drawStickmanV2(ctx, W * 0.44, H * 1.055, 2.65, t, {
-      pose, alpha: 0.85 + 0.15 * clamp01(g.sceneT / 180), look: -0.3,
+    drawStickmanV2(ctx, W * 0.36, H * 1.02, 2.30, t, {
+      pose, alpha: 0.85 + 0.15 * clamp01(g.sceneT / 180), look: 0.45,
       scarf: true, hostBody: true, parallax: true,
       nod, talk, smear: smr, armSmear: smr,
       wordTexts: g.wordTexts, wordTimes: g.wordTimes, beatT: g.beatT,
@@ -476,7 +490,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
       stretch: g.speaking ? launchPulse(g.beatT, g.wordTimes) * 0.5 : 0,
       subject: true, figureTag: `${g.s.sceneKey}-face`,
     }, 5);
-    registerFigure(g.s.sceneKey, `${g.s.sceneKey}-face`, 'participant', 2.65, H, true);
+    registerFigure(g.s.sceneKey, `${g.s.sceneKey}-face`, 'participant', 2.30, H, true);
     return; // the wide staging enters on the hard cut at the beat boundary
   }
   wrBg(g, 'gold');
@@ -637,8 +651,15 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     ctx.restore();
     // F15: the registered rect matches the DRAWN chip width (the old flat
     // 640 overhung the plate and manufactured phantom text hits)
-    registerText(`pfq:q${i}`, qx, qy, Math.min(qw, 700), 92);
+    // F15: the registered rect matches the DRAWN chip width (the old flat
+    // 640 overhung the plate and manufactured phantom text hits); h 66 —
+    // the note row below the chip is not the chip's plate.
+    registerText(`pfq:q${i}`, qx, qy, Math.min(qw, 700), 66);
   });
+  // U3: the question column is the DECLARED presentation surface for the
+  // wide host's presenting span (the hand envelope legitimately sweeps
+  // the third chip's band en route to the dependencies card).
+  declareHostContact('pfq:q0', 'pfq:q1', 'pfq:q2');
 
   // the dependencies — ONE banner card (the single points of failure)
   if (s.dependencies) {
@@ -719,7 +740,12 @@ export function fourLayersScene(g: SceneCtx): void {
   wrBg(g, 'up', false);
   wrKicker(ctx, 'FOUR CONTROLLABLE LAYERS', W * 0.07, H * 0.135, t);
 
-  const pw = W * 0.17, gap = W * 0.018, x0 = W * 0.07, py = H * 0.22, ph = H * 0.46;
+  // FLAW FIX (render-time edge graze, guard-caught 14px on pillar I under
+  // the entrance camera push): the pillar run pulls in (0.07W -> 0.083W,
+  // plates 0.17 -> 0.165) so the leftmost glass plate clears the frame
+  // bound at every camera state AND the run's right end keeps its gutter
+  // off the presenter's corridor.
+  const pw = W * 0.165, gap = W * 0.018, x0 = W * 0.083, py = H * 0.22, ph = H * 0.46;
   LAYERS.forEach((L, i) => {
     const lp = clamp01((t - 260 - i * 320) / 760);
     if (lp <= 0) return;
@@ -770,24 +796,30 @@ export function fourLayersScene(g: SceneCtx): void {
     const tp = clamp01((t - 400) / 700);
     if (tp > 0) {
       // F14 (U1b): the connector rode at py+ph+26 = 760 — its 56px plate ran
-      // to 816, plating the 2-row caption pill's clearance band. It now sits
-      // flush under the pillars' foot line (bottom 786 -> 742 zone-clear).
-      const by = py + ph - 4;
+      // to 816, plating the 2-row caption pill's clearance band.
+      // FLAW FIX (Part 2 — "the tease connector dips to y=786 into the
+      // caption band"): the band tightens further — flush with the pillars'
+      // own foot line (top 691, bottom 735) and 44px thin, so under the
+      // breathing zoom's 1.15 end state the connector's bottom maps to
+      // ~816 — clear of the 1-row clearance band (824-864) at every camera
+      // state. It reads as the base the pillars stand on.
+      const by = py + ph - 44;
+      const bh = 44;
       ctx.save();
       ctx.globalAlpha = tp;
       // the governance connector
       ctx.fillStyle = rgba(PALETTE.gold, 0.22);
-      roundRect(ctx, x0, by, pw * 4 + gap * 3, 56, 14);
+      roundRect(ctx, x0, by, pw * 4 + gap * 3, bh, 14);
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
       ctx.lineWidth = 2;
-      roundRect(ctx, x0, by, pw * 4 + gap * 3, 56, 14);
+      roundRect(ctx, x0, by, pw * 4 + gap * 3, bh, 14);
       ctx.stroke();
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('GOVERNANCE — THE FIFTH CONNECTOR', x0 + (pw * 4 + gap * 3) / 2, by + 29);
+      ctx.fillText('GOVERNANCE — THE FIFTH CONNECTOR', x0 + (pw * 4 + gap * 3) / 2, by + bh / 2);
       ctx.restore();
       // the pulse travelling through the pillars
       const pulse = (t / 900) % 1;
@@ -810,7 +842,7 @@ export function fourLayersScene(g: SceneCtx): void {
 
   // SWEEP: 0.86W -> 0.85W — the hip band survives the breathing zoom's
   // 1.15 state at the frame edge with margin.
-  sideHost(g, W * 0.85, {
+  sideHost(g, W * 0.86, {
     gesture: 'present', seed: 8, rig: 1.45, faceDir: 'left',
     // R1: point at the pillar run's near edge (the fourth pillar) — U1c edge law
     datum: { x: x0, y: py, w: pw * 4 + gap * 3, h: ph, hand: 'point' },
@@ -952,9 +984,15 @@ export function threeColumnsScene(g: SceneCtx): void {
   // SWEEP (hostBodyHip plated column 3 by 13px): the station moves to
   // 0.845W and the contact follows the U1c edge law onto the run's border.
   declareHostContact('cols:col2');
-  sideHost(g, W * 0.845, {
+  sideHost(g, W * 0.855, {
     gesture: s.questions ? 'count3' : 'present',
     seed: 11, rig: 1.50, faceDir: 'left',
+    // FLAW FIX (Part 2 — the walk-in briefcase covered the CURRENCY card's
+    // body text at the feed): the U3 clear-air rule — the station clears
+    // the column run by another 10px AND the carried prop stays home (the
+    // presenter presents; a case parked over the content's words is
+    // clutter, and the palm contact on the run's edge carries the verb).
+    briefcase: false,
     datum: { x: x0, y: cy, w: cw * 3 + gap * 2, h: chh, hand: 'palm' },
     walk: true, groundY: H * 0.645,
   });
@@ -966,6 +1004,10 @@ export function threeColumnsScene(g: SceneCtx): void {
 export function currencyMatchScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'up');
+  // U3: the verdict chips are the DECLARED presentation surface (the
+  // presenter's hand spans onto the mismatch verdict's band as he
+  // presents the pair).
+  declareHostContact('qchip:A DIFFERENT PR@534', 'qchip:MISMATCH@534', 'qchip:MATCHED@221');
   wrKicker(ctx, 'MATCH THE CURRENCY TO THE OBLIGATION', W * 0.07, H * 0.152, t);
 
   const panels = [
@@ -1147,9 +1189,11 @@ export function complianceStackScene(g: SceneCtx): void {
   // maxW 1000) so its plate ends left of the presenter's hip corridor.
   qChip(ctx, 'REPORTED WHERE REQUIRED — THE RULES ARE SEPARATE, AND THEY STACK', W * 0.42, 660, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1400, t } });
 
-  // F14 (U1b): the tag rode y=1002 — inside the caption pill's band. It
-  // parks at legitLine's certified 864.
-  sourceTag(ctx, W, (g.s as { source?: string }).source, 864);
+  // F14 (U1b): the tag rode y=1002 — inside the caption pill's band.
+  // FLAW FIX (Part 2 — the tag at 864 grazed the pill zone's own clearance
+  // band): the baseline lifts to 812 so the tag's ink (788-820) clears the
+  // 1-row pill's clearance band (824-864) entirely.
+  sourceTag(ctx, W, (g.s as { source?: string }).source, 812);
   sideHost(g, W * 0.86, {
     gesture: 'present', seed: 17, rig: 1.45, faceDir: 'left',
     // R1: the near hand points at the document run's near edge
@@ -1163,6 +1207,11 @@ export function complianceStackScene(g: SceneCtx): void {
 export function vccUmbrellaScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'gold');
+  // F-06 class FLAW FIX ("a regulated fund structure" printed twice — the
+  // canopy note AND the karaoke pill carried the same words): the canopy's
+  // note declares into the on-screen-headline registry so the pill stands
+  // down while the frame already carries the words.
+  declareOnScreenHeadline('VARIABLE CAPITAL COMPANY a regulated fund structure with management, governance and compliance');
   wrKicker(ctx, 'SINGAPORE · EVALUATE STRUCTURES BY FUNCTION', W * 0.07, H * 0.152, t);
 
   const ux = W * 0.40, uy = H * 0.20;
@@ -1199,11 +1248,24 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     ctx.lineTo(ux, uy + 116);
     ctx.stroke();
     // the label on the canopy
-    ctx.fillStyle = PALETTE.ink;
+    // FLAW FIX ("the umbrella's thin gold spokes pass through the headline
+    // letterforms — 'CAPI_TAL has a line through it'"): the canopy word
+    // now sits on a small navy-glass knockout plate — the ribs pass BEHIND
+    // the plate, the company's name reads clean.
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+    const vccTxt = 'VARIABLE CAPITAL COMPANY';
+    const vccW = ctx.measureText(vccTxt).width;
+    ctx.fillStyle = rgba('#1B2A45', 0.9);
+    roundRect(ctx, ux - vccW / 2 - 30, uy + 30, vccW + 60, 56, 12);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.45);
+    roundRect(ctx, ux - vccW / 2 - 30, uy + 30, vccW + 60, 56, 12);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('VARIABLE CAPITAL COMPANY', ux, uy + 52);
+    ctx.fillText(vccTxt, ux, uy + 58);
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
     ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.fillText('a regulated fund structure — management, governance, compliance', ux, uy + 138);
@@ -1248,11 +1310,35 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     // S2-class fix: the banner sat ON the dashed wall's top (both centered
     // at ux) — the label moves to the LEFT of the wall, clear of the line
     // and at the label floor.
+    // U2b (Part 3 — EDGE CLAMP): the right-aligned label's leading glyphs
+    // crossed the frame edge under the camera drift — the full-res audit
+    // literally read "ATUTORY SEGREGATION" on screen. The label now
+    // clamps: it shrink-fits (floor 26) so its start clears the frame
+    // bound with the worst-case camera drift (52px) reserved, and a short
+    // leader ties it to the wall it labels — no longer an orphan floating
+    // mid-left.
     ctx.fillStyle = PALETTE.upVivid;
-    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+    const segLabel = 'STATUTORY SEGREGATION · VCC ACT §29';
+    let segSize = LABEL_FLOOR;
+    ctx.font = `700 ${segSize}px ${FONT_UI}`;
+    let segW = ctx.measureText(segLabel).width;
+    const segEnd = ux - 46;
+    while (segEnd - segW < 76 && segSize > 26) {
+      segSize -= 1;
+      ctx.font = `700 ${segSize}px ${FONT_UI}`;
+      segW = ctx.measureText(segLabel).width;
+    }
+    const segX = Math.max(segEnd, 76 + segW);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillText('STATUTORY SEGREGATION · VCC ACT §29', ux - 46, H * 0.40);
+    ctx.fillText(segLabel, segX, H * 0.40);
+    // the leader — the label names the wall it sits beside
+    ctx.strokeStyle = rgba(PALETTE.upVivid, 0.55);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(segX + 6, H * 0.40);
+    ctx.lineTo(ux - 12, H * 0.435);
+    ctx.stroke();
     ctx.restore();
   }
   // the register note — not invisibility
@@ -1281,6 +1367,10 @@ export function vccUmbrellaScene(g: SceneCtx): void {
   sourceTag(ctx, W, (s as { source?: string }).source, 864);
   sideHost(g, W * 0.86, {
     gesture: 'pointL', seed: 21, rig: 1.45, faceDir: 'left',
+    // FLAW FIX ("the briefcase merges with the figure's arm at phone
+    // scale"): the presenter presents the umbrella — the carried prop is
+    // clutter at the feed on this staging. The case stays home this beat.
+    briefcase: false, walk: false,
     // R1: the umbrella's canopy rect is the contact target (U1c: edge law)
     datum: { x: ux - W * 0.26, y: uy, w: W * 0.52, h: H * 0.45, hand: 'point' },
   });

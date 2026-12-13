@@ -690,10 +690,16 @@ export function hostSceneV2(g: SceneCtx): void {
   // A6 FIX (100-JUDGE PANEL REPORT §2.1 — SCISSOR-SLIDE AT CROSSINGS): the
   // 1150ms crossing sampled ~2-3 frames per swing window — the legs read as
   // rotating around a fixed hip, and the contact dust was invisible. The
-  // crossing lengthens to 1500ms (toward the 1600ms entrance the report
-  // measured as "reading far better"): the same planted-foot stride gets
-  // 4-5 samples per swing window — the walk READS as steps, not rotation.
-  if (entrance === 'walk' && t < 1500) {
+  // crossing lengthens (toward the 1600ms entrance the report measured as
+  // "reading far better"): the same planted-foot stride gets 4-5 samples
+  // per swing window — the walk READS as steps, not rotation.
+  // §C FLAW FIX ("the entrance covers ~980px in 1500ms, so travel outruns
+  // stride — walk-flavored glide"): the runway's stride-fit guarantees
+  // planted feet, but 2.2 stride cycles in 1500ms cadenced at ~1.5cyc/s —
+  // the feed read the pace as GLIDE. The entrance window stretches to
+  // 1900ms: the same 2.2 planted cycles at a deliberate ~1.2cyc/s cadence
+  // — a walk that reads as steps at every sampling rate.
+  if (entrance === 'walk' && t < 1900) {
     // AUDIT-3 / §1.2: entrance walk 900 → 1600ms (see drawHost) with the
     // arrival settle into the presenting gesture.
     const arrive = Stickman.poseAt(t, {
@@ -724,7 +730,7 @@ export function hostSceneV2(g: SceneCtx): void {
     // the figure completes 2+ real planted steps on every walk-entrance beat.
     const walkFrom = Math.max(120, hxTarget - 980);
     const r = hxTarget - walkFrom >= 120
-      ? walkIn(t, walkFrom, hxTarget, 1500, arrive, HOST_SCALE, 5.2)
+      ? walkIn(t, walkFrom, hxTarget, 1900, arrive, HOST_SCALE, 5.2)
       : null;
     if (r) {
       hx = r.x;
@@ -948,7 +954,11 @@ export function hostSceneV2(g: SceneCtx): void {
   const kick = (g.s.kicker as string) ?? 'THE DATA DESK · THE K-SHAPED ECONOMY';
   setFont(ctx, 34, 600); // v9 (D-07): floor
   const kw = ctx.measureText(kick).width;
-  registerRect('hostV2:kicker', hx2, 168, kw + 48, 52);
+  // FLAW FIX (render-time edge graze — the long kicker's registered rect
+  // crossed the frame bound under the exit camera by 11px): the
+  // registration caps at the camera-safe right bound; the drawn ink
+  // itself (ends ≤1680 design px) stays inside at every camera state.
+  registerRect('hostV2:kicker', hx2, 168, Math.min(kw + 48, 1720 - hx2), 52);
   // V5 FIX (market review §2.2 — NO STACKED BRAND BANDS): the kicker chip
   // and the chapter label pill are the same message in two fonts — drawn
   // together on chapter-entry frames they stacked in the top band
@@ -979,6 +989,11 @@ export function hostSceneV2(g: SceneCtx): void {
   // gold ink measured at x1912). The headline now auto-shrinks to the
   // available column (W - hx2 - 110 safe margin), floor 54px.
   const hp = clamp01((t - 300) / 650);
+  // U2a companions (hoisted for the K-fig panel gate below): the sub's
+  // actual row count and the hairline's y, so the panel can yield when a
+  // deep headline stack pushes the sub into its band.
+  let subRows = 0;
+  let hairYRef = 0;
   if (hp > 0) {
     // PHASE-0 (panel report §7-D2 — the caption-vs-headline dedup): the
     // moment this serif headline is on screen it is DECLARED, and the
@@ -1031,9 +1046,33 @@ export function hostSceneV2(g: SceneCtx): void {
     // SWEEP (the headline block crossed the right frame edge under the
     // hero push): the wrap column reserves 110px of camera headroom.
     const colW = headColW;
-    const subLines = sub.split('\n').flatMap((ln) => wrapText(ctx, ln, colW, 34, 400));
-    const maxSub = Math.max(1, Math.floor((578 - (hairY + 72)) / 44)); // SWEEP: panel rises to 590 — the sub copy caps above it
-    subLines.slice(0, Math.max(1, maxSub)).forEach((ln, i) => ctx.fillText(ln, hx2, hairY + 72 + i * 44));
+    // U2a (Part 3 F-02 — STOP SLICING AWAY SUB LINES): the old budget math
+    // amputated the sub copy whenever the headline stack left it little
+    // room — on the audited beat (2-line headline at 88px) maxSub computed
+    // to 1 and "Engineered on the balance sheet — not predicted." rendered
+    // as "Engineered on the balance sheet — not", a mid-sentence cut on
+    // the film's most-used scene, flagged by the vision audit as "an
+    // obvious mid-animation truncation... looks broken". The sub now FITS:
+    // a floor of two rows (never one), and a shrink loop that re-wraps at
+    // a smaller size (floor 26px) until the whole sentence fits the rows
+    // the band allows. Cap by shrink, not amputation. The start also rides
+    // 8px tighter under the hairline so two full rows + descenders clear
+    // the K-fig panel's top edge (590) instead of grazing it.
+    const avail = 578 - (hairY + 64);
+    const maxSub = Math.max(2, Math.floor(avail / 44));
+    let subSize = 34;
+    setFont(ctx, subSize, 400);
+    let subFit = sub.split('\n').flatMap((ln) => wrapText(ctx, ln, colW, subSize, 400));
+    while (subFit.length > maxSub && subSize > 26) {
+      subSize -= 2;
+      setFont(ctx, subSize, 400);
+      subFit = sub.split('\n').flatMap((ln) => wrapText(ctx, ln, colW, subSize, 400));
+    }
+    setFont(ctx, subSize, 400);
+    const subRowsLocal = subFit.length ? Math.min(subFit.length, maxSub) : 0;
+    subRows = subRowsLocal;
+    hairYRef = hairY;
+    subFit.slice(0, maxSub).forEach((ln, i) => ctx.fillText(ln, hx2, hairY + 64 + i * 44));
     ctx.restore();
   }
 
@@ -1048,7 +1087,12 @@ export function hostSceneV2(g: SceneCtx): void {
   // editorial figure the host presents. The lower band carries
   // information; the phone gate reads a composed frame.
   const fp = clamp01((t - 1100) / 500);
-  if (fp > 0 && stage !== 'chartstand') {
+  // U2a companion: the K-fig panel yields its band to the sub copy whenever
+  // the (possibly 3-line) headline pushes the sub's last baseline into the
+  // panel's top edge — the complete sentence owns the band, the panel
+  // stands down that beat (the sub is primary content, the panel secondary).
+  const subLastOk = hairYRef + 64 + Math.max(0, subRows - 1) * 44 + 10 <= 590;
+  if (fp > 0 && stage !== 'chartstand' && subLastOk) {
     ctx.save();
     ctx.globalAlpha = fp;
     ctx.translate(0, (1 - easeOutCubic(fp)) * 24);
@@ -1117,10 +1161,16 @@ export function hostSceneV2(g: SceneCtx): void {
       ctx.fillText(nm, sx + 30, sy + slabH / 2 + 1);
     });
     // the brace — governance holds the stack together (S3/R4: 26px → floor)
+    // FLAW FIX (the brace grazed the panel's bottom rounded corner — "a
+    // visible sliver where the panel's rounded corner meets the text"):
+    // the right-aligned baseline sat fh−20 under the top edge's 24px corner
+    // radius, so the terminal glyphs sat inside the corner's cut. The
+    // baseline lifts 8px and the right cap ends 36px clear of the edge —
+    // the text sits fully on the plate's flat floor.
     setFont(ctx, LABEL_FLOOR, 700);
     ctx.textAlign = 'right';
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText('GOVERNANCE · THE FIFTH CONNECTOR', fx0 + fw - 20, fy0 + fh - 20);
+    ctx.fillText('GOVERNANCE · THE FIFTH CONNECTOR', fx0 + fw - 40, fy0 + fh - 34);
     ctx.restore();
   }
   // D9: on chartstand beats the presented exhibit lives in the SAME

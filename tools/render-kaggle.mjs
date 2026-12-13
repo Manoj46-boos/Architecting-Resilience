@@ -160,11 +160,19 @@ ctx.imageSmoothingQuality = 'high';
 // only the top-left 44% of the canvas). drawFrame alone is the contract.
 
 (async () => {
+  // U1 (Part 3 — SHIP THE 10-12 MINUTE CUT AS THE DEFAULT): the highest
+  // RPM/retention leverage in the whole plan, zero new render code — the
+  // cut the repo already built (FIRST_UPLOAD_CUT) becomes what a plain
+  // render produces; FULL_FILM=1 restores the 20-minute documentary edit.
+  // The swap now happens BEFORE buildManifest(): the manifest's sentence
+  // keys are chapter-indexed (ci-bi-si), so building it over the full
+  // script and then cutting the timeline left every cut chapter past the
+  // first reading the WRONG chapter's VO durations (the old --cut path's
+  // latent bug). Manifest and timeline now see the same script.
+  const sd0 = require(path.join(BUILD, 'script-data.js'));
+  const useCut = CUT === 'first' || !process.env.FULL_FILM;
+  if (useCut && typeof sd0.FIRST_UPLOAD_CUT !== 'undefined') sd0.SCRIPT = sd0.FIRST_UPLOAD_CUT;
   const { manifest, voiced } = await buildManifest();
-  if (CUT === 'first') {
-    const sd = require(path.join(BUILD, 'script-data.js'));
-    if (typeof sd.FIRST_UPLOAD_CUT !== 'undefined') sd.SCRIPT = sd.FIRST_UPLOAD_CUT;
-  }
   const tl = buildTimeline(manifest, FPS);
   // U8 (Part 3 — gate uploads on the repo's own retention lint): the
   // anchor-rotation lint exists in director.ts but nothing ran it. It runs on
@@ -255,7 +263,7 @@ ctx.imageSmoothingQuality = 'high';
     // text, host body over content, frame-edge crossings, hand over text,
     // card bottom-padding and caption-clearance intrusions all block ship.
     const FATAL_KIND = (k) => k === undefined || k === 'pill' || k === 'text' || k === 'host'
-      || k === 'edge' || k === 'hand' || k === 'cardPad' || k === 'captionClearance';
+      || k === 'edge' || k === 'hand' || k === 'cardPad' || k === 'captionClearance' || k === 'contrast';
     const fatal = guardHits.filter((h) => FATAL_KIND(h.kind));
     const ledger = guardHits.filter((h) => !FATAL_KIND(h.kind));
     if (fatal.length) {

@@ -56,14 +56,20 @@ export const SCRIPT: ChapterSpec[] = [
     // the SETUP (beats 4-5) instead of the opener. Same voiceover, same
     // scenes, market-standard order.
     beats: [
+      // U8b (Part 3 — the cold open's strongest frames first): the beats
+      // array re-sequenced — beat 1 is the OWNED ≠ ACCESSIBLE slam, beat 2
+      // the Bernstein statCards; the portfolio wide follows as the setup.
+      // Same voiceover, same scenes, market-standard order: the film's two
+      // strongest frames land inside the first 20 seconds, where the
+      // retention curve is decided.
       {
         vo:
-          'You can own excellent assets — and still have a fragile balance sheet.',
-        pauseAfter: 620,
-        voStyle: 'urgent',
-        scene: P('portfolioQuestions', 'c1-portfolio', {
-          opening: true,
-          chartTitle: 'A CLEAN PORTFOLIO',
+          'But this is not a story about wealthy families simply moving money overseas. It is about a more useful distinction: the difference between owning something valuable and being able to rely on it when conditions change.',
+        pauseAfter: 800,
+        voStyle: 'reveal',
+        dropOut: true,
+        scene: P('bigText', 'c1-distinction', {
+          lines: ['OWNED', '≠ ACCESSIBLE'],
         }),
       },
       {
@@ -81,12 +87,12 @@ export const SCRIPT: ChapterSpec[] = [
       },
       {
         vo:
-          'But this is not a story about wealthy families simply moving money overseas. It is about a more useful distinction: the difference between owning something valuable and being able to rely on it when conditions change.',
-        pauseAfter: 800,
-        voStyle: 'reveal',
-        dropOut: true,
-        scene: P('bigText', 'c1-distinction', {
-          lines: ['OWNED', '≠ ACCESSIBLE'],
+          'You can own excellent assets — and still have a fragile balance sheet.',
+        pauseAfter: 620,
+        voStyle: 'urgent',
+        scene: P('portfolioQuestions', 'c1-portfolio', {
+          opening: true,
+          chartTitle: 'A CLEAN PORTFOLIO',
         }),
       },
       {
@@ -354,9 +360,24 @@ export const SCRIPT: ChapterSpec[] = [
           source: 'FDIC \u00b7 SIPC \u00b7 FINRA \u00b7 SEC Rule 15c3-3',
         }),
       },
+      // U8a (Part 3 — break the custody chapter's data-run of 3): the run
+      // custodySplit -> custodySplit -> statCards was three consecutive
+      // data-led stagings — the exact anchor sameness the rotation lint
+      // exists to prevent. One statement beat now splits the run: the
+      // beat's own first sentence ("SIPC serves a different function.")
+      // becomes the SIPC vs-FDIC slam, script text verbatim, no new words.
+      {
+        vo: 'SIPC serves a different function.',
+        pauseAfter: 520,
+        voStyle: 'reveal',
+        dropOut: true,
+        scene: P('bigText', 'c3-sipc-statement', {
+          lines: ['SIPC', '\u2260 FDIC.'],
+        }),
+      },
       {
         vo:
-          'SIPC serves a different function. It addresses missing cash and securities when a member brokerage fails, subject to its rules and limits. The familiar limit is 500,000 dollars per customer in a qualifying capacity, including up to 250,000 dollars for cash claims.',
+          'It addresses missing cash and securities when a member brokerage fails, subject to its rules and limits. The familiar limit is 500,000 dollars per customer in a qualifying capacity, including up to 250,000 dollars for cash claims.',
         pauseAfter: 560,
         scene: P('statCards', 'c3-sipc', {
           source: 'SIPC \u00b7 what SIPC protects',
@@ -401,9 +422,24 @@ export const SCRIPT: ChapterSpec[] = [
           source: 'FINMA \u00b7 depositor protection',
         }),
       },
+      // U8a (Part 3 — the anchor lint's OWN named run): c3-swiss ->
+      // c3-product -> c3-at1 was three consecutive data-led stagings. The
+      // productLayers beat's own closing sentence ("The account may look
+      // like one balance. Legally, it can contain several different
+      // risks.") becomes the statement slam between them — script text
+      // verbatim, the run breaks.
+      {
+        vo: 'The account may look like one balance. Legally, it can contain several different risks.',
+        pauseAfter: 560,
+        voStyle: 'reveal',
+        dropOut: true,
+        scene: P('bigText', 'c3-balance-statement', {
+          lines: ['ONE BALANCE.', 'SEVERAL RISKS.'],
+        }),
+      },
       {
         vo:
-          'Then there is the exposure hidden inside the product. A structured note can contain a claim on its issuer. A derivative introduces contractual and collateral exposures. A securities-based loan can permit the use of pledged collateral under its terms. The account may look like one balance. Legally, it can contain several different risks.',
+          'Then there is the exposure hidden inside the product. A structured note can contain a claim on its issuer. A derivative introduces contractual and collateral exposures. A securities-based loan can permit the use of pledged collateral under its terms.',
         pauseAfter: 640,
         scene: P('productLayers', 'c3-product', {}),
       },
@@ -831,17 +867,19 @@ export const SCRIPT: ChapterSpec[] = [
         }),
       },
       {
+        // U8a companion (the anchor lint's second run — commentPrompt ->
+        // host -> host, three consecutive character-led stagings): the
+        // closing beat's own headline ("Fewer things / that must go
+               // right.") ships as the statement slam instead of a third
+        // presenter frame — script text verbatim, the run breaks, and the
+        // film's thesis lands as typography before the farewell host.
         vo:
           'Wealth resilience is not about predicting the next crisis. It is about reducing the number of things that must go right for you to keep control of your decisions.',
         pauseAfter: 760,
         voStyle: 'reveal',
-        scene: P('host', 'c6-close', {
-          stage: 'spot',
-          gesture: 'warm',
-          entrance: 'walk',
-          headline: 'Fewer things\nthat must go right.',
-          sub: 'Keeping control of your decisions when it arrives.',
-          kicker: 'THE CLOSE',
+        dropOut: true,
+        scene: P('bigText', 'c6-thesis', {
+          lines: ['FEWER THINGS', 'THAT MUST GO RIGHT.'],
         }),
       },
       {

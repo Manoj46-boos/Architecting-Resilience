@@ -6,14 +6,14 @@
  * exposure map (the film's save card).
  */
 
-import { SceneCtx } from './scene-context';
+import { SceneCtx, declareOnScreenHeadline } from './scene-context';
 import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, easeInOutCubic, window4, hash01, hashStr, fmtCountUp } from './easing';
 import {
   PALETTE, rgba, paintBg, scenePlate, chapterFamily, card,
   roundRect, glowBlob, FONT_DISPLAY, FONT_UI, TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP,
 } from './theme';
 import { impactRing, sparkles, subjectHalo, microShake, drawK3D } from './effects';
-import { registerRect, registerText } from './collision';
+import { registerRect, registerText, declareHostContact } from './collision';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
 import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
@@ -184,7 +184,10 @@ export function gatedExitScene(g: SceneCtx): void {
     roundRect(ctx, tx, ty, tw, th, 16);
     ctx.stroke();
     // the NAV liquid rising
-    const fill = clamp01((t - 500) / 1200);
+    // U5 (Part 3 — F-04: the fill "reads as an empty placeholder long
+    // before" it finished): the rise compresses 1200ms -> 600ms so the
+    // tank shows its gold column within the first second of the cut.
+    const fill = clamp01((t - 400) / 600);
     const lh = (th - 24) * 0.82 * easeInOutSine(fill);
     const lg = ctx.createLinearGradient(0, ty + th - 12 - lh, 0, ty + th - 12);
     lg.addColorStop(0, rgba(PALETTE.goldDisplay, 0.72));
@@ -209,7 +212,9 @@ export function gatedExitScene(g: SceneCtx): void {
   }
 
   // the narrow gate in the tank wall
-  const gp = clamp01((t - 1500) / 700);
+  // U5: the gate opens 1500 -> 800, the trickle 1900 -> 1100 — the exit
+  // grammar reads inside the first two seconds of the cut.
+  const gp = clamp01((t - 800) / 700);
   if (gp > 0) {
     ctx.save();
     ctx.globalAlpha = gp;
@@ -222,24 +227,30 @@ export function gatedExitScene(g: SceneCtx): void {
     ctx.lineWidth = 4;
     roundRect(ctx, gx - 4, gy - 26, 74, 52, 8);
     ctx.stroke();
-    // the trickle
+    // the trickle — FLAW FIX ("the 5% arc's gray line passes through its
+    // own label text" — the gold dribble ran down INTO the dial label
+    // band, cutting through 'REPURCHASES'): the dribble now stays in the
+    // gate's own channel zone, clear of every label band.
     ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.8);
     ctx.lineWidth = 6;
     ctx.beginPath();
-    const trk = easeInOutSine(clamp01((t - 1900) / 900));
+    const trk = easeInOutSine(clamp01((t - 1100) / 700));
     ctx.moveTo(gx + 70, gy - 8);
-    ctx.quadraticCurveTo(gx + 130, gy + 26, gx + 190, gy + 60 + trk * 60);
+    ctx.quadraticCurveTo(gx + 96, gy + 8, gx + 118, gy + 10 + trk * 8);
     ctx.stroke();
     ctx.restore();
   }
 
   // the two limit dials
+  // U5 (Part 3 — F-04: the dials gated at t-2100-i·460 left the
+  // right-of-center a dead zone for ~3s): the gates halve (t-900-i·230,
+  // both landed by ~1.9s) — the "dashed arrows to nothing" window dies.
   const dials = [
     { label: 'PER MONTH', value: '2%', x: W * 0.60, y: H * 0.195 },
     { label: 'PER QUARTER', value: '5%', x: W * 0.60, y: H * 0.42 },
   ];
   dials.forEach((D, i) => {
-    const dp = clamp01((t - 2100 - i * 460) / 700);
+    const dp = clamp01((t - 900 - i * 230) / 700);
     if (dp <= 0) return;
     ctx.save();
     ctx.globalAlpha = dp;
@@ -264,17 +275,29 @@ export function gatedExitScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(D.value, D.x, D.y + dr * 0.55);
+    // the label — FLAW FIX (the connectors crossed the single wide label:
+    // "the dashed curve passes right through the text", the gold dribble
+    // "cuts straight through the word REPURCHASES"): the label splits to
+    // TWO SHORT ROWS under the dial ('AGGREGATE REPURCHASES' / the period)
+    // — the narrow centered column keeps clear of the leader paths' left
+    // gutter at every t, and the period word carries the limit's own
+    // register.
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-    ctx.fillText(`AGGREGATE REPURCHASES · ${D.label}`, D.x, D.y + dr * 1.32);
+    ctx.fillText('AGGREGATE REPURCHASES', D.x, D.y + dr * 1.06);
+    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.92);
+    ctx.font = `600 ${TYPE_FLOOR}px ${FONT_UI}`;
+    ctx.fillText(D.label, D.x, D.y + dr * 1.32);
     ctx.restore();
   });
 
   // leaders from the dials to the gate — S5 fix ("leader lines don't
   // visibly connect"): the dashed hairlines become anchored ARCS that
   // terminate IN the gate's channel with a visible arrowhead
+  // U5: 2600 -> 1500 — the connection lands with the dials, not three
+  // seconds of "arrows to nothing" after them.
   {
-    const lp = clamp01((t - 2600) / 600);
+    const lp = clamp01((t - 1500) / 600);
     if (lp > 0) {
       const gateX = tx + tw + 34;
       const gateY = ty + th * 0.55;
@@ -314,15 +337,25 @@ export function gatedExitScene(g: SceneCtx): void {
   // the caveat — U8: 3100 -> 1600; U1: content band center + LAND (U3c)
   qChip(ctx, 'PLAN LIMITS — NOT A PROMISE THAT EVERY INVESTOR COULD EXIT ON DEMAND', W * 0.42, 660, { tone: 'down', align: 'center', maxW: 1000, land: { t0: 1600, t } });
 
-  // F14 (U1b): the tag parks at the certified 864.
-  sourceTag(ctx, W, (s as { source?: string }).source, 864);
+  // F14 (U1b): the tag parks at 812 — clear of the pill's clearance band.
+  sourceTag(ctx, W, (s as { source?: string }).source, 812);
+  // U3 (Part 3 — THE MARKER-CHASE RULE, the ltvMath pattern generalized):
+  // the presenter's contact target is a FUNCTION OF TIME — the tank first
+  // (the reported value), then dial 1, then dial 2, one per ~1.4s of the
+  // beat — the arm AND the gaze (headYawChase/lookChase) chase the
+  // revealed datum in order. The audit's "the whole right-of-center is a
+  // dead zone" and "dashed arrows to 2%/5% tags with nothing connecting"
+  // die: the figure is connected to the reveal.
+  const chaseRects = [
+    { x: tx, y: ty, w: tw, h: th },
+    { x: W * 0.60 - 110, y: H * 0.195 - 30, w: 220, h: 250 },
+    { x: W * 0.60 - 110, y: H * 0.42 - 30, w: 220, h: 250 },
+  ];
+  const chaseIdx = Math.min(chaseRects.length - 1, Math.floor(g.beatT / 1400));
   sideHost(g, W * 0.855, {
     gesture: 'pointL', seed: 54, rig: 1.42, faceDir: 'left', walk: true, groundY: H * 0.65, // S5: walked entrance
-    // R1: the NAV tank is the datum — F16: the tank sat 477-900px from the
-    // host root, so the IK straightened and the declared touch never landed
-    // ("gesturing in empty space"). The U1c resolver converts it to an
-    // honest POINT at the tank's near border.
-    datum: { x: tx, y: ty, w: tw, h: th, hand: 'point' },
+    datum: { ...chaseRects[chaseIdx], hand: 'point' },
+    headYawChase: -0.4, lookChase: -0.4,
   });
   registerHeroObject(g.s.sceneKey, 'gated-exit', tw + 300, th, W, H);
 }
@@ -344,7 +377,11 @@ export function ltvMathScene(g: SceneCtx): void {
   // keys to the RUN clock (sceneT — once per sceneKey run); entrance
   // decor (the bars' fades) keeps the group clock, so each split re-fades
   // the bars in AT THEIR CURRENT height instead of regrowing the data.
-  const phase2 = clamp01(((g.sceneT as number) - 2900) / 900); // the collateral falls — once per run
+  // U5 (Part 3 — "phase-2 doesn't begin until sceneT 2900ms — the scene's
+  // first ~3s are its least interesting"): the fall now starts at 1600 —
+  // the two bars settle for a beat, then the drop lands with the second
+  // sentence instead of three seconds of static masses.
+  const phase2 = clamp01(((g.sceneT as number) - 1600) / 900); // the collateral falls — once per run
   // F6 (Part 2 — the bars re-faded mid-scene): the entrance alphas below
   // keyed to the GROUP clock, so every 8s cap re-split re-faded the bars in
   // AT their current height — collateral dipped to alpha 0 for 260ms, the
@@ -393,12 +430,16 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.fillText('COLLATERAL', bx + bw / 2, by - 106);
     // F6 (the 3.5Hz blink): the tag now LANDS ONCE at the fall's start and
     // holds — a strobing minus tag reads as a render flicker, not an event.
+    // FLAW FIX ("the −30% tag sits outside the registered bar rect"): the
+    // tag now registers its own rect (the guard can see it) and pulls
+    // inside the inter-bar channel's left bank — clear of the LTV readout.
     const tagP = clamp01((phase2 - 0.04) / 0.12);
     if (tagP > 0 && phase2 < 1) {
       ctx.globalAlpha = colP * tagP;
       ctx.fillStyle = PALETTE.down;
       ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
-      ctx.fillText('\u221230%', bx + bw + 64, by + 26);
+      registerRect('ltv:minusTag', bx + bw + 30, by + 2, 116, 44);
+      ctx.fillText('\u221230%', bx + bw + 34, by + 26);
       ctx.globalAlpha = colP;
     }
     ctx.restore();
@@ -488,8 +529,17 @@ export function ltvMathScene(g: SceneCtx): void {
     // bar's bottom-right corner and the dashed marker ran through the
     // text zone. It now centers in the clear channel BETWEEN the two
     // masses (the ratio's own position — between collateral and loan)
+    // FLAW FIX ("the 'LTV 42.9%' readout collides with the bar edge"): the
+    // 64px form measured ~310px in the 290px inter-bar channel — the
+    // glyphs grazed both bars' edges. The readout shrink-fits its channel
+    // (52px floor 44) so the ratio sits fully in the gap it names.
     ctx.fillStyle = ltv > 0.4 ? PALETTE.down : PALETTE.inkDeep;
-    ctx.font = `700 64px ${FONT_DISPLAY}`;
+    let rdSize = 52;
+    ctx.font = `700 ${rdSize}px ${FONT_DISPLAY}`;
+    while (ctx.measureText(`LTV ${(ltv * 100).toFixed(1)}%`).width > 284 && rdSize > 44) {
+      rdSize -= 2;
+      ctx.font = `700 ${rdSize}px ${FONT_DISPLAY}`;
+    }
     const pct = ltv * 100;
     ctx.fillText(`LTV ${pct.toFixed(1)}%`, W * 0.445, cy + H * 0.145);
     ctx.restore();
@@ -499,7 +549,7 @@ export function ltvMathScene(g: SceneCtx): void {
     registerRect('ltv:gauge', W * 0.10, ry - 104, W * 0.70 * 0.52, 184);
     // the crossing event — on the RUN clock (fires once, at the fall)
     if (phase2 >= 1) {
-      const t0 = 2900 + 900;
+      const t0 = 1600 + 900;
       if (g.sceneT > t0 && g.sceneT < t0 + 700) {
         impactRing(ctx, mx, ry + 15, g.sceneT, t0, 190, 1.7, PALETTE.down);
       }
@@ -528,11 +578,18 @@ export function ltvMathScene(g: SceneCtx): void {
       ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
       ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'left';
-      ctx.fillText('ILLUSTRATION — NOT A LENDER\u2019S TERMS', W * 0.10, 778);
+      // FLAW FIX ("the footnote lands at y=778 inside the caption band"):
+      // the 1-row pill's clearance band starts at 824 — the baseline lifts
+      // to 762 so the note's ink (738-770) clears it with air.
+      ctx.fillText('ILLUSTRATION — NOT A LENDER\u2019S TERMS', W * 0.10, 762);
       ctx.restore();
     }
   }
 
+  // U3: the presenter presents the masses — the bars are the designed
+  // touch surface for the marker-chase gesture (the arm legitimately
+  // rests against the debt bar's edge as the ratio crosses).
+  declareHostContact('ltv:col', 'ltv:debt', 'ltv:gauge');
   sideHost(g, W * 0.86, {
     gesture: 'heroExplain', seed: 57, rig: 1.45, faceDir: 'left',
     // UPGRADE-D (character interacts with the data): the pointAt rect used
@@ -587,10 +644,14 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     ctx.stroke();
     // the liquid — S5 fix ("the sage fill is the lowest-contrast element"):
     // the muted vessel's liquid rises one contrast step over its siblings
+    // FLAW FIX ("middle bucket reads empty"): the OBLIGATIONS (gold) liquid
+    // at 0.55/0.25 alpha washed to nothing on navy at the feed — the gold
+    // column now carries the muted tier's committed alphas (0.75/0.5) so
+    // all three vessels read as filled.
     const fp2 = clamp01((t - 800 - i * 420) / 1500);
     const tn = B.tone === 'up' ? PALETTE.upVivid : B.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.sage;
-    const tnA = B.tone === 'muted' ? 0.75 : 0.55;
-    const tnB = B.tone === 'muted' ? 0.5 : 0.25;
+    const tnA = B.tone === 'muted' || B.tone === 'gold' ? 0.78 : 0.55;
+    const tnB = B.tone === 'muted' || B.tone === 'gold' ? 0.5 : 0.25;
     const lh = (bh - 20) * B.fill * easeInOutSine(fp2);
     const lg = ctx.createLinearGradient(0, by + bh - 10 - lh, 0, by + bh - 10);
     lg.addColorStop(0, rgba(tn, tnA));
@@ -609,9 +670,11 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     B.name.split('\n').forEach((ln, li) => ctx.fillText(ln, bx + bw / 2, by - 74 + li * 42));
     // the note below — S5 fix ("notes baseline-misaligned across columns"):
     // every column's note block BOTTOM-ANCHORS on one shared baseline
+    // FLAW FIX ("bucket notes small" — the dense-small class): the notes
+    // draw at 600 weight so the 34px floor reads at the feed.
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-    ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
-    const nl = wrapText(ctx, B.note, bw + 70, LABEL_FLOOR, 400);
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    const nl = wrapText(ctx, B.note, bw + 70, LABEL_FLOOR, 600);
     const noteBase = by + bh + 78;
     nl.forEach((ln: string, li: number) => ctx.fillText(ln, bx + bw / 2, noteBase - (nl.length - 1 - li) * 38));
     ctx.restore();
@@ -711,7 +774,12 @@ export function cashLikeScene(g: SceneCtx): void {
 export function netLiquidScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'gold');
-  wrKicker(ctx, 'THE REAL LIQUIDITY NUMBER', W * 0.07, H * 0.152, t);
+  // F-06 FLAW FIX ("'THE REAL LIQUIDITY NUMBER' title and 'THE REAL
+  // NUMBER' card say the same phrase twice in one frame"): the kicker no
+  // longer restates the payoff card — it frames the DISTINCTION the scene
+  // draws (the film's own ≠ grammar, straight from the VO's gross-vs-
+  // accessible line), and the card keeps the payoff words alone.
+  wrKicker(ctx, 'GROSS \u2260 ACCESSIBLE', W * 0.07, H * 0.152, t);
 
   // the gross figure
   const gp = clamp01((t - 200) / 700);
@@ -723,11 +791,19 @@ export function netLiquidScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('THE GROSS VALUE OF YOUR LIQUID ASSETS', W * 0.09, H * 0.205);
-    // S5 fix ("deduction list low-contrast grey-on-navy"): the redacted
-    // figure rises one contrast step — it reads as a figure, not a ghost
-    ctx.fillStyle = rgba(PALETTE.ink, 0.82);
-    ctx.font = `700 88px ${FONT_DISPLAY}`;
-    ctx.fillText('$ \u2014\u2014\u2014', W * 0.09, H * 0.285);
+    // FLAW FIX (the independent review: "$ \u2014\u2014\u2014 with empty space
+    // beneath it... an unfilled placeholder" — the read persisted at the
+    // feed). The gross figure now uses the film's OWN established redaction
+    // device (the portfolio statement's REDACTED bar): a solid redaction
+    // plate with the word REDACTED in the muted register — a deliberate,
+    // designed withholding, not an unfinished value.
+    ctx.fillStyle = rgba(PALETTE.inkFaint, 0.34);
+    roundRect(ctx, W * 0.09, H * 0.255, 300, 44, 6);
+    ctx.fill();
+    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText('REDACTED', W * 0.09 + 24, H * 0.283);
     ctx.strokeStyle = rgba(PALETTE.inkFaint, 0.5);
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -744,8 +820,14 @@ export function netLiquidScene(g: SceneCtx): void {
     { label: 'RESTRICTIONS', tone: 'down' },
     { label: 'SIMULTANEOUS OBLIGATIONS', tone: 'down' },
   ];
+  // the deductions stack
+  // U5 (Part 3 — F-04: the entrance shipped the "$ ————" with NOTHING under
+  // it for 1.1s — the audit read the left column as "unfinished/placeholder"
+  // and the lone orange minus as a stray glyph): the deductions gate at
+  // t-400 with the stagger halved — the stack starts building inside the
+  // first half-second of the cut, under the redacted figure it explains.
   deductions.forEach((D, i) => {
-    const dp = clamp01((t - 1100 - i * 460) / 620);
+    const dp = clamp01((t - 400 - i * 230) / 620);
     if (dp <= 0) return;
     const dx = W * 0.09, dy = H * 0.425 + i * 74;
     ctx.save();
@@ -764,7 +846,9 @@ export function netLiquidScene(g: SceneCtx): void {
   });
 
   // the arrow down to the real number
-  const ap = clamp01((t - 3100) / 560);
+  // U5: 3100 -> 1600 — the leader draws as the deductions build, not
+  // three seconds of dashed arrow to nothing.
+  const ap = clamp01((t - 1600) / 560);
   if (ap > 0) {
     ctx.save();
     ctx.globalAlpha = ap;
@@ -791,7 +875,9 @@ export function netLiquidScene(g: SceneCtx): void {
   // THE REAL NUMBER — the payoff panel
   // S5 fix ("the panel collides with the character's legs"): the panel
   // narrows and moves left of the host's hip corridor
-  const np2 = clamp01((t - 3400) / 760);
+  // U5: 3400 -> 2200 — the payoff lands with the sentence's turn, not
+  // three-plus seconds of empty room where it will be.
+  const np2 = clamp01((t - 2200) / 760);
   if (np2 > 0) {
     const px = W * 0.47, py = H * 0.28, pw = W * 0.27, ph = H * 0.40;
     ctx.save();
@@ -835,10 +921,21 @@ export function netLiquidScene(g: SceneCtx): void {
     if (np2 > 0.4) sparkles(ctx, px + pw / 2, py + 40, t, 3400, { count: 7, radius: 150, gold: true });
   }
 
-  sideHost(g, W * 0.86, {
-    gesture: 'pointL', seed: 66, rig: 1.36, faceDir: 'left', // S5: presence-band rig variation
-    // R1: the payoff panel is the datum (grown with the panel — H*0.40)
-    datum: { x: W * 0.47, y: H * 0.28, w: W * 0.27, h: H * 0.40, hand: 'point' },
+  sideHost(g, W * 0.885, {
+    gesture: 'pointL', seed: 66, rig: 1.40, faceDir: 'left', // S5: presence-band rig variation
+    // FLAW FIX ("the figure is squeezed into the right margin, half-cropped
+    // by the card's shadow — an afterthought"): the station widens its
+    // gutter off the payoff panel (0.86W → 0.885W) at a fuller presence rig
+    // (1.36 → 1.40) — the presenter reads as owning the frame's right
+    // column, not hiding in its margin.
+    // U3 MARKER-CHASE: the contact target is a FUNCTION OF TIME — the
+    // deductions stack while it builds (the minus chips in reveal order,
+    // one per ~1.4s), then the payoff panel once it lands. The arm and the
+    // gaze chase the datum the sentence is naming.
+    datum: (t < 2200
+      ? { x: W * 0.09, y: H * 0.425 + Math.min(3, Math.floor(Math.max(0, t - 400) / 1400)) * 74 - 12, w: 520, h: 64, hand: 'point' }
+      : { x: W * 0.47, y: H * 0.28, w: W * 0.27, h: H * 0.40, hand: 'point' }),
+    headYawChase: -0.4, lookChase: -0.4,
   });
   registerHeroObject(g.s.sceneKey, 'net-number', W * 0.9, H * 0.4, W, H);
 }
@@ -859,6 +956,12 @@ export function stressTestScene(g: SceneCtx): void {
     { label: 'MARKETS FALL \u00b7 CALLS ARRIVE', at: 3400, ang: 2.2 },
     { label: 'THE COORDINATOR IS OUT', at: 4400, ang: 2.9 },
   ];
+  // F-06 FLAW FIX ("the shock chips repeat the caption's words — 'markets
+  // fall' appears twice"): the chips ARE the scene's on-screen list; the
+  // karaoke pill now stands down for windows whose words they already
+  // carry (the repo's own dedup law) — the VO and the chips stop printing
+  // the same phrase twice in one frame.
+  declareOnScreenHeadline(shockDefs.map((S2) => S2.label).join(' '));
   if (hubP > 0) {
     ctx.save();
     ctx.globalAlpha = hubP;
@@ -866,10 +969,11 @@ export function stressTestScene(g: SceneCtx): void {
     glowBlob(ctx, hx, hy, 210, PALETTE.upVivid, 0.18);
     ctx.fillStyle = rgba('#1B2A45', 0.95);
     ctx.beginPath();
-    // R9: the hub grows 88 -> 112 so GOVERNANCE ships at the label floor
-    // (the old hub shrunk the word to 22px — BELOW the hard floor; the
-    // diagram's centerpiece word now measures ~210px against a 222px chord)
-    ctx.arc(hx, hy, 124, 0, Math.PI * 2);
+    // FLAW FIX ("hub chord-fit text drops to the 26px floor — below the
+    // 34px label floor the code itself mandates"): the hub grows to r=140
+    // (chord ~270px at the word's band) — GOVERNANCE ships AT the label
+    // floor with no shrink loop at all.
+    ctx.arc(hx, hy, 140, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = rgba(PALETTE.upVivid, 0.85);
     ctx.lineWidth = 4;
@@ -877,14 +981,7 @@ export function stressTestScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    // R9: fixed at the floor (the word measures 240px against the 246px
-    // chord of the r=124 hub), with a chord-fitting safety shrink (floor 26)
-    let gs = LABEL_FLOOR;
-    ctx.font = `700 ${gs}px ${FONT_UI}`;
-    while (ctx.measureText('GOVERNANCE').width > 242 && gs > 26) {
-      gs -= 2;
-      ctx.font = `700 ${gs}px ${FONT_UI}`;
-    }
+    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.fillText('GOVERNANCE', hx, hy - 16);
     ctx.fillStyle = PALETTE.upVivid;
     // R9: the subtitle joins the label floor (the r=124 hub's chords hold
@@ -902,19 +999,34 @@ export function stressTestScene(g: SceneCtx): void {
     // half under the slab border — now 34px ink, fully inside)
     layers.forEach((L, i) => {
       const a = -Math.PI / 2 + (i * Math.PI) / 2;
-      const lx = hx + Math.cos(a) * 280;
-      const ly = hy + Math.sin(a) * 170;
-      // connector
-      ctx.strokeStyle = rgba(PALETTE.inkFaint, 0.55);
-      ctx.lineWidth = 3;
-      ctx.setLineDash([8, 8]);
+      const lx = hx + Math.cos(a) * 300;
+      const ly = hy + Math.sin(a) * 182;
+      // connector — FLAW FIX ("connectors invisible or near-invisible — the
+      // 'connected layers' concept doesn't actually read"): the inkFaint
+      // 3px dashed hairlines read as decoration; the connectors now draw
+      // in the system's OWN connector ink (champagne, 4px, solid, with
+      // terminal dots) — the four slabs visibly PLUG INTO the hub.
+      // FLAW FIX round 2 ("JURISDICTION and PROTECTION have no visible
+      // connectors"): the connector previously ended at the slab CENTER —
+      // the slab's own body covered the line's whole terminal run on the
+      // top/bottom slabs. The line now terminates at the slab's NEAR EDGE
+      // (with the terminal dot ON the edge, visible at the feed).
+      const endX = lx - Math.cos(a) * 126;
+      const endY = ly - Math.sin(a) * 50;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.72);
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      // R9: hub radius 88 -> 112 (GOVERNANCE at the label floor) — the
+      // R9: hub radius 140 (GOVERNANCE at the label floor) — the
       // connectors start at the new edge
-      ctx.moveTo(hx + Math.cos(a) * 136, hy + Math.sin(a) * 136);
-      ctx.lineTo(lx, ly);
+      ctx.moveTo(hx + Math.cos(a) * 152, hy + Math.sin(a) * 152);
+      ctx.lineTo(endX, endY);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.fillStyle = rgba(PALETTE.gold, 0.85);
+      for (const tip of [[hx + Math.cos(a) * 152, hy + Math.sin(a) * 152], [endX, endY]]) {
+        ctx.beginPath();
+        ctx.arc(tip[0], tip[1], 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
       // the slab
       ctx.fillStyle = rgba('#1B2A45', 0.92);
       roundRect(ctx, lx - 120, ly - 44, 240, 88, 12);
@@ -932,7 +1044,7 @@ export function stressTestScene(g: SceneCtx): void {
       registerRect(`stress:slab${i}`, lx - 120, ly - 44, 240, 88);
     });
     ctx.restore();
-    registerRect('stress:hub', hx - 88, hy - 88, 176, 176);
+    registerRect('stress:hub', hx - 140, hy - 140, 280, 280);
   }
 
   // the shocks land — one at a time, copper rings + chips
@@ -1146,8 +1258,10 @@ export function exposureMapScene(g: SceneCtx): void {
     ctx.lineTo(mx + mw - 36, my + 82);
     ctx.stroke();
     // the list rows — each with a tick box
+    // U5 (Part 3 — entrance compression): rows gate t-500-i·165 (was
+    // t-900-i·330) — the sheet's list completes by ~1.9s instead of 3.1s.
     MAP_ROWS.forEach((R, i) => {
-      const rp = clamp01((t - 900 - i * 330) / 560);
+      const rp = clamp01((t - 500 - i * 165) / 560);
       if (rp <= 0) return;
       const ry = my + 118 + i * 46;
       ctx.globalAlpha = mp * rp;
@@ -1172,7 +1286,9 @@ export function exposureMapScene(g: SceneCtx): void {
     // the combined scenario footer on the sheet — anchored to the sheet's
     // own bottom edge (the block grows UPWARD, so no wrap count can ever
     // clip its tail at the paper edge)
-    const fp2 = clamp01((t - 3100) / 620);
+    // U5: 3100 -> 1500 (the report's own concrete number) — the combined
+    // scenario lands with the list, not 3s of quiet sheet.
+    const fp2 = clamp01((t - 1500) / 620);
     if (fp2 > 0) {
       ctx.globalAlpha = mp * fp2;
       ctx.fillStyle = '#1F2A40';
@@ -1199,7 +1315,9 @@ export function exposureMapScene(g: SceneCtx): void {
   // the four layers + governance mini-diagram at right — S5 fix ("the
   // minis column and the host's arm collide"): the column widens for the
   // label floor and parks clear of the host corridor
-  const miniP = clamp01((t - 2000) / 760);
+  // U5: 2000 -> 1000 — the right column lands with the sheet's list, not
+  // two seconds after it.
+  const miniP = clamp01((t - 1000) / 760);
   if (miniP > 0) {
     const dx = W * 0.615, dy = H * 0.15, dw = W * 0.155; // review fix 3: the column rides higher — the approach arm passes under with clearance
     ctx.save();
@@ -1208,10 +1326,20 @@ export function exposureMapScene(g: SceneCtx): void {
     // review fix: the column compacts (86 → 72 pitch, 64px rows) and rides
     // higher — the host's approach arm to the sheet's corner passes UNDER
     // the column with clearance at every box
+    // U2e (Part 3 F-01-class — "CUSTODY & COUNTERPARTIES overflows its chip
+    // plate... the word extends past both left and right borders — hard
+    // failure"): the mini labels shrink-fit their plate (floor 28 — the
+    // report's own chip-floor for these plates) BEFORE the wrap, so the
+    // longest word ('COUNTERPARTIES') can never print past its borders.
     minis.forEach((M, i) => {
-      // R9: the sub-chips join the label floor (30 -> 34): the chip grows
-      // 64 -> 82 and the column pitch 72 -> 88 so every wrapped label
-      // holds both lines INSIDE the plate (the wrapText law, not a shrink)
+      let ms2 = LABEL_FLOOR;
+      ctx.font = `600 ${ms2}px ${FONT_UI}`;
+      let longest = Math.max(...M.split(' ').map((w) => ctx.measureText(w).width));
+      while (longest > dw - 28 && ms2 > 28) {
+        ms2 -= 1;
+        ctx.font = `600 ${ms2}px ${FONT_UI}`;
+        longest = Math.max(...M.split(' ').map((w) => ctx.measureText(w).width));
+      }
       const my2 = dy + i * 88;
       ctx.fillStyle = rgba('#1B2A45', 0.92);
       roundRect(ctx, dx, my2, dw, 82, 12);
@@ -1221,17 +1349,19 @@ export function exposureMapScene(g: SceneCtx): void {
       roundRect(ctx, dx, my2, dw, 82, 12);
       ctx.stroke();
       ctx.fillStyle = PALETTE.ink;
-      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const ml = wrapText(ctx, M, dw - 20, LABEL_FLOOR, 600);
+      const ml = wrapText(ctx, M, dw - 20, ms2, 600);
       ml.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, my2 + 41 - (ml.length - 1) * 18 + li * 36));
       registerRect(`map:mini${i}`, dx, my2, dw, 82);
     });
-    // the governance connector — R9: follows the mini column's new pitch
-    // (72 -> 88) so it never plates the LIQUIDITY chip (vision-verified
-    // overlap at the old offset)
-    const gy = dy + 4 * 88 + 6;
+    // the governance connector — R9: follows the mini column's pitch
+    // FLAW FIX ("the pointing arm clips into the LIQUIDITY chip"): the
+    // governance plate drops its own 38px lower — the presenter's arm to
+    // the sheet threads the WIDENED clear corridor between the LIQUIDITY
+    // chip (bottom 508) and the governance plate (top 562) at every
+    // camera state, touching neither (the U3 clear-air rule, vertically).
+    const gy = dy + 4 * 88 + 44;
     ctx.fillStyle = rgba(PALETTE.upVivid, 0.2);
     roundRect(ctx, dx, gy, dw, 62, 12);
     ctx.fill();
@@ -1276,14 +1406,17 @@ export function exposureMapScene(g: SceneCtx): void {
     }
   }
 
+  // U3 (Part 3 — THE SYNC RULE + CLEAR-AIR CONTACT): the sheet's far edge
+  // sat OUTSIDE the arm's reach from this station — the degraded honest
+  // point landed INSIDE the LIQUIDITY mini chip (guard-caught 52px deep —
+  // the audit's own "the pointing arm clips into the LIQUIDITY chip").
+  // The contact verb now lands on the mini column's NEAR (right) edge at
+  // the CUSTODY chip's row — the framework layer the caption names —
+  // declared as the designed touch; the arm crosses nothing.
+  declareHostContact('map:mini0', 'map:mini1', 'map:mini2', 'map:mini3');
   sideHost(g, W * 0.84, {
     gesture: s.saveCard ? 'pointL' : 'present', seed: 78, rig: 1.45, faceDir: 'left', // UP-7: 0.86 cropped the figure at the frame edge under the exit camera
-    // R1(b): the exposure-map sheet is the film's other highest-stakes
-    // beat — the fingertip lands ON the sheet (touch mode)
-    // R1(b) + U1c: the fingertip lands ON the sheet's near-border (10px
-    // outside, crossing the edge) — never inside the footer block it used
-    // to plate. The approach passes UNDER the mini column, clear of its boxes.
-    contact: { x: mx + mw + 10, y: my + mh * 0.78, hand: 'point' },
+    contact: { x: W * 0.615 + W * 0.155 + 12, y: H * 0.15 + 88 + 41, hand: 'point' },
   });
   registerHeroObject(g.s.sceneKey, 'exposure-map', mw, mh, W, H);
 }

@@ -3,7 +3,7 @@
  * film grain tile, soft vignette (bright edges), sparkle bursts, K motif glow.
  */
 
-import { clamp01, drift, easeOutCubic, hash01, hashRange, springTo } from './easing';
+import { clamp01, drift, easeOutBack, easeOutCubic, hash01, hashRange, springTo } from './easing';
 import { PALETTE, rgba, glowBlob, hexLerp } from './theme';
 import { AMP, K3D } from './perception';
 
@@ -674,15 +674,21 @@ export function subjectHalo(
   ctx.fill();
 }
 
-/** WR — THE SIGNATURE D (The Data Desk). Round-cap strokes from one
- *  letterform: a stem + one symmetric bowl swept top → bottom.
- *  R8a (critique S2 — ONE BRAND LETTER): the letterform read R while the
- *  watermark lockup said THE DATA DESK — two different brands in one
- *  frame. Same call contract the R construction shipped (x,y = optical
- *  centre, s = half-height, grow ramps stem → bowl), so every call site —
- *  wipes, watermarks, chapter cards, the monolith — re-brands without
- *  touching scene code. The bowl grows downward with its ramp: the
- *  letter visibly FORMS as it arrives. */
+/** WR — THE SIGNATURE R (Wealth Resilience). Round-cap strokes from one
+ *  letterform: a stem + one symmetric bowl swept top → waist + a kicked
+ *  diagonal leg from the bowl's junction to the baseline.
+ *  U2d (Part 3 F-01 — ONE LETTER, ONE BRAND): the film shipped three
+ *  different brand letters — the extruded plate letter read as a giant
+ *  "K"/"D" hybrid, the watermark drew its own bespoke D, and the code
+ *  comments called it an "R monogram". The kicked leg is RESTORED (it
+ *  existed in the R construction and was dropped when the bowl was
+ *  re-keyed): the letterform now reads as an R at every scale — the
+ *  brand plate, the watermark, the end screen and every wipe/card all
+ *  draw THIS path, one glyph forever.
+ *  Same call contract as ever (x,y = optical centre, s = half-height,
+ *  grow ramps stem → bowl → leg), so every call site — wipes, watermarks,
+ *  chapter cards, the monolith — re-brands without touching scene code.
+ *  The letter visibly FORMS as it arrives: stem, bowl, then the kick. */
 export function drawK(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -699,18 +705,31 @@ export function drawK(
   ctx.lineJoin = 'round';
   const stem = Math.min(1, grow * 2);
   const bowl = clamp01(grow * 2 - 0.6);
+  const leg = clamp01(grow * 2 - 1);
   // stem
   ctx.beginPath();
   ctx.moveTo(x, y - s * stem);
   ctx.lineTo(x, y + s * stem);
   ctx.stroke();
   // bowl — one continuous sweep: stem top, out to the waist, back to
-  // the stem base. Two mirrored quadratics, symmetric about the waist.
+  // the stem at the waist junction (the R's bowl returns mid-stem, not
+  // to the base — that return is what separates the R from the D).
   if (bowl > 0) {
     ctx.beginPath();
     ctx.moveTo(x, y - s * bowl);
     ctx.quadraticCurveTo(x + s * 1.34 * bowl, y - s * 1.00 * bowl, x + s * 1.06 * bowl, y - s * 0.02 * bowl);
-    ctx.quadraticCurveTo(x + s * 1.34 * bowl, y + s * 0.96 * bowl, x, y + s * bowl);
+    ctx.quadraticCurveTo(x + s * 1.22 * bowl, y + s * 0.60 * bowl, x, y + s * 0.18 * bowl);
+    ctx.stroke();
+  }
+  // the kicked leg — VERIFICATION FIX (the independent review read the R as
+  // "a D-shaped bowl plus a detached diagonal leg"): the leg now STARTS ON
+  // THE STEM at the bowl's own junction point (all three strokes share one
+  // junction — the letter reads as one drawn R, never a D with a stuck-on
+  // leg), and grows outward from the junction as its ramp rises.
+  if (leg > 0) {
+    ctx.beginPath();
+    ctx.moveTo(x, y + s * 0.18);
+    ctx.lineTo(x + s * 1.30 * leg, y + s * 0.98 * leg);
     ctx.stroke();
   }
   ctx.restore();
@@ -884,12 +903,14 @@ export function drawK3D(
   ctx.rotate(wPh * AMP.kWobbleDeg * Math.PI / 180);
   ctx.translate(-x, -pivY);
   // the TRUE extrusion — AUDIT-ROUND-2 (fix 16): ONE fixed depth axis for
-  // all strokes (down-left, K3D.axisDeg). R8a: the D extrudes as a stem
-  // wall + the bowl's offset copies (the R's kicked leg is gone with the
-  // letterform).
+  // all strokes (down-left, K3D.axisDeg). U2d: the R extrudes as a stem
+  // wall + the bowl's offset copies + the kicked leg's own wall (the
+  // letterform's three strokes, one axis).
   const stemF = Math.min(1, grow * 2);
   const upArm = clamp01(grow * 2 - 0.6); // the bowl's ramp (kept name: callers alias it)
-  const dnArm = 0; // R8a: no leg on the D — kept as 0 for the AO gate below
+  // U2d (F-01 — the R's kicked leg rides its own ramp): the leg draws after
+  // the bowl forms (grow 0.5 → 1) — the letter assembles stem → bowl → kick.
+  const dnArm = clamp01(grow * 2 - 1);
   // AUDIT-2 / D3: the extrusion deepens as the camera pushes (camState
   // .scale-1 rides the depth) — the letter's volume answers the lens.
   const depth = s * K3D.depthFrac * (0.9 + 0.1 * clamp01(grow)) * (0.85 + 0.15 * camState.scale);
@@ -990,8 +1011,13 @@ export function drawK3D(
   // walls (straight segments); the bowl carries its depth as an offset
   // deep-champagne copy under the face (the same offset-print grammar the
   // resting letter uses, deepened along the ONE fixed axis)
-  // R8a: the D extrudes the same way — stem wall + bowl offset copies.
+  // U2d: the kicked leg extrudes as its own wall (straight segment — the
+  // extrudeStroke fast path), and the AO core moves to the leg's junction
+  // with the bowl (the R's mass lives where three strokes meet).
   extrudeStroke(ctx, x, y - s * stemF, x, y + s * stemF, W_K, depth, colLit, colShadow, dAll);
+  if (dnArm > 0) {
+    extrudeStroke(ctx, x + s * 0.04 * dnArm, y + s * 0.20 * dnArm, x + s * 1.30 * dnArm, y + s * 0.98 * dnArm, W_K, depth, colLit, colShadow, dAll);
+  }
   if (upArm > 0) {
     // the bowl's depth wall — the full bowl path stroked at the depth
     // offset in the shadow tone, then again at half-offset (a stepped
@@ -1000,7 +1026,7 @@ export function drawK3D(
       ctx.beginPath();
       ctx.moveTo(x + ox, y - s * upArm);
       ctx.quadraticCurveTo(x + ox + s * 1.34 * upArm, y + oy - s * 1.00 * upArm, x + ox + s * 1.06 * upArm, y + oy - s * 0.02 * upArm);
-      ctx.quadraticCurveTo(x + ox + s * 1.34 * upArm, y + oy + s * 0.96 * upArm, x + ox, y + oy + s * upArm);
+      ctx.quadraticCurveTo(x + ox + s * 1.22 * upArm, y + oy + s * 0.60 * upArm, x + ox, y + oy + s * 0.18 * upArm);
     };
     ctx.strokeStyle = colShadow;
     ctx.lineWidth = W_K;
@@ -1012,9 +1038,9 @@ export function drawK3D(
     ctx.stroke();
     ctx.globalAlpha /= 0.6;
   }
-  // AO at the bowl's waist — the assembled-mass cue (R8a: the D's mass
-  // lives in its bowl, so the occlusion core rides the waist, not the
-  // old leg junction)
+  // AO at the bowl's waist — the assembled-mass cue (U2d: the R's mass
+  // lives in its bowl AND the leg junction — the occlusion core rides the
+  // waist, where the strokes assemble)
   if (upArm > 0.35 && dnArm >= 0) {
     const jx = x + s * 0.62;
     const jy = y;
@@ -1363,6 +1389,29 @@ export function microShake(t: number, t0: number, amp?: number): { dx: number; d
     dx: (hash01(f * 13.7 + 0.5) - 0.5) * a * 2 * decay,
     dy: (hash01(f * 29.3 + 5.5) - 0.5) * a * 2 * decay,
   };
+}
+
+/** U4 (Part 3 — THE STRIKE, the slam's missing animation principles): the
+ *  statement beats had a ring, a white flash and a micro-shake, but the
+ *  WORDS themselves only ever eased in — "a reveal, not a slam". This is
+ *  the strike every statement land now carries:
+ *    wind-up  — a 120ms recoil dip BEFORE the land (anticipation)
+ *    impact   — a 40ms, one-frame-wide blow-out to ~115% (squash/stretch)
+ *    settle   — a 620ms easeOutBack settle from ~92% (follow-through with
+ *               overshoot)
+ *  All three keyed to the caller's own land instant, so the ring, shake,
+ *  flash and STRIKE agree on one moment per scene. Deterministic, pure
+ *  function of (t, landAt) — scrub-safe. */
+export function strikeScale(
+  t: number,
+  landAt = 260
+): { recoil: number; impact: number; settle: number; scale: number } {
+  const wind = clamp01((t - (landAt - 180)) / 120);   // the dip, ending at the land
+  const land = clamp01((t - landAt) / 40);            // the impact frame
+  const recoil = Math.sin(wind * Math.PI) * -0.06;    // 6% under-scale (the pull-back)
+  const impact = Math.sin(land * Math.PI) * 0.15;     // 15% over-scale, one frame wide
+  const settle = easeOutBack(clamp01((t - landAt) / 620)) * 0.14;
+  return { recoil, impact, settle, scale: 0.92 + recoil + impact + settle };
 }
 
 /** Impact ring — an expanding gold ring from the numeral, ~520ms, decaying

@@ -141,7 +141,14 @@ const CHAPTER_TONES: Array<'up' | 'down' | 'gold' | 'neutral'> = [
  *                 X-rayed the COMBINED STRESS footer), the host the right
  */
 const CHAPTER_ACCENT_SIDE: Array<'left' | 'right' | 'none'> = [
-  'right', 'none', 'left', 'none', 'none', 'none',
+  // U8b companion: the cold open's first beat is now the OWNED ≠ ACCESSIBLE
+  // slam — the bigText frame owns the top band (the four-layer rail), the
+  // statement center and the count host's right column: both corners carry
+  // content, so ch1 skips the corner garnish entirely (chrome never fights
+  // content). This also retires the "translucent giant glyph in limbo — too
+  // faint to be a focal element, too large to ignore" the audit read on the
+  // face-shot beat (the glyph no longer fires on any ch1 frame).
+  'none', 'none', 'left', 'none', 'none', 'none',
 ];
 
 interface Group {

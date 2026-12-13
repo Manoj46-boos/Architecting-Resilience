@@ -1,4 +1,4 @@
-import { chapterAccent, drawK3D } from './effects';
+import { chapterAccent, drawK3D, drawK } from './effects';
 /**
  * On-screen text system: karaoke captions synced to word timings,
  * chapter transition cards, corner watermark, thin gold progress bar.
@@ -498,7 +498,11 @@ export function drawChapterCard(
   // carries committed mass at the feed.
   {
     const total = 4; // the film's chapter count (the card's own structure)
-    const mapY = H * 0.76;
+    // FLAW FIX ("chapter map numerals sit at y=820 inside the caption band
+    // during the 0.9s card"): the map lifts 0.76H → 0.72H — the numerals'
+    // ink (758-788) clears the caption pill's 40px clearance band (824+)
+    // while the card lasts, and keeps the bottom band committed.
+    const mapY = H * 0.72;
     setFont(ctx, 44, 700, FONT_DISPLAY);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
@@ -536,25 +540,17 @@ export function drawChapterCard(
   const kicker = `CHAPTER ${String(index).padStart(2, '0')}`;
   const kw = ctx.measureText(kicker).width;
   ctx.fillText(kicker, W / 2, H * 0.485);
-  // D-10 (100-judge dossier): the chapter's ACCENT OBJECT — the brand D
-  // mark flanks the kicker, so the transition carries the film's owned
-  // object instead of type alone (the panel's "add the chapter accent" fix;
+  // D-10 (100-judge dossier): the chapter's ACCENT OBJECT — the brand mark
+  // flanks the kicker, so the transition carries the film's owned object
+  // instead of type alone (the panel's "add the chapter accent" fix;
   // paired with the ghost numeral deepened 0.30 → 0.42).
-  // R8a: the flanks match the lockup's D (The Data Desk) — stem + bowl.
+  // U2d (F-01 — ONE LETTER, ONE BRAND): the flanks drew their own bespoke
+  // D path — a THIRD construction of the mark. They now draw the shared R
+  // letterform (drawK), the same glyph the watermark and brand plate ship.
   const kY = H * 0.485;
   for (const side of [-1, 1]) {
     const kx = W / 2 + side * (kw / 2 + 40);
-    ctx.save();
-    ctx.strokeStyle = PALETTE.gold;
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(kx - 7, kY - 12); ctx.lineTo(kx - 7, kY + 12);
-    ctx.moveTo(kx - 7, kY - 12);
-    ctx.quadraticCurveTo(kx + 8, kY - 11.5, kx + 7, kY);
-    ctx.quadraticCurveTo(kx + 8, kY + 11.5, kx - 7, kY + 12);
-    ctx.stroke();
-    ctx.restore();
+    drawK(ctx, kx, kY, 12, 5, PALETTE.gold, 1);
   }
   // title — v4 (audit §4.3): serif like every scene headline; one family
   // policy for scene titles kills the “brand switches voice” note
@@ -726,19 +722,14 @@ export function drawWatermark(
 ): void {
   ctx.save();
   ctx.globalAlpha = alpha;
-  // R8a: small champagne D mark (The Data Desk) — stem + symmetric bowl,
-  // the same letterform the wipes/cards/monogram ship (ONE brand letter)
+  // U2d (Part 3 F-01/F-07 — ONE LETTER, ONE BRAND): the watermark drew its
+  // own bespoke D path while the brand plate extruded a different glyph —
+  // the audit read the corner mark as "a typo, not a logo". The mark is
+  // now the SAME R letterform the brand plate, wipes and end screen draw
+  // (effects.drawK — the one glyph), larger and at full gold so the
+  // lockup reads as a logo at the phone gate, not a rendering error.
   ctx.translate(58, 52);
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(0, -13);
-  ctx.lineTo(0, 13);
-  ctx.moveTo(0, -13);
-  ctx.quadraticCurveTo(15, -12.5, 13.5, 0);
-  ctx.quadraticCurveTo(15, 12.5, 0, 13);
-  ctx.stroke();
+  drawK(ctx, 0, 0, 16, 6, PALETTE.gold, 1);
   setFont(ctx, TYPE_FLOOR, 600); // v9 (D-07): TYPE_FLOOR 24→28, now enforced
   // B7 (market review — THE WATERMARK MUST CARRY THE BRAND): the inkSoft
   // 0.9 face dropped the lockup under the transcode's chroma floor — sub-
@@ -747,7 +738,7 @@ export function drawWatermark(
   ctx.fillStyle = rgba(PALETTE.ink, 0.92);
   ctx.textAlign = 'left';
   const wn = channelName.toUpperCase();
-  ctx.fillText(wn, 24, 8);
+  ctx.fillText(wn, 30, 8);
   // measure while the watermark face is still active (after restore the
   // font is whatever the caller last set — PANEL-10 caught this)
   const tw = ctx.measureText(wn).width;
@@ -755,14 +746,15 @@ export function drawWatermark(
   // PANEL-10 (guard v2): the watermark is FIXED furniture — it never rides
   // the camera, so scene content that the camera lifts or pushes into its
   // band (the fundSplit title under the ch6 rise did exactly that) is a
-  // plating defect the pill-only guard could not see. Measured band: K mark
-  // x 46..75, y 39..65; caps-height text from x≈82 (translate 58+24).
+  // plating defect the pill-only guard could not see. Measured band: the R
+  // mark x 50..79 (drawK at s=16, bowl+leg out to +21), y 36..68; caps-height
+  // text from x≈88 (translate 58 + 30).
   // PHASE-3: the band's width followed the old 92+tw estimate — 50px of
   // empty rect past the drawn text end (82+tw). The trailing phantom edge
   // plated the 2.65 figure's dome apex on two walk beats (11 sweep
   // violations while the drawn head cleared the glyphs). The band now ends
-  // at the drawn ink: 42 + tw.
-  registerFixed('watermark', 40, 30, Math.max(240, 42 + tw), 46);
+  // at the drawn ink: 48 + tw.
+  registerFixed('watermark', 40, 30, Math.max(240, 48 + tw), 46);
   void W;
 }
 
