@@ -205,6 +205,19 @@ export const M = {
  */
 export const CAPTION_ZONE_TOP = 800;
 
+/**
+ * A-3/A-11/B-w4/UP-2.3 (the clearance law, institutionalized): the film's
+ * bottom-anchored reading elements rode 5-8px clear of the caption band at
+ * rest against a documented ±30px camera drift — a CLASS of near-kisses,
+ * not instances. The single law: no bottom-anchored reading element
+ * (plate, chip, text row) parks lower than CAPTION_ZONE_TOP −
+ * CAPTION_CLEARANCE. 64px = the 40px habit + the documented drift budget
+ * + air, enforced by the guard's captionClearance pass (the constant lives
+ * in collision.ts — this module imports collision, not the reverse — and
+ * is re-exported here as the design-system home of the law).
+ */
+export { CAPTION_CLEARANCE } from './collision';
+
 /** rgba() helper: pass a #rrggbb color and alpha. */
 export function rgba(hex: string, a: number): string {
   const h = hex.replace('#', '');

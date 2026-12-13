@@ -25,6 +25,9 @@ import { drawStickmanV2, talkAt } from './stickman-v2';
 import { Stickman, POSES, blendPose, nodPulse, accentPulse, launchPulse, walkIn, take, heroTake } from './stickman';
 import { sourceTag, sceneTitle, wrapText, countUp } from './charts';
 import { reactionAt, reactionStart, declareOnScreenHeadline } from './scene-context';
+// B-w2: the briefcase request resolves through the PROP LEDGER like every
+// other character prop — scene-props.ts is the single source of truth.
+import { resolveProp } from './scene-props';
 import { AMP } from './perception';
 import { clamp } from './easing';
 
@@ -210,7 +213,17 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     const from = faceDir === 'left' ? px + 700 : px - 700;
     const w = walkIn(walkClock, from, px, 1100, POSES[gesture] ?? POSES.present, rig, seed + 1.7);
     px = w.x;
-    walkPhase = w.phase;
+    // B-w1 (the gliding-entrance class): walkIn returns the WHOLE walk — the
+    // keyed-stride pose with the launch lean, the settle cascade and the
+    // arrival blend INTO this scene's own gesture — and sideHost kept only
+    // its x and phase. The figure crossed the floor on a standing presenter
+    // pose while every stride-coupled system (foot-plant dust, scarf wave
+    // ×1.8, plant squash, head drag) fired on the phase — a body gliding in
+    // a frozen stance, the exact read U3b's runway was built to kill. The
+    // certified scenes-host grammar (scenes-host.ts, the editorial walk)
+    // applies: the walk pose owns the body while it walks, the gesture
+    // cycle takes over at the plant. Pure f(walkClock) — scrub-safe.
+    if (w.walking) { pose = w.pose; walkPhase = w.phase; }
   }
   const alpha = 0.85 + 0.15 * clamp01(g.sceneT / 180);
   // UPGRADE-D (the report's own "head yaw ... chase the datum" line, which
@@ -226,6 +239,18 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     );
   }
   const look = lookChase !== undefined ? clamp(lookChase, -1, 1) : (faceDir === 'left' ? -0.35 : 0.35);
+  // B-w2 (the un-ledgered commuter prop): the R6 banker-case inheritance
+  // fired a briefcase on EVERY walk entrance, bypassing the PROP LEDGER
+  // (scene-props.ts Phase 1: "commuter capital — WORK chapters only"; the
+  // frame-05 defect was "a commuter prop in a boardroom moment"). No WR
+  // sceneKey is in the briefcase ledger, and the wealth chapter is the
+  // film's boardroom — its presenter presents. The two explicit opt-outs
+  // (currencyMatch, caseFile) already ruled the case clutter at the feed;
+  // the request now resolves through resolveProp for every scene: denied
+  // here BY THE LAW and logged in the usage registry, and a future scene
+  // that wants the banker case adds one sceneKey to PROP_LEDGER — one
+  // line, one law, no more silent bypasses.
+  const caseReq = briefcase ?? (walk || undefined);
   drawStickmanV2(ctx, px, groundY, rig, g.t, {
     pose, alpha, look,
     scarf: true, hostBody: true, parallax: true,
@@ -248,7 +273,7 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     sceneT: g.sceneT,
     prop, holdCardData: propData,
     contact: contact2, pointAt: pointAt2,
-    briefcase: briefcase ?? (walk || undefined), // R6: the case rides the far hand on walk entrances
+    briefcase: caseReq === undefined ? undefined : resolveProp(g.s.sceneKey, 'briefcase', caseReq), // B-w2: R6's case rides the far hand — the ledger decides where
     subject: true, figureTag: `${g.s.sceneKey}-host`,
   }, seed);
   registerFigure(g.s.sceneKey, `${g.s.sceneKey}-host`, 'participant', rig, H, true); // WR: the contact verb always fires
@@ -295,10 +320,18 @@ export function qChip(
   const tw2 = ctx.measureText(text).width;
   const cw = w ?? tw2 + 96;
   const cx = align === 'center' ? x - cw / 2 : x;
-  // F15 (Part 2 — shared registry ids): the id now carries the plate's y, so
-  // two chips whose copy shares a 14-char prefix ("NOT AUTOMATICALLY …")
-  // never collide as one registry entry again.
-  registerRect(`qchip:${text.slice(0, 14)}@${Math.round(y)}`, cx, y, cw, chipH);
+  // F15 (Part 2 — shared registry ids): the id carries the plate's y, so two
+  // chips whose copy shares a 14-char prefix never collide as one entry.
+  // B-w7 (the pair F15 missed): legitLine's verdict chips — "NOT
+  // AUTOMATICALLY INVALID" and "NOT AUTOMATICALLY SAFE AT YEAR TEN", both
+  // at y 500 — STILL merged: prefix@y is not unique when the prefix is
+  // shared AND the row is shared, the pair exempted itself as one id in
+  // declareHostContact, and the guard could never tell the two plates
+  // apart. The id now carries the FULL copy plus y — unique by
+  // construction (the same text at the same y IS the same chip), and a
+  // chip that moves re-anchors instead of re-merging. The two call sites
+  // that name chips by id are updated to the full-copy ids.
+  registerRect(`qchip:${text}@${Math.round(y)}`, cx, y, cw, chipH);
   // U3c: a landing chip — the settle drop + easeOutBack overshoot the repo's
   // best scenes already ship, standardized. The transform's pivot is the
   // chip's own plate center, so the land never shifts the rest position.
@@ -338,10 +371,14 @@ export function qChip(
 
 /** The section kicker — a small-caps champagne eyebrow that sits INLINE
  *  with the fixed channel watermark (the breadcrumb lockup:
- *  [R mark · CHANNEL] — SECTION). The y argument is kept for API
- *  compatibility; the draw parks on the watermark's own baseline band so
- *  the camera drift can never push the two together. */
-export function wrKicker(ctx: CanvasRenderingContext2D, text: string, _x: number, _y: number, t: number): void {
+ *  [R mark · CHANNEL] — SECTION). The draw parks on the watermark's own
+ *  baseline band so the camera drift can never push the two together.
+ *  B-w6 (signature rot — the same law the statement bg's B-t6 cleanup
+ *  applied): the x/y parameters were never read, yet all 23 call sites
+ *  kept passing W·0.07, H·0.152 as if they positioned the kicker — dead
+ *  numbers future editors mis-tune. The params are deleted; the call
+ *  sites pass (ctx, text, t). */
+export function wrKicker(ctx: CanvasRenderingContext2D, text: string, t: number): void {
   const a = clamp01((t - 120) / 400);
   if (a <= 0) return;
   ctx.save();
@@ -738,7 +775,7 @@ export function fourLayersScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   // S5/window-prop fix: the room window grazed pillar IV — furniture off
   wrBg(g, 'up', false);
-  wrKicker(ctx, 'FOUR CONTROLLABLE LAYERS', W * 0.07, H * 0.135, t);
+  wrKicker(ctx, 'FOUR CONTROLLABLE LAYERS', t);
 
   // FLAW FIX (render-time edge graze, guard-caught 14px on pillar I under
   // the entrance camera push): the pillar run pulls in (0.07W -> 0.083W,
@@ -862,7 +899,7 @@ const COLUMN_DEFS = [
 export function threeColumnsScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'up');
-  wrKicker(ctx, 'SEPARATE THREE QUESTIONS', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'SEPARATE THREE QUESTIONS', t);
 
   // the asset card on top
   const asset =
@@ -1007,8 +1044,10 @@ export function currencyMatchScene(g: SceneCtx): void {
   // U3: the verdict chips are the DECLARED presentation surface (the
   // presenter's hand spans onto the mismatch verdict's band as he
   // presents the pair).
-  declareHostContact('qchip:A DIFFERENT PR@534', 'qchip:MISMATCH@534', 'qchip:MATCHED@221');
-  wrKicker(ctx, 'MATCH THE CURRENCY TO THE OBLIGATION', W * 0.07, H * 0.152, t);
+  // B-w7: the verdict chips declare by their FULL-copy ids (the old 14-char
+  // prefix ids could merge pairs — see qChip's registry note).
+  declareHostContact('qchip:A DIFFERENT PROBLEM@534', 'qchip:MISMATCH@534', 'qchip:MATCHED@221');
+  wrKicker(ctx, 'MATCH THE CURRENCY TO THE OBLIGATION', t);
 
   const panels = [
     {
@@ -1106,7 +1145,7 @@ export function currencyMatchScene(g: SceneCtx): void {
 export function complianceStackScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'down');
-  wrKicker(ctx, 'FOR AMERICANS: DIVERSIFICATION IS NOT THE END OF U.S. TAX OBLIGATIONS', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'FOR AMERICANS: DIVERSIFICATION IS NOT THE END OF U.S. TAX OBLIGATIONS', t);
 
   const docs = [
     {
@@ -1191,9 +1230,14 @@ export function complianceStackScene(g: SceneCtx): void {
 
   // F14 (U1b): the tag rode y=1002 — inside the caption pill's band.
   // FLAW FIX (Part 2 — the tag at 864 grazed the pill zone's own clearance
-  // band): the baseline lifts to 812 so the tag's ink (788-820) clears the
-  // 1-row pill's clearance band (824-864) entirely.
-  sourceTag(ctx, W, (g.s as { source?: string }).source, 812);
+  // band): the baseline lifted to 812 — but the long compliance source
+  // plate reaches x ~517-1830, straight through the presenter's hip
+  // corridor (0.86W), and the sweep convicted the host band plating it
+  // 20-22px at the camera extremes (B-w4 companion). The tag joins the
+  // below-pill precedent (barsCompare, caseFile — H-60): the theme's own
+  // sanctioned gap, clear of the pill, the host and the progress bar at
+  // every certified camera state.
+  sourceTag(ctx, W, (g.s as { source?: string }).source, H - 60);
   sideHost(g, W * 0.86, {
     gesture: 'present', seed: 17, rig: 1.45, faceDir: 'left',
     // R1: the near hand points at the document run's near edge
@@ -1212,7 +1256,7 @@ export function vccUmbrellaScene(g: SceneCtx): void {
   // note declares into the on-screen-headline registry so the pill stands
   // down while the frame already carries the words.
   declareOnScreenHeadline('VARIABLE CAPITAL COMPANY a regulated fund structure with management, governance and compliance');
-  wrKicker(ctx, 'SINGAPORE · EVALUATE STRUCTURES BY FUNCTION', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'SINGAPORE · EVALUATE STRUCTURES BY FUNCTION', t);
 
   const ux = W * 0.40, uy = H * 0.20;
   // the umbrella canopy — a champagne dome over the sub-funds

@@ -6,7 +6,7 @@
  */
 
 import { clamp, clamp01, easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic, hash01, hashStr, lerp, seamArrival, springTo, settleSquash } from './easing';
-import { PALETTE, TONE, card, chip, chipWidth, rgba, roundRect, setFont, paintBg, glowBlob, scenePlate, chapterFamily, CAPTION_ZONE_TOP, TYPE_FLOOR, LABEL_FLOOR, FONT_DISPLAY, toneRoom, deskRule, valuePlaneFor, roomFill, setRoomLook, roomInk, LAB_PLATE } from './theme';
+import { PALETTE, TONE, card, chip, chipWidth, rgba, roundRect, setFont, paintBg, glowBlob, scenePlate, chapterFamily, CAPTION_ZONE_TOP, CAPTION_CLEARANCE, TYPE_FLOOR, LABEL_FLOOR, FONT_DISPLAY, toneRoom, deskRule, valuePlaneFor, roomFill, setRoomLook, roomInk, LAB_PLATE } from './theme';
 import { bokehField, kMotifs, lightRays, drawK, drawK3D, sparkles, hazeBands, impactRing, microShake, depthShift } from './effects';
 import { SceneCtx } from './scene-context';
 import { REACTIONS, reactionAt, reactionStart } from './scene-context';
@@ -1792,23 +1792,34 @@ export function barsCompareScene(g: SceneCtx): void {
       const fx = W * 0.20;
       // PANEL-9 R7k (flip counter plated by the caption pill): was H*0.7
       // (756..886) — its label/tag baselines (814/848) sat behind the
-      // two-row pill (top ≈796). H*0.60 keeps the whole card (648..778)
-      // above CAPTION_ZONE_TOP, 9px under the last bar row.
+      // two-row pill (top ≈796). H*0.60 keeps the card above CAPTION_ZONE_TOP,
+      // 9px under the last bar row.
+      // B-w4 (the caption-clearance law, scene side): the 130px card's bottom
+      // (778) rode 18px clear of the 2-row pill at rest and 46px INTO the
+      // widened 64px band — the near-kiss class UP-2.3 made law. The card
+      // keeps its station and gap (fy H*0.60, 8.8px under the last bar row)
+      // and compresses 130 → 116 (the big number's band tightens with it):
+      // bottom 764, 36px clear of the zone even at the full ±30px drift. The
+      // plate joins the guard's registry so the law asserts it from now on,
+      // and the scene joins the 1-row caption class (director.ts) — its
+      // bottom content owns into the 796 band at the camera extremes, the
+      // same class productLayers' ONE BALANCE chip entered.
       const fy = H * 0.6;
-      card(ctx, fx, fy, 640, 130, { r: 26 });
+      registerRect('bars:flip', fx, fy, 640, 116);
+      card(ctx, fx, fy, 640, 116, { r: 26 });
       setFont(ctx, 62, 700);
       ctx.fillStyle = PALETTE.down;
       ctx.textAlign = 'left';
       const from = fc.from as number;
       const to = fc.to as number;
       const v = lerp(from, to, easeInOutCubic(ap));
-      ctx.fillText(`${v.toFixed(0)}%`, fx + 40, fy + 82);
+      ctx.fillText(`${v.toFixed(0)}%`, fx + 40, fy + 76);
       setFont(ctx, 34, 600);
       ctx.fillStyle = PALETTE.inkSoft;
-      ctx.fillText(fc.label, fx + 210, fy + 58);
+      ctx.fillText(fc.label, fx + 210, fy + 52);
       setFont(ctx, TYPE_FLOOR, 600); // v9 (D-07): 24→28 floor (flip-counter tag)
       ctx.fillStyle = PALETTE.goldDeep;
-      ctx.fillText(fc.tag, fx + 210, fy + 92);
+      ctx.fillText(fc.tag, fx + 210, fy + 84);
       ctx.restore();
     }
   }
@@ -1829,7 +1840,14 @@ export function barsCompareScene(g: SceneCtx): void {
       const cx = W / 2 - tw / 2 - 28;
       // v3 (panel P0-2): was H-190 (y≈890) — inside the caption pill band,
       // which covered it. Anchor ≥70px above CAPTION_ZONE_TOP (chip h≈56).
-      const cy = ((CAPTION_ZONE_TOP - 70) / 1080) * H;
+      // B-w4 (the caption-clearance law, scene side): the 70px anchor put the
+      // chip's bottom at 786 — 10px clear of the 2-row pill at rest, 54px
+      // into the widened 64px band. The anchor now derives from the law
+      // itself — CAPTION_ZONE_TOP − CAPTION_CLEARANCE − 58 (chip height + 2)
+      // — so the plate ends at 678..734, 66px clear of the pill's envelope
+      // even at the full ±30px drift. One constant, every scene that copies
+      // this grammar.
+      const cy = ((CAPTION_ZONE_TOP - CAPTION_CLEARANCE - 58) / 1080) * H;
       registerRect('barsCompare:rememberChip', cx, cy, tw + 56, 56);
       ctx.fillStyle = PALETTE.goldWash;
       roundRect(ctx, cx, cy, tw + 56, 56, 28);
@@ -3809,7 +3827,13 @@ export function statCardsScene(g: SceneCtx): void {
   const hx0 = 200;
   const hy0 = H * 0.22;
   const hw = 1120;
-  const hh = 400;
+  // B-w4 (the caption-clearance law, scene side): the hero plate shortens
+  // 400 → 380 so the demoted chip row beneath it (hy0+hh+6, plates 84px)
+  // climbs out of the widened 64px band — the sweep convicted the row 12-15px
+  // deep at the stat push's camera extremes. The interior anchors are all
+  // card-relative (numeral +232, label +306/+354, tag +62) and fit the 380
+  // plate with margin; the scene title keeps its air above the card top.
+  const hh = 380;
   // P3-5: the hero rack's mid-plane translate (the guard registers the
   // SHIFTED rect — the depth offset is part of the frame's truth)
   registerRect('statCards:hero', hx0 + heroDepth.dx, hy0 + heroDepth.dy, hw, hh);

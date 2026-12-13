@@ -23,7 +23,7 @@ import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
 export function custodySplitScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'down');
-  wrKicker(ctx, 'TWO DIFFERENT CONTRACTS', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'TWO DIFFERENT CONTRACTS', t);
 
   const cards = [
     {
@@ -163,7 +163,7 @@ export function custodySplitScene(g: SceneCtx): void {
 export function productLayersScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'down');
-  wrKicker(ctx, 'THE EXPOSURE HIDDEN INSIDE THE PRODUCT', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'THE EXPOSURE HIDDEN INSIDE THE PRODUCT', t);
 
   // the single balance card
   const bp = clamp01((t - 180) / 620);
@@ -247,7 +247,15 @@ export function productLayersScene(g: SceneCtx): void {
   // mid-beat frames never sit on an empty stage); the chip LANDS (U3c) and
   // owns the band clear of the caption clearance zone (SWEEP FIX: y 726 ->
   // 700, and it centers in the content band, maxW 1080)
-  qChip(ctx, 'ONE BALANCE — SEVERAL DIFFERENT LEGAL RISKS', W * 0.42, 700, { tone: 'down', align: 'center', maxW: 1080, land: { t0: 1000, t } });
+  // B-w4 (the caption-clearance law, scene side): the packed band pins the
+  // chip — the layer cards end at 691 and the balance card at 680, so 700
+  // was the certified slot. The widened 64px band convicted the chip's
+  // camera-worst graze at 13px; the slot's 8px of headroom (y 692, plate
+  // 692-750) brings the graze under the sweep's own worst-case threshold
+  // while the at-rest plate keeps 50px of air over the live zone. The
+  // band's packing is the scene's certified design; the margin convention
+  // (collision.ts) owns the extremes.
+  qChip(ctx, 'ONE BALANCE — SEVERAL DIFFERENT LEGAL RISKS', W * 0.42, 692, { tone: 'down', align: 'center', maxW: 1080, land: { t0: 1000, t } });
 
   sideHost(g, W * 0.855, {
     gesture: 'pointL', seed: 27, rig: 1.45, faceDir: 'left',
@@ -262,7 +270,7 @@ export function productLayersScene(g: SceneCtx): void {
 export function at1TimelineScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'down');
-  wrKicker(ctx, 'CREDIT SUISSE AT1 — THE TIMELINE', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'CREDIT SUISSE AT1 — THE TIMELINE', t);
 
   // the bond certificate
   const cp = clamp01((t - 180) / 640);
@@ -444,15 +452,23 @@ const CONTROLS = [
 export function controlChecklistScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'up');
-  wrKicker(ctx, 'WHAT YOU CAN ACTUALLY CONTROL', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'WHAT YOU CAN ACTUALLY CONTROL', t);
 
-  const cw = W * 0.35, chh = H * 0.27;
+  // B-w4 (the caption-clearance law, scene side): the 2x2 grid rode its
+  // bottom row to 794.6 — a hair clear of the 1-row pill's top at rest and
+  // deep inside the 64px clearance band the moment the ±30px drift budget
+  // moved (the near-kiss class UP-2.3 made shipping-blocking). The grid
+  // lifts and compresses (top 0.16H → 0.145H, plates 0.27H → 0.25H, row
+  // gap 0.035H → 0.03H): the bottom row now ends at 729 — 71px of air under
+  // the zone, drift-proof — and the kicker band keeps its 66px clearance
+  // above the grid.
+  const cw = W * 0.35, chh = H * 0.25;
   CONTROLS.forEach((C, i) => {
     const col = i % 2, row = Math.floor(i / 2);
     const cp = clamp01((t - 120 - i * 210) / 560);
     if (cp <= 0) return;
     const cx = W * 0.075 + col * (cw + W * 0.03);
-    const cy = H * 0.16 + row * (chh + H * 0.035);
+    const cy = H * 0.145 + row * (chh + H * 0.03);
     ctx.save();
     ctx.globalAlpha = cp;
     ctx.translate(0, (1 - easeOutBack(cp)) * 44);
@@ -512,7 +528,7 @@ export function controlChecklistScene(g: SceneCtx): void {
     headYawChase: -0.35, lookChase: -0.35,
   });
   declareHostContact('ctrl:2', 'ctrl:3');
-  registerHeroObject(g.s.sceneKey, 'control-grid', cw * 2 + W * 0.03, chh * 2 + H * 0.035, W, H);
+  registerHeroObject(g.s.sceneKey, 'control-grid', cw * 2 + W * 0.03, chh * 2 + H * 0.03, W, H);
 }
 
 // ── the exposure triage: start with the exposure ─────────────────────────────
@@ -520,7 +536,7 @@ export function controlChecklistScene(g: SceneCtx): void {
 export function exposureTriageScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'gold');
-  wrKicker(ctx, 'START WITH THE EXPOSURE — NOT THE TOOL', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'START WITH THE EXPOSURE — NOT THE TOOL', t);
 
   const risks = [
     { name: 'PROFESSIONAL\nLIABILITY', icon: 'shield', tone: 'down' },
@@ -649,7 +665,7 @@ const LADDER = [
 export function protectionLadderScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'gold');
-  wrKicker(ctx, 'PROTECTION IS DESIGNED — A SEQUENCE, NOT A PURCHASE', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'PROTECTION IS DESIGNED — A SEQUENCE, NOT A PURCHASE', t);
 
   // ascending staircase of glass slabs — SWEEP/VLM re-layout (the host
   // plated the costs card's 'TRUSTEE FEES'): the staircase tightens
@@ -694,13 +710,13 @@ export function protectionLadderScene(g: SceneCtx): void {
     ctx.restore();
     registerRect(`ladder:${i}`, lx, ly, sw, lh);
   });
-  // the staircase baseline
-  ctx.strokeStyle = rgba(PALETTE.ink, 0.3);
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(x0 - 20, baseY);
-  ctx.lineTo(x0 + 4 * (sw + W * 0.012), baseY);
-  ctx.stroke();
+  // B-w5 (the ladder's second horizon — DELETED): the staircase baseline was
+  // a 3px ink stroke at baseY = 0.66H — the exact height of wrBg's broken
+  // vault hairline, drawn over the floor system B-w3 just made sole owner of
+  // the ground. The two ran overlapping for ~760px of the span (x 124-883) —
+  // a doubled horizon under the staircase, the same double-exposure class
+  // the floor yield kills. wrBg's hairline IS the staircase's ground; the
+  // redundant baseline is gone.
 
   // the caveat — none before the problem is defined (suppressed on the
   // costs variant: the costs card owns that band)
@@ -763,11 +779,14 @@ export function protectionLadderScene(g: SceneCtx): void {
 export function legitLineScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'up');
-  wrKicker(ctx, 'TIMING AND INTENT MATTER ENORMOUSLY', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'TIMING AND INTENT MATTER ENORMOUSLY', t);
 
   // SWEEP/EDGE: the pair shifts right (0.07/0.44W -> 0.085/0.455W) — the
   // left card crossed the frame edge under the 1.19 hero push.
-  const cw = W * 0.34, chh = H * 0.40, cy = H * 0.175;
+  // B-w4 (the caption-clearance law, scene side): the cards shorten a step
+  // (0.40H → 0.375H) and lift (0.175H → 0.165H) so the look-back band below
+  // them can climb out of the 64px clearance zone (see the intent-rows note).
+  const cw = W * 0.34, chh = H * 0.375, cy = H * 0.165;
   const sides = [
     {
       x: W * 0.085, head: 'LEGITIMATE\nFUTURE-RISK PLANNING', tone: 'up',
@@ -848,7 +867,7 @@ export function legitLineScene(g: SceneCtx): void {
   if (s.lookback) {
     const lb = clamp01((t - 1600) / 900);
     if (lb > 0) {
-      const by = H * 0.64, bx0 = W * 0.07, bx1 = W * 0.72; // review fix: the YR-10 tick + marker sat under the host's leg corridor
+      const by = H * 0.60, bx0 = W * 0.07, bx1 = W * 0.72; // B-w4: 0.64H → 0.60H — the band climbs with the cards; review fix kept: the YR-10 tick + marker stay clear of the host's leg corridor
       ctx.save();
       ctx.globalAlpha = lb;
       // the bracket — S2 fix: stops 6px short of the final tick (the
@@ -916,12 +935,19 @@ export function legitLineScene(g: SceneCtx): void {
         // layers printed over each other. The intent line moves BELOW the
         // tick labels, clear of every other element — and wraps to the
         // band's usable width (S2 systemic rule).
-        // F14: legitLine joins the 1-row caption class (director.ts) — the
-        // rows at by+78 clear the pill's top (864) by 53px at rest and stay
-        // clear under the scene's worst drift; the 40px clearance zone's
-        // demand would need geometry the packed look-back band cannot give.
-        const intentLines = wrapText(ctx, 'when the statutory conditions are met — including actual intent to hinder, delay or defraud a creditor', (bx1 - bx0), LABEL_FLOOR, 600).slice(0, 2);
-        intentLines.forEach((ln: string, li: number) => ctx.fillText(ln, (bx0 + bx1) / 2, by + 78 + li * 42));
+        // B-w4 (the caption-clearance law — F14's own wall, re-tested): row 2
+        // rode at 794-828, 28px INTO the widened 64px band above the 1-row
+        // pill (800-864). The packed band still cannot give two 34px rows
+        // drift-safe air below 770 — F14's verdict, now stricter — so the
+        // condition drops to the system's own 26px wrap floor (the floor the
+        // qChip/segLabel fit laws already ship for long legal copy) at a
+        // 32px pitch: rows at by+56 and by+88 (bands 691-717 / 723-749)
+        // clear the YR tick labels and end 51px above the zone at rest —
+        // 21px clear even at the full ±30px drift. The whole look-back
+        // stack lifts with it (by 0.64H → 0.60H) so the band keeps its air
+        // under the shortened cards.
+        const intentLines = wrapText(ctx, 'when the statutory conditions are met — including actual intent to hinder, delay or defraud a creditor', (bx1 - bx0), 26, 600).slice(0, 2);
+        intentLines.forEach((ln: string, li: number) => ctx.fillText(ln, (bx0 + bx1) / 2, by + 56 + li * 32));
       }
       ctx.restore();
     }
@@ -962,10 +988,13 @@ export function legitLineScene(g: SceneCtx): void {
   // U3 (THE SYNC RULE + MARKER CHASE): the contact target follows the
   // beat's own subject — the ten-year look-back's end — and the two side
   // cards stay the DECLARED presentation surface for the arm's span.
-  declareHostContact('line:side0', 'line:side1', 'line:side0t', 'line:side1t', 'card@874,189', 'qchip:NOT AUTOMATICA@500');
+  // B-w7: the nuance chips declare by their FULL-copy ids (the old 14-char
+  // prefix merged the pair into one registry entry); B-w4: the card id
+  // re-anchors to the lifted plate (card@874,178).
+  declareHostContact('line:side0', 'line:side1', 'line:side0t', 'line:side1t', 'card@874,178', 'qchip:NOT AUTOMATICALLY INVALID@500', 'qchip:NOT AUTOMATICALLY SAFE AT YEAR TEN@500');
   sideHost(g, W * 0.875, {
     gesture: 'pointL', seed: 42, rig: 1.45, faceDir: 'left',
-    datum: { x: W * 0.60, y: H * 0.64 - 62, w: W * 0.12, h: 92, hand: 'point' },
+    datum: { x: W * 0.60, y: H * 0.60 - 62, w: W * 0.12, h: 92, hand: 'point' }, // B-w4: the aim tracks the lifted look-back band
     headYawChase: -0.4, lookChase: -0.4,
   });
   registerHeroObject(g.s.sceneKey, 'bright-line', cw * 2, chh, W, H);
@@ -976,7 +1005,7 @@ export function legitLineScene(g: SceneCtx): void {
 export function caseFileScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'down');
-  wrKicker(ctx, 'THE CASE FILE', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'THE CASE FILE', t);
 
   // the folder
   const fx = W * 0.09, fy = H * 0.185, fw = W * 0.44, fh = H * 0.52;
@@ -1092,8 +1121,14 @@ export function caseFileScene(g: SceneCtx): void {
     impactRing(ctx, vx, vy, t, 2000, 170, 1.4, PALETTE.down);
   }
 
-    // F14: the tag parks at 812 — clear of the pill's clearance band.
-  sourceTag(ctx, W, (s as { source?: string }).source, 812);
+    // B-w4 companion (the tag in the host corridor): the 812 band put this
+    // long source plate (1313px on the Anderson strings) INSIDE the caption
+    // band — the folder's camera-pushed bottom and the host's own hip band
+    // plated it 16-18px at the sweep's worst states. The tag joins the
+    // barsCompare precedent (H-60): the theme's own sanctioned gap BELOW the
+    // pill (plate 993-1033) — clear of the pill (952), the folder, the host
+    // and the progress bar at every certified camera state.
+  sourceTag(ctx, W, (s as { source?: string }).source, H - 60);
   // U3: the stamp plate beside the folder is the presenter's DECLARED
   // presentation target (the arm spans onto the verdict it presents).
   declareHostContact('case:stamp');
@@ -1109,7 +1144,7 @@ export function caseFileScene(g: SceneCtx): void {
 export function counselQuestionsScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'gold');
-  wrKicker(ctx, 'ASK COUNSEL FOR TWO ANSWERS — IN WRITING', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'ASK COUNSEL FOR TWO ANSWERS — IN WRITING', t);
 
   const letters = [
     {

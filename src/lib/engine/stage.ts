@@ -65,11 +65,44 @@ const STAGE_TABLE: Record<FrameFamily, {
  * gasPump forks its two-roads diagram across the desk, splitNumbers
  * grounds the household band. Two floor systems on one desk is a
  * double-exposure — the scene's ground WINS, the stage yields.
+ *
+ * B-w3 (the WR double-exposure class): every wealth-resilience scene
+ * paints wrBg's vault floor (the broken horizon hairline at 0.66H + four
+ * receding lines) ON TOP of this stage's own floor plane (horizon
+ * 0.70-0.74H + perspective lines + desk darkening) — two horizons, 40-90px
+ * apart, in every WR frame. The whole WR family joins the override table
+ * with the FULL floor yield (`floor: false`): wall architecture + desk
+ * edge stay (atmosphere), the stage's floor plane retires — wrBg's vault
+ * floor is the ground, unchallenged.
  */
-const STAGE_SCENE_OVERRIDES: Record<string, Partial<{ floorLines: number; floorAlpha: number; horizonY: number }>> = {
+const STAGE_SCENE_OVERRIDES: Record<string, Partial<{ floorLines: number; floorAlpha: number; horizonY: number; floor: boolean }>> = {
   aiDatacenter: { floorLines: 0, floorAlpha: 0.018 },
   gasPump: { floorLines: 0 },
   splitNumbers: { floorLines: 2, floorAlpha: 0.03 },
+  // ── B-w3: the WR family — wrBg's vault floor owns the ground ─────────
+  portfolioQuestions: { floor: false },
+  fourLayers: { floor: false },
+  threeColumns: { floor: false },
+  currencyMatch: { floor: false },
+  complianceStack: { floor: false },
+  vccUmbrella: { floor: false },
+  custodySplit: { floor: false },
+  productLayers: { floor: false },
+  at1Timeline: { floor: false },
+  controlChecklist: { floor: false },
+  exposureTriage: { floor: false },
+  protectionLadder: { floor: false },
+  legitLine: { floor: false },
+  caseFile: { floor: false },
+  counselQuestions: { floor: false },
+  liquidityCalendar: { floor: false },
+  gatedExit: { floor: false },
+  ltvMath: { floor: false },
+  liquidityBuckets: { floor: false },
+  cashLike: { floor: false },
+  netLiquid: { floor: false },
+  stressTest: { floor: false },
+  exposureMap: { floor: false },
 };
 
 export function drawStageWorld(
@@ -88,6 +121,10 @@ export function drawStageWorld(
     mullionAlpha: base.mullionAlpha,
     floorAlpha: ov.floorAlpha ?? base.floorAlpha,
     floorLines: ov.floorLines ?? base.floorLines,
+    // B-w3: `floor: false` = the scene owns its own ground plane — the
+    // stage's whole floor system (desk darkening + horizon crest +
+    // perspective lines) retires; wall + desk-edge atmosphere survive.
+    floor: ov.floor ?? true,
   };
   const horizonY = H * st.horizonY;
   const ink = PALETTE.inkDeep;
@@ -95,7 +132,10 @@ export function drawStageWorld(
   // ── 1. THE FLOOR PLANE ────────────────────────────────────────────────
   // the desk surface darkens gently below the horizon — a large-area tone
   // shift that survives the feed trivially and gives every figure a GROUND
-  let g = ctx.createLinearGradient(0, horizonY - H * 0.02, 0, H);
+  // B-w3: the whole plane yields when the scene owns its own ground.
+  let g: CanvasGradient;
+  if (st.floor) {
+  g = ctx.createLinearGradient(0, horizonY - H * 0.02, 0, H);
   g.addColorStop(0, rgba(ink, 0));
   g.addColorStop(0.28, rgba(ink, st.floorAlpha * 0.55));
   g.addColorStop(1, rgba(ink, st.floorAlpha));
@@ -112,18 +152,21 @@ export function drawStageWorld(
   // perspective floor lines — soft, ≥10px, converging to the vanishing
   // point under the frame centre (the aiDatacenter floor grammar,
   // generalised to every family's stage)
+  // B-s1: footX clamps INSIDE the frame — the spread hash run reached
+  // x≈2109, terminating two of the four depth cues off-canvas right.
   const vpx = W * 0.5;
   const vpy = horizonY;
   ctx.strokeStyle = rgba(ink, st.floorAlpha * 1.25);
   ctx.lineWidth = Math.max(8, W * 0.005);
   for (let i = 0; i < st.floorLines; i++) {
     const spread = 0.28 + hash01(i * 7.3 + 11) * 0.9;    // deterministic x at the frame foot
-    const footX = W * (0.06 + spread * 0.88);
+    const footX = Math.min(W * 0.94, Math.max(W * 0.06, W * (0.06 + spread * 0.88)));
     ctx.beginPath();
     ctx.moveTo(vpx + (footX - vpx) * 0.18, vpy + H * 0.008);
     ctx.lineTo(footX, H);
     ctx.stroke();
   }
+  } // end B-w3 floor yield
 
   // ── 2. THE ARCHITECTURE BAND ──────────────────────────────────────────
   // the studio wall behind every scene: large vertical mullion bands in
@@ -138,7 +181,12 @@ export function drawStageWorld(
     // a gentle vertical gradient: the band fades in from its top and out
     // at its foot — it reads as light falling between mullions
     const a = st.mullionAlpha * (0.75 + hash01(i * 3.3) * 0.5);
-    const breathe = Math.sin(t / 7000 + i * 2.1) * 0.012;   // slow, cinematic
+    // B-s2/UP-4.1 — the mullion breathe was tuned to 0.012 alpha on a 7s
+    // clock: sub-perceptual by the code's own design calculus (the report
+    // calls the stage 'effectively frozen' — it feeds the static-poster read
+    // on long holds). 0.045 keeps the term ≤ 35% of the band's 12% alpha
+    // ceiling — structure breathing, never a competing mass.
+    const breathe = Math.sin(t / 7000 + i * 2.1) * 0.045;   // slow, cinematic, now VISIBLE
     g = ctx.createLinearGradient(0, bandTop, 0, bandBottom);
     g.addColorStop(0, rgba(ink, 0));
     g.addColorStop(0.35, rgba(ink, Math.max(0, a + breathe)));

@@ -673,7 +673,14 @@ export function hostSceneV2(g: SceneCtx): void {
   const BLOCKS = [W * 0.24, W * 0.285, W * 0.325];
   const blockX = (idx: number): number => BLOCKS[Math.max(0, Math.min(BLOCKS.length - 1, idx))];
   const blockFor = (id?: string): number => {
-    if (!id) return W * 0.34; // not speaking → the house block (centre of the set)
+    // HARNESS-REPAIR companion: the house block (the landing-pause station)
+    // still returned the RETIRED 0.34 — the certification's own comment
+    // convicted that block ("the old 0.34 block plated the headline by
+    // 13-20px whenever the drift ran right") when BLOCKS was re-tuned, but
+    // the fallback never followed. The house block joins the certified set's
+    // far block (0.325) — the landing pause now clears the column by the
+    // same 8px the speaking blocks do.
+    if (!id) return W * 0.325; // not speaking → the house block (the certified far block)
     const s = stageStartIdx(id);
     return s >= 0 ? blockX(s) : BLOCKS[Math.floor(hashStr(id) * BLOCKS.length) % BLOCKS.length];
   };
@@ -1016,6 +1023,17 @@ export function hostSceneV2(g: SceneCtx): void {
     // pointAt above enforces it) on every frame; the text-vs-text pass
     // skips same-family ids, so the pair never self-collides.
     registerText('hostV2:headlineTxt', hx2, 240, headColW + 20, 320);
+    // HARNESS-REPAIR companion (the band over-claim at the root-step): the
+    // dense sweep — live for the first time since the tool's missing-helper
+    // crash was repaired — caught the c6-close 55% state: the P2 ROOT-STEP
+    // toward the column (a certified premium behavior) plus the 0.4 parallax
+    // parked the 2.65 rig at x 757, and the ±233px hip band over-claimed 88px
+    // of the column's registration bbox. The DRAWN figure clears the serif
+    // ink itself (the torso band ends 863; the ink starts 902 — 39px) and the
+    // pointAt already lands the hand at the bbox edge. The scene DECLARES its
+    // own presentation surface — the splitNumbers grammar for a designed
+    // adjacency: the host presents this column; the band's air is his stage.
+    declareHostContact('hostV2:headline', 'hostV2:headlineTxt');
     let hSize = 88;
     setFont(ctx, hSize, 700, FONT_SERIF);
     const maxHeadW = W - hx2 - 200; // guard sweep: survives the exit camera

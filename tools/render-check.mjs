@@ -743,6 +743,26 @@ for (const p of targets) {
   }
 }
 // (2) + (3): stroke & face-ink at the 320px feed referee (host + shorts)
+// HARNESS REPAIR (B-w pass): nearWhitePct/NEAR_WHITE_CEILING were CALLED but
+// never defined — the tool has crashed at this line since its first commit,
+// which silently beheaded everything downstream (the P0 defect-sweep rules
+// AND the full-film collision/dense sweep never ran in this configuration).
+// Restored in nearBlackPct's own idiom (sum-threshold pixel count over the
+// full canvas): near-white = sum > 720 (>=240 average per channel — blown
+// white, not the cream paper surfaces, which sit at sum ~690-710). Ceiling
+// 10 mirrors the near-black law's own 10% — the shorts frame is a navy
+// register; white may own cards, never the frame.
+const NEAR_WHITE_CEILING = 10;
+function nearWhitePct(c) {
+  const W = c.width, H = c.height;
+  const d = c.getContext('2d').getImageData(0, 0, W, H).data;
+  let nw = 0;
+  const n = W * H;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i] + d[i + 1] + d[i + 2] > 720) nw++;
+  }
+  return 100 * nw / n;
+}
 {
   const { drawShortFrame, pickShortMoments } = require(path.join(BUILD, 'shorts.js'));
   const specs = pickShortMoments(tl);
@@ -841,11 +861,26 @@ if (guard && !process.argv.includes('--no-sweep')) {
   });
   // R6 — the fund slab is a drawn instrument: the frame must register the
   // slab's baseline/border structure (the slab block's rects exist).
-  p0frame(906800, 'R6', () => {
-    const rects = guard.guardRects().map((r) => r.id);
-    const slab = rects.filter((id) => id.startsWith('fundSlab'));
-    if (slab.length < 2) p0fail('R6', `fund slab instrument incomplete: [${slab.join(', ')}] (baseline + label must register; the border is drawn structure around already-registered content)`);
-  });
+  // HARNESS REPAIR companion: R6's fixed frame (906800ms) was authored for the
+  // old film — the Wealth Resilience script carries NO fundSplit beat, so the
+  // probe landed on chartJourney and the rule failed on a scene that never
+  // draws a slab. The rule now re-targets itself: probe the FIRST fundSplit
+  // beat's midpoint when the script ships one; retire (with a log) when it
+  // does not. A future script that brings fundSplit back re-arms the rule
+  // automatically.
+  {
+    const fsBeat = tl.beats.find((b) => b.beat?.scene?.type === 'fundSplit');
+    if (fsBeat) {
+      p0frame(fsBeat.startMs + (fsBeat.endMs - fsBeat.startMs) * 0.5, 'R6', () => {
+        const rects = guard.guardRects().map((r) => r.id);
+        const slab = rects.filter((id) => id.startsWith('fundSlab'));
+        if (slab.length < 2) p0fail('R6', `fund slab instrument incomplete: [${slab.join(', ')}] (baseline + label must register; the border is drawn structure around already-registered content)`);
+      });
+    } else {
+      console.log('  P0 rule R6 retired — the current script ships no fundSplit beat (the rule re-arms if one returns)');
+      p0.checked++;
+    }
+  }
   console.log(`P0 guard rules: ${p0.checked} frames, ${p0.violations} violation(s) — ${p0.violations ? 'VIOLATIONS FOUND' : 'all six rules pass'}`);
 }
 

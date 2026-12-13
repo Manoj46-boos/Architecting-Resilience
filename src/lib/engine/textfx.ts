@@ -26,7 +26,7 @@ export interface CaptionLine {
 }
 
 export interface CaptionStyle {
-  mode: 'karaoke' | 'simple' | 'off';
+  mode: 'karaoke' | 'simple' | 'full' | 'off';
   /** Optional baseline Y (design px) for the pill bottom edge. Defaults to
    *  H-128 — the Shorts 9:16 pipeline passes a higher baseY so the caption
    *  clears the YouTube Shorts overlay zone. (v3, panel P2-1) */
@@ -91,14 +91,32 @@ export function drawCaptions(
   const renderCaptionLine = (line: CaptionLine, primary: boolean): void => {
     const words = line.words;
     const maxRows = Math.max(1, Math.min(2, style.maxRows ?? 2));
-    const maxWords = Math.max(3, style.maxWords ?? 8);
+    // UP-8 (A-9): the 'full' mode renders the WHOLE current sentence at 40px
+    // with the spoken word gold-weighted — the DE/UK long-form register
+    // (full-sentence captions are the norm for a 10-minute asset in those
+    // markets; window captions signal 'faceless automation'). Same pill
+    // geometry, zero layout work elsewhere.
+    const fullMode = style.mode === 'full';
+    const maxWords = fullMode ? 999 : Math.max(3, style.maxWords ?? 8);
     // v8: 40→46px, 600→700 weight. The vision panel measured the caption as
     // the smallest reading text on a phone in landscape — the majority view
     // for finance explainers. 46px/1080 = 4.26% of frame height, inside
     // YouTube's own caption register; the extra weight survives the platform
-    // transcode at 480p.
-    const fontSize = 46;
+    // transcode at 480p. (full mode: 40px — a whole sentence must fit.)
+    const fontSize0 = fullMode ? 40 : 46;
     const maxW = Math.min(W - 460, W * 0.66); // hard cap: 66% of frame
+    // UP-8: in 'full' mode the WHOLE sentence must fit — never drop a tail
+    // word (a truncated full-sentence caption is the exact 'faceless
+    // automation' tell the mode exists to kill). Shrink 40 -> 30 until the
+    // sentence fits two rows at the 66% cap.
+    let fontSize = fontSize0;
+    if (fullMode) {
+      const totW = (fs: number): number => {
+        setFont(ctx, fs, 700, FONT_UI);
+        return words.reduce((n, wd) => n + ctx.measureText(wd.w).width + ctx.measureText(' ').width, 0);
+      };
+      while (fontSize > 30 && totW(fontSize) > maxW * 1.84) fontSize -= 2;
+    }
     setFont(ctx, fontSize, 700, FONT_UI);
     const spaceW = ctx.measureText(' ').width;
 
@@ -268,7 +286,18 @@ export function drawCaptions(
     // a sine ease: the dissolve reads as a breath, not a toggle.
     const fadeIn = easeInOutSine(clamp01((tMs - (active.start - 120)) / 120));
     const fadeOut = 1 - easeInOutSine(clamp01((tMs - active.end) / 260));
-    const fade = Math.min(fadeIn, fadeOut);
+    // A-9/UP-8 — TERMINAL-PUNCTUATION AWARENESS: on any pause, scrub or
+    // screenshot the pill held its last window indefinitely — a fragment
+    // with no terminal punctuation that reads as a truncated render. When
+    // the window's last SPOKEN word is sentence-final, the pill now fades
+    // 200ms after that word: a pause shows the COMPLETED sentence with its
+    // period, then breathes out. Pure function of tMs — scrub-safe.
+    let termFade = 1;
+    if (lastSpoken >= 0 && lastSpoken === len - 1 && words[lastSpoken] && /[.!\u2049!?…]$/.test(words[lastSpoken].w)) {
+      const wEnd = words[lastSpoken].t + words[lastSpoken].d + 200;
+      termFade = 1 - easeInOutSine(clamp01((tMs - wEnd) / 260));
+    }
+    const fade = Math.min(fadeIn, fadeOut, termFade);
     // P5 (100-judge audit §13 — THE CAPTION PILL MOVES): the only element on
     // screen for all 35,000 frames entered with alpha only. The pill now
     // slides up 14px on the engine's own soft spring (200/24 — ~7% overshoot)
@@ -360,7 +389,7 @@ export function drawCaptions(
           ctx.fillStyle = spoken ? PALETTE.ink : rgba(PALETTE.ink, 0.92);
           ctx.fillText(w.w, x, y);
         }
-        if (style.mode === 'karaoke' && activeW) {
+        if ((style.mode === 'karaoke' || fullMode) && activeW) {
           const ww = ctx.measureText(w.w).width;
           const sweep = clamp01((tMs - w.t) / Math.max(w.d, 80));
           ctx.fillStyle = PALETTE.goldDisplay;                 // WR: champagne karaoke sweep

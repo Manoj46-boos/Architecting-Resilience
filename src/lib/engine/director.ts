@@ -452,6 +452,16 @@ function cameraV2(
   if (sceneType === 'bigText' && runT > 500 && runT < 1200) {
     camScale *= 1 - AMP.anticipation * Math.sin(((runT - 500) / 700) * Math.PI);
   }
+  // A-2/UP-1.2 — THE SEAM PUSH: at the statement's 55% seam — where the ≠
+  // glyph kicks and the gold underline re-ignites — the camera pushes 4%
+  // toward the word over 400ms, exactly zero at both ends. The mid-beat
+  // event stack (kick + re-wipe + push) kills the poster hold; a pure
+  // f(gt, groupDur), guard-certified by the sweep.
+  if (isStatement) {
+    const seamPushAt = Math.max(1600, groupDur * 0.55);
+    const sp = clamp01((gt - seamPushAt) / 400);
+    if (sp > 0 && sp < 1) camScale *= 1 + 0.04 * Math.sin(sp * Math.PI);
+  }
   // slow consistent drift, always screen-left-to-right (no beatIndex term)
   // PREMIUM UPGRADE FIX 4 (100-judge critique §5.1): 22/13 → 52/32 — the
   // baseline drift rises above the 6px phone-feed perception threshold
@@ -709,6 +719,22 @@ function cameraV2(
     }
   }
   camState.exitCharP = charExit;
+  // UP-4.4 — THE LIVING-FRAME LAW (ambient camera): when the operator has
+  // nothing scheduled — no whip window, no hero move on this group, no
+  // reaction beat, no exit stack, no stat-tripod or statement dolly — the
+  // camera drifts a guaranteed ±8px lissajous on a 9s period, so even a pure
+  // prose hold changes visually every few seconds (the retention baseline).
+  // Added AFTER the event envelope, never during; well inside the guard's
+  // ±20px camera envelope; a pure f(gt) — scrub-safe.
+  {
+    const heroOn = hero && hero.scene === sceneType;
+    const exitLive = groupDur > 1400 && !isFinalGroup && gt > groupDur - 420;
+    if (!heroOn && !isStat && !isStatement && gt >= 300 && rP === 0 && !exitLive) {
+      const ambient = Math.sin((gt / 9000) * Math.PI * 2) * 8;
+      camX += ambient;
+      camY += ambient * 0.6;
+    }
+  }
   // PLAYBOOK D3 (report §8.3 — KILL THE EDGE-VIOLATION CLASS): the
   // sweep's 1,227 edge violations were exit-window content pushed past
   // the frame bound by the exit grammar + max push scale compounding.
@@ -1419,7 +1445,13 @@ export function drawFrame(
     || beat.beat.scene.type === 'gatedExit' || beat.beat.scene.type === 'ltvMath'
     || beat.beat.scene.type === 'liquidityBuckets' || beat.beat.scene.type === 'cashLike'
     || beat.beat.scene.type === 'netLiquid' || beat.beat.scene.type === 'quoteCard'
-    || beat.beat.scene.type === 'vccUmbrella';
+    || beat.beat.scene.type === 'vccUmbrella'
+    // B-w4 (the caption-clearance law, scene side): barsCompare joins the
+    // 1-row class — its flip-counter card (bottom 764) and remember chip
+    // (bottom 734) own into the 796 band at the ±30px camera extremes, the
+    // same band productLayers' ONE BALANCE chip entered. The six-word window
+    // carries its sentences like every other member's.
+    || beat.beat.scene.type === 'barsCompare';
   drawCaptions(ctx, W, H, t, tl.captionLines, {
     mode: opts.captions,
     maxRows: isOneRowScene ? 1 : 2,

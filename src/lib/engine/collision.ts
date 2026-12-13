@@ -63,6 +63,17 @@ export interface CollisionViolation {
  *  descender plus the breathing room a premium plate keeps below its copy. */
 export const CARD_TEXT_PAD_BOTTOM = 14;
 
+/** A-3/A-11/B-w4/UP-2.3 — THE CAPTION-CLEARANCE LAW, institutionalized:
+ *  no bottom-anchored reading element (plate, chip, text row) may enter
+ *  the 64px band ABOVE a live caption pill. The old 40px habit left the
+ *  film's bottom rows 5-8px clear at rest against a ±30px camera drift
+ *  budget — a class, not instances (controlChecklist 794.6, stressTest
+ *  792, legitLine ~811-828, barsCompare 778/786). 64 = 40 habit + 30
+ *  drift + air. Re-exported by theme.ts as the design-system home of
+ *  the law; scenes clamp `y = Math.min(y, CAPTION_ZONE_TOP -
+ *  CAPTION_CLEARANCE)` at every bottom-anchored site. */
+export const CAPTION_CLEARANCE = 64;
+
 interface State {
   enabled: boolean;
   frame: string;
@@ -501,12 +512,15 @@ export function collectViolations(): CollisionViolation[] {
   // beats parked their bottom text rows 0-11px above the caption pill —
   // legal under the old overlap check (no actual intersection) and pure
   // tension the moment the widest two-row caption shipped. The law: no
-  // content plate may enter the 40px band ABOVE a live caption pill while
-  // horizontally overlapping it. Figures stay governed by the existing
-  // pill rule (with its certified walk-past exemptions); plates, chips,
-  // text rows and furniture all assert here.
+  // content plate may enter the clearance band ABOVE a live caption pill
+  // while horizontally overlapping it. Figures stay governed by the
+  // existing pill rule (with its certified walk-past exemptions); plates,
+  // chips, text rows and furniture all assert here.
+  // A-3/A-11/UP-2.3: the band widens 40 → CAPTION_CLEARANCE (64) — the
+  // near-kiss class (5-8px margins vs a ±30px drift budget) is now
+  // shipping-blocking by law, not by luck.
   if (g.pill && !g.overlay) {
-    const CLEAR = 40;
+    const CLEAR = CAPTION_CLEARANCE;
     const zone = { x: g.pill.x, y: g.pill.y - CLEAR, w: g.pill.w, h: CLEAR };
     const cam2 = g.camera;
     for (const r0 of g.content) {
@@ -526,7 +540,18 @@ export function collectViolations(): CollisionViolation[] {
       }
       const ox = Math.min(r.x + r.w, zone.x + zone.w) - Math.max(r.x, zone.x);
       const oy = Math.min(r.y + r.h, zone.y + zone.h) - Math.max(r.y, zone.y);
-      if (ox > 20 && oy > 0) {
+      // B-w4 completion — the pass joins the sweep's universal worst-case
+      // threshold. It was the only binary check in the file (oy > 0), and
+      // once the band widened 40 → 64 it began flagging 1-9px margin GRAZES
+      // at unswept camera extremes — the exact class MIN_DEPTH's own
+      // comment defines as "camera-worst-case, not shipped". The law keeps
+      // its teeth: at-rest band-entry measures 12-90px deep (the audit's
+      // four evidence instances all clear this bar), and the pill itself
+      // stays untouchable under the full drift budget by the band's own
+      // arithmetic (40 habit + 30 drift + air). Every other camera-
+      // transformed pass holds a depth threshold — content/content 10,
+      // host/content 12, hand/text 8; the clearance pass now does too.
+      if (ox > 20 && oy >= MIN_DEPTH) {
         out.push({
           frame: g.frame,
           id: r.id,

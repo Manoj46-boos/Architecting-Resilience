@@ -23,7 +23,7 @@ import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
 export function liquidityCalendarScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'up');
-  wrKicker(ctx, 'START WITH A LIQUIDITY CALENDAR — THE NEXT 24 MONTHS', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'START WITH A LIQUIDITY CALENDAR — THE NEXT 24 MONTHS', t);
 
   const tlY = H * 0.44;
   // review fix ("MONTH 24 half-hidden behind the character"): the spine
@@ -152,7 +152,12 @@ export function liquidityCalendarScene(g: SceneCtx): void {
   });
 
   // the closing line — U8: 3600 -> 1600; U1: content band center, and it LANDS
-  qChip(ctx, 'WHICH DISTRIBUTIONS ARE CONTRACTUAL — AND WHICH ARE MERELY EXPECTED?', W * 0.42, 660, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1600, t } });
+  // B-w4 (the caption-clearance law, scene side): the chip rode 10-12px into
+  // the widened 64px band at the camera extremes; the tank above it
+  // compresses a step (0.40H → 0.39H) and the chip climbs 660 → 648 —
+  // 10.8px clear of the tank, its plate ending 742 (two rows) with the
+  // camera-worst graze retired.
+  qChip(ctx, 'WHICH DISTRIBUTIONS ARE CONTRACTUAL — AND WHICH ARE MERELY EXPECTED?', W * 0.42, 648, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1600, t } });
 
   sideHost(g, W * 0.86, {
     gesture: 'present', seed: 51, rig: 1.38, faceDir: 'left', walk: true, groundY: H * 0.64, // S5: walked entrance
@@ -167,10 +172,10 @@ export function liquidityCalendarScene(g: SceneCtx): void {
 export function gatedExitScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'down');
-  wrKicker(ctx, 'A REPORTED VALUE IS NOT AN EXIT AT THAT VALUE', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'A REPORTED VALUE IS NOT AN EXIT AT THAT VALUE', t);
 
   // the NAV tank
-  const tx = W * 0.095, ty = H * 0.20, tw = W * 0.40, th = H * 0.40;
+  const tx = W * 0.095, ty = H * 0.20, tw = W * 0.40, th = H * 0.39; // B-w4: tank 0.40H → 0.39H — the closing chip below it climbs out of the clearance band (see its note)
   const tp = clamp01((t - 200) / 700);
   if (tp > 0) {
     ctx.save();
@@ -365,7 +370,7 @@ export function gatedExitScene(g: SceneCtx): void {
 export function ltvMathScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'down');
-  wrKicker(ctx, 'THE SAME DISCIPLINE', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'THE SAME DISCIPLINE', t);
 
   // the two masses: collateral vs debt
   const cy = H * 0.24;
@@ -618,7 +623,7 @@ export function ltvMathScene(g: SceneCtx): void {
 export function liquidityBucketsScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'up');
-  wrKicker(ctx, 'A USEFUL FRAMEWORK — THREE BUCKETS', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'A USEFUL FRAMEWORK — THREE BUCKETS', t);
 
   const buckets = [
     { name: 'OPERATING', note: 'runs the machine', tone: 'up', fill: 0.62, cap: 'protects decisions' },
@@ -712,14 +717,14 @@ export function liquidityBucketsScene(g: SceneCtx): void {
 export function cashLikeScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'down');
-  wrKicker(ctx, '\u201cCASH-LIKE\u201d IS NOT A LEGAL CATEGORY', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, '\u201cCASH-LIKE\u201d IS NOT A LEGAL CATEGORY', t);
 
   const cards = [
     { name: 'A BANK DEPOSIT', note: 'a claim on the bank \u00b7 deposit protections apply', tone: 'down' },
     { name: 'A MONEY-MARKET FUND', note: 'a fund interest \u00b7 its own rules and risks', tone: 'gold' },
     { name: 'A SHORT-DURATION\nBOND FUND', note: 'market value moves \u00b7 settlement and terms differ', tone: 'up' },
   ];
-  const cw = W * 0.225, gap = W * 0.026, x0 = W * 0.075, cy = H * 0.20, chh = H * 0.42;
+  const cw = W * 0.225, gap = W * 0.026, x0 = W * 0.075, cy = H * 0.20, chh = H * 0.40; // B-w4: cards 0.42H → 0.40H — the verdict chip below them climbs out of the clearance band (see its note)
   cards.forEach((C, i) => {
     const cp = clamp01((t - 240 - i * 400) / 700);
     if (cp <= 0) return;
@@ -755,11 +760,16 @@ export function cashLikeScene(g: SceneCtx): void {
   });
 
   // VLM FAIL (the chip plated all three cards' third note row): the verdict
-  // owns the band BELOW the cards (they end at 669.6), centered in the
-  // content band, and LANDS (U8: 2600 -> 1400, U3c).
+  // owns the band BELOW the cards (B-w4: they now end at 648), centered in
+  // the content band, and LANDS (U8: 2600 -> 1400, U3c).
   // SWEEP (the 2-row plate's tail entered the caption zone under camera):
   // lifts to y 672 — bottom 768 stays clear of the zone at the worst drift.
-  qChip(ctx, 'DIFFERENT RISKS \u00b7 DIFFERENT SETTLEMENT \u00b7 DIFFERENT PROTECTIONS', W * 0.42, 672, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1400, t } });
+  // B-w4 (the caption-clearance law, scene side): the chip rode 12-13px into
+  // the widened band at the camera extremes but was PINNED — the cards above
+  // ended at 669.6. The cards shorten a step (0.42H → 0.40H, bottom 648) and
+  // the chip climbs 672 → 656: 8px of card air, plate ending 714, the
+  // camera-worst graze retired with margin.
+  qChip(ctx, 'DIFFERENT RISKS \u00b7 DIFFERENT SETTLEMENT \u00b7 DIFFERENT PROTECTIONS', W * 0.42, 656, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1400, t } });
 
   sideHost(g, W * 0.86, {
     gesture: 'pointL', seed: 63, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.63, // S5: walked entrance
@@ -779,7 +789,7 @@ export function netLiquidScene(g: SceneCtx): void {
   // longer restates the payoff card — it frames the DISTINCTION the scene
   // draws (the film's own ≠ grammar, straight from the VO's gross-vs-
   // accessible line), and the card keeps the payoff words alone.
-  wrKicker(ctx, 'GROSS \u2260 ACCESSIBLE', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'GROSS \u2260 ACCESSIBLE', t);
 
   // the gross figure
   const gp = clamp01((t - 200) / 700);
@@ -1073,13 +1083,22 @@ export function stressTestScene(g: SceneCtx): void {
     // the shock chip — S3/S5 fix: the cramped right column (24px chips
     // pressed against the diagram) becomes a 2×2 grid at the label floor
     // in the dead lower third, under the diagram's slabs
-    // F14 (U1b): pitch 60 -> 52 — row 2's bottom lands at 792, clear of the
-    // caption band at every camera state.
-    const chipX = 144 + (i % 2) * 640;
-    const chipY = 682 + Math.floor(i / 2) * 52;
+    // B-w4 round 2 (measured, not estimated): the first lift (rows 620/672,
+    // right column 900) put the ~550px shock chips INTO the presenter's hip
+    // band (1418-1580) — the guard convicted 23-31px host plating. The
+    // measured copy (26px plates 441-501) now lays out against the
+    // registered masses: LEFT column x 130 (i1 130-594, i3 130-571 — 16px+
+    // clear of the bottom slab's 610 flank), RIGHT column x 890 (i0
+    // 890-1355, i2 890-1391 — 27px+ clear of the host bands), rows 612/674
+    // (bottoms 670/732 — under the universal 736 floor, 68px clear of the
+    // live 1-row zone at rest). The chips ride the overflow law's own 26px
+    // floor (maxW keeps every copy single-row); every plate clears every
+    // mass and every band at every certified camera state.
+    const chipX = i % 2 === 0 ? 890 : 130;
+    const chipY = 612 + Math.floor(i / 2) * 62;
     ctx.save();
     ctx.globalAlpha = sp;
-    qChip(ctx, S2.label, chipX, chipY, { tone: 'down' });
+    qChip(ctx, S2.label, chipX, chipY, { tone: 'down', size: 26, maxW: i % 2 === 0 ? 520 : 480 });
     ctx.restore();
   });
 
@@ -1132,7 +1151,7 @@ export function exposureMapScene(g: SceneCtx): void {
 
   if (s.questions) {
     // ── THE FOUR QUESTIONS — held on screen, no decorative animation ──
-    wrKicker(ctx, 'NOW ANSWER FOUR QUESTIONS', W * 0.07, H * 0.115, t);
+    wrKicker(ctx, 'NOW ANSWER FOUR QUESTIONS', t);
     FOUR_QUESTIONS.forEach((Q, i) => {
       const qp = clamp01((t - 300 - i * 620) / 700);
       if (qp <= 0) return;
@@ -1176,7 +1195,7 @@ export function exposureMapScene(g: SceneCtx): void {
 
   if (s.notUseful) {
     // ── the "not useful" cascade ──
-    wrKicker(ctx, 'THE PIECES HAVE TO WORK TOGETHER', W * 0.07, H * 0.152, t);
+    wrKicker(ctx, 'THE PIECES HAVE TO WORK TOGETHER', t);
     const lines = [
       { text: 'A FOREIGN ACCOUNT — if nobody knows how to access it lawfully', strike: 'A FOREIGN ACCOUNT' },
       { text: 'A TRUST — if its administration no longer matches the circumstances', strike: 'A TRUST' },
@@ -1219,7 +1238,7 @@ export function exposureMapScene(g: SceneCtx): void {
   }
 
   // ── THE MAP itself (and the save card) ──
-  wrKicker(ctx, 'A ONE-PAGE EXPOSURE MAP — NOT A NEW ALLOCATION', W * 0.07, H * 0.152, t);
+  wrKicker(ctx, 'A ONE-PAGE EXPOSURE MAP — NOT A NEW ALLOCATION', t);
 
   // the map sheet — review fix: the sheet narrows 0.56W → 0.53W so the
   // right mini-column can widen enough to hold 'COUNTERPARTIES' at the
@@ -1228,7 +1247,7 @@ export function exposureMapScene(g: SceneCtx): void {
   // the sheet compacts 0.545H -> 0.47H (rows re-pitch 62 -> 46) so the SAVE
   // band can move UP under 708 — the old band (792) sat inside the caption
   // pill's camera envelope (plated 35-48px deep on wide-caption frames).
-  const mx = W * 0.075, my = H * 0.175, mw = W * 0.53, mh = H * 0.47;
+  const mx = W * 0.075, my = H * 0.165, mw = W * 0.53, mh = H * 0.47; // B-w4: sheet 0.175H → 0.165H — re-opens the save band under it (see the ribbon note)
   const mp = clamp01((t - 220) / 760);
   if (mp > 0) {
     ctx.save();
@@ -1385,12 +1404,18 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.globalAlpha = sp;
       ctx.translate(0, (1 - easeOutBack(sp)) * 40);
       // the bookmark ribbon — left of the chip, on the same band
-      // R6: the band parks at 704 — under the compacted sheet, clear of the
+      // R6: the band parked at 704 — under the compacted sheet, clear of the
       // 1-row pill's worst camera envelope (was 792: plated 35-48px)
       // SWEEP (the chip's right end met the host's hip corridor): the
       // ribbon + chip re-center 0.36/0.58W -> 0.27/0.52W — the whole lockup
       // ends left of the presenter's bands.
-      const bx = W * 0.27, by = 704;
+      // B-w4 (the caption-clearance law, scene side): the 704/708 band rode
+      // 14px into the widened 64px zone at the breathing zoom's 1.15 end
+      // state. The sheet lifts 10.8px (my 0.175H → 0.165H) and the lockup
+      // follows (ribbon 692, chip 696): the chip's plate ends at 754 —
+      // under the universal floor's drift budget, and 46px clear of the
+      // live zone at rest.
+      const bx = W * 0.27, by = 692;
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.beginPath();
       ctx.moveTo(bx - 26, by);
@@ -1400,7 +1425,7 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.lineTo(bx - 26, by + 44);
       ctx.closePath();
       ctx.fill();
-      qChip(ctx, 'SAVE THIS MAP — AND THE FOUR QUESTIONS', W * 0.52, 708, { tone: 'gold', align: 'center', maxW: 760 });
+      qChip(ctx, 'SAVE THIS MAP — AND THE FOUR QUESTIONS', W * 0.52, 696, { tone: 'gold', align: 'center', maxW: 760 });
       ctx.restore();
       sparkles(ctx, W * 0.58, 716, t, 600, { count: 8, radius: 170, gold: true });
     }
