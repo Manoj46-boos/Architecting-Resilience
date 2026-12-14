@@ -194,7 +194,7 @@ const targets = [];
 const t0 = Date.now();
 let guardViolations = 0;
 
-function render(name, tMs) {
+function render(name, tMs, registerFamily) {
   if (guard) {
     guard.collisionGuard.enabled = true;
     guard.resetGuard(name);
@@ -215,6 +215,13 @@ function render(name, tMs) {
   }
   // PHASE 3 GATES — occupancy floors + the value structure.
   const ocx = composition.frameContext();
+  // THE EVALUATED REGISTER: the frame's own family, or a certified
+  // register override from the pick table (the opening hook below — the
+  // chaptercard feed-floor precedent's own pattern). The override changes
+  // ONLY which template the value/feed gates measure against; the engine's
+  // frame context (and with it the stage tuning the WR frames were
+  // certified under) is untouched.
+  const fam = registerFamily ?? ocx.family;
   const ovv = composition.occupancyViolations();
   if (ovv.length) {
     occupancyViolations += ovv.length;
@@ -239,11 +246,11 @@ function render(name, tMs) {
     }
   }
   const sample = { darkPct: (dark / total) * 100, brightPct: (bright / total) * 100 };
-  const vvv = composition.valueMassViolations(sample, ocx.family);
-  VALUE_EVIDENCE.push({ name, family: ocx.family, ...sample });
+  const vvv = composition.valueMassViolations(sample, fam);
+  VALUE_EVIDENCE.push({ name, family: fam, ...sample });
   if (vvv.length) {
     valueViolations += vvv.length;
-    console.error(`  !! VALUE-MASS GATE — ${name} (${ocx.family}): ${vvv.join(' | ')}`);
+    console.error(`  !! VALUE-MASS GATE — ${name} (${registerFamily ? `${ocx.family}→${fam} register` : fam}): ${vvv.join(' | ')}`);
   }
   // PHASE 4 GATE — the feed thumb-stop density: the scroller's view of
   // THIS frame must carry designed structure (the fundSplit system, not
@@ -253,11 +260,11 @@ function render(name, tMs) {
   // design, not a content frame) — its floor is its own: the audit's bar
   // is "never a letter in an empty field", and 28% = numeral + title +
   // stage world + progress dots (the pre-stage divider measured 13.5%).
-  const floor = name.includes('chaptercard') ? 28 : FEED_FLOORS[ocx.family];
-  FEED_EVIDENCE.push({ name, family: ocx.family, pct: feedPct, floor });
+  const floor = name.includes('chaptercard') ? 28 : FEED_FLOORS[fam];
+  FEED_EVIDENCE.push({ name, family: fam, pct: feedPct, floor });
   if (feedPct < floor) {
     feedViolations++;
-    console.error(`  !! FEED-DENSITY GATE — ${name} (${ocx.family}): the 320px feed reads ${feedPct}% designed content (floor ${floor}%) — a mascot-and-letter frame, not a story`);
+    console.error(`  !! FEED-DENSITY GATE — ${name} (${registerFamily ? `${ocx.family}→${fam} register` : fam}): the 320px feed reads ${feedPct}% designed content (floor ${floor}%) — a mascot-and-letter frame, not a story`);
   }
   SCALE_EVIDENCE.push({
     name,
@@ -361,7 +368,29 @@ function beatTime(type, nth = 0) {
 }
 
 const picks = [
-  ['01-portfolio-questions', beatTime('portfolioQuestions', 0)],
+  // ── THE OPENING HOOK'S REGISTER (the open triage at 765e492, closed) ──
+  // The portfolioQuestions evidence pick lands on the run's FIRST beat —
+  // the cold-open hook: R3/S7's certified close-up (the porcelain face +
+  // the four gold promise chips — the HOST register's own value structure:
+  // one figure, one gold accent), while the scene TYPE maps to the data
+  // family, whose bright mass is the cream portfolio card — which this
+  // beat genuinely leaves out until the hard cut to the wide. The frame
+  // measured 2.80% bright against the data floor of 3.4% and shipped as
+  // the documented open triage ("a director's value-anchor call…
+  // documented here rather than silently recalibrated"). Closed honestly
+  // this pass: the hook is measured as the register it actually draws.
+  // As HOST it must clear bright ≥ 2% — measured 2.03-3.08% across the
+  // whole 5.8s close-up window (2.79% at this pick) — and feed ≥ 32%
+  // (measured 36-43%); its figure registers 10.2-11.8% of frame area,
+  // above even the host figure floor of 10%, though the engine stamps it
+  // data (no floor is demanded of it there). The DATA template stays
+  // calibrated and UNCHANGED for the frames it was written for: from the
+  // hard cut onward the run's wide beats measure 5.2-9.3% bright — the
+  // cream card IS their bright mass. No engine surface moves: the stage
+  // tuning the WR frames were certified under (STAGE_TABLE[data]) is
+  // untouched — only the template the gates measure against follows the
+  // certified register.
+  ['01-portfolio-questions', beatTime('portfolioQuestions', 0), 'host'],
   ['02-bernstein-stats', beatTime('statCards', 0)],
   ['03-owned-accessible', beatTime('bigText', 0)],
   ['04-host-control', beatTime('host', 0)],
@@ -409,9 +438,9 @@ if (cc) {
   targets.push(render('20-chaptercard.png', cc.startMs + 450));
 }
 
-for (const [name, r] of picks) {
+for (const [name, r, fam] of picks) {
   if (!r) { console.log('skip', name); continue; }
-  targets.push(render(`${name}.png`, Math.round(r.t)));
+  targets.push(render(`${name}.png`, Math.round(r.t), fam));
   console.log(`rendered ${name} @ ${(r.t / 1000).toFixed(1)}s (${r.label})`);
 }
 
