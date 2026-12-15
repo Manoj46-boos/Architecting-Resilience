@@ -6,7 +6,7 @@
 
 import { clamp01, easeInOutCubic, easeOutBack, easeOutCubic, easeOutQuad, hashStr, lerp, springTo, landPulse } from './easing';
 import { PALETTE, TONE, card, chip, rgba, roundRect, setFont, fitText, TYPE_FLOOR, LABEL_FLOOR, toneRoom, deskRule, ValuePlane, mixHex, roomInk, roomLookNow, LINE_WEIGHTS, FONT_UI, FONT_DISPLAY } from './theme';
-import { registerRect, registerFixed, registerText } from './collision';
+import { registerRect, registerFixed, registerText, registerTextContrast } from './collision';
 // P4 (100-judge audit §13 — CHART IMPACT GRAMMAR): bars and lines land as
 // EVENTS — the engine's own shake + ring + sparkle vocabulary, fired at the
 // exact instant the data arrives. Imports are stateless (pure functions of
@@ -307,9 +307,14 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
     ctx.fill();
     // V4 FIX: the band caption is CONTENT ("typical range") — 28px read as
     // 4.7px mush at the feed. It rides the read-text band (42px = 7px at 320).
+    // B3 FIX + F-15/UP-4 (VFX review — teal-on-white annotations near-
+    // invisible at the phone gate): the band caption is CONTENT at the
+    // read-text band; it now prints in full ink (never the washed gold-on-
+    // lab mix) and DECLARES its ink/plate pair into the WCAG contrast gate
+    // so the render-time law enforces it, not nobody.
     setFont(ctx, 42, 600); // v9 (D-07): 24→28 floor; V4: 28→42 read-text band
     ctx.textAlign = 'left';
-    ctx.fillStyle = roomLookNow() === 'lab' ? mixHex(PALETTE.gold, '#FFFFFF', 0.42) : PALETTE.goldDeep;
+    ctx.fillStyle = PALETTE.ink;
     // B3 FIX (100-Judge report — ANNOTATION PLATE COLLIDES WITH THE BAND
     // LABEL, 307s sample): the caption left-aligned at x+16 printed across
     // the y-axis ticks and the axis walker's crown zone, and the annotation
@@ -319,6 +324,7 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
     // annotation search below treats its rect as an obstacle.
     ctx.textAlign = 'right';
     ctx.fillText(opts.band.label, x + w - 16, Math.min(by1, by2) + 24);
+    registerTextContrast(`band:${String(opts.band.label).slice(0, 12)}`, x + w - 16 - 480, Math.min(by1, by2) - 8, 480, 56, PALETTE.ink, PALETTE.bgTop);
     ctx.textAlign = 'left';
   }
 
@@ -341,10 +347,13 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
     // at the bottom it shared the row with the chart's right-edge x-label
     // ("all-time-high zone" plated "today" on frame 06-chartJourney). The
     // band's top rail is empty ink in every caller.
+    // F-15/UP-4 companion: the peak-band label joins the ink register and
+    // the contrast gate (the "dysfunction window" class).
     ctx.translate(bx + bw / 2, y + 26);
     setFont(ctx, TYPE_FLOOR, 600); // v9 (D-07): 24→28 floor
     ctx.textAlign = 'center';
-    ctx.fillStyle = PALETTE.goldDeep;
+    ctx.fillStyle = PALETTE.ink;
+    registerTextContrast(`peakBand:${String(opts.peakBand.label).slice(0, 12)}`, bx + 8, y + 2, Math.max(64, bw - 16), 48, PALETTE.ink, PALETTE.bgTop);
     ctx.fillText(opts.peakBand.label, 0, 0);
     ctx.restore();
   }
@@ -1082,9 +1091,16 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
       ctx.strokeStyle = rgba(tone, 0.55);
       roundRect(ctx, lx2 - tw / 2 - 16, lyCrown - pillTop, tw + 32, pillH, pillH / 2);
       ctx.stroke();
-      ctx.fillStyle = tone;
+      // F-15/UP-4 (VFX review — "teal-on-white annotations near-invisible at
+      // 320px"): the label printed in the annotation's OWN tone on the white
+      // plate — a teal or copper 700 on porcelain read ~2.8:1 at the feed.
+      // The label now prints in the film's midnight-navy counterpart
+      // (#1B2A45 on white ≈ 13:1) while the plate's border and connector keep
+      // the tone; and the pair DECLARES into the WCAG gate.
+      ctx.fillStyle = '#1B2A45';
       // V4: the label centers in the scaled plate (baseline = center + 22)
       ctx.fillText(a.label, lx2, lyCrown - pillTop + pillH / 2 + 22);
+      registerTextContrast(`annotation:${a.label.slice(0, 14)}`, lx2 - tw / 2 - 16, lyCrown - pillTop, tw + 32, pillH, '#1B2A45', '#FFFFFF');
       ctx.restore();
       // the data point — drawn LAST so no clamp can ever plate it (§7-D5);
       // it rides `app` only (rule b: the dot stays after the plate fades)

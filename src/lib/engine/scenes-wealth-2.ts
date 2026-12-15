@@ -6,7 +6,7 @@
  * line, the Anderson case file and counsel's two answers.
  */
 
-import { SceneCtx } from './scene-context';
+import { SceneCtx, declareOnScreenHeadline } from './scene-context';
 import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, easeInOutCubic, window4, hash01, hashStr } from './easing';
 import {
   PALETTE, rgba, mixHex, paintBg, scenePlate, chapterFamily, card,
@@ -523,8 +523,15 @@ export function at1TimelineScene(g: SceneCtx): void {
   // settles at 0.87W — 18px of right margin at the worst stack, and the
   // body envelope keeps 11px off the appeal card's plate (the original
   // 0.84W plated it 46px deep).
-  sideHost(g, W * 0.87, {
-    gesture: 'pointL', seed: 30, rig: 1.45, faceDir: 'left',
+  // U-5 (VFX review — the twist beat stages the presenter BIG): the AT1
+  // twist is one of the film's two named key beats — the rig rises to the
+  // 1.70 presence band (the pieChart precedent) and the station compensates
+  // inward (0.87W → 0.85W) so the fuller figure still clears the right
+  // bound and the appeal card at every camera state; the REACTIONS twist
+  // window (face close-up + lean-in + the scarf-grab take) rides the same
+  // staging.
+  sideHost(g, W * 0.85, {
+    gesture: 'pointL', seed: 30, rig: 1.70, faceDir: 'left',
     pointAt: { x: tlX0, y: tlY - 90, w: tlX1 - tlX0, h: 180, hand: 'point', touch: true },
   });
   registerHeroObject(g.s.sceneKey, 'at1-timeline', tlX1 - tlX0, H * 0.5, W, H);
@@ -611,14 +618,17 @@ export function controlChecklistScene(g: SceneCtx): void {
     // the body auto-fits the card — shrink toward 28px, tighten the row
     // pitch with the size, and (only if the floor is still exceeded)
     // truncate the final row with an ellipsis. Text NEVER leaves the plate.
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    // F-15/UP-4 (VFX review — the checklist 'rides the legibility floor'):
+    // the body joins the must-read register — full porcelain INK at 600
+    // weight, shrink floor 30 (never 28), same auto-fit law.
+    ctx.fillStyle = PALETTE.ink;
     const body2 = C.body.charAt(0).toUpperCase() + C.body.slice(1);
     let bodySize = LABEL_FLOOR;
     let bodyPitch = 38;
-    let bl = wrapText(ctx, body2, cw - 140, bodySize, 400);
-    while ((bl.length * (bodySize + 4) > chh - 96 - 22) && bodySize > 28) {
+    let bl = wrapText(ctx, body2, cw - 140, bodySize, 600);
+    while ((bl.length * (bodySize + 4) > chh - 96 - 22) && bodySize > 30) {
       bodySize -= 2;
-      bl = wrapText(ctx, body2, cw - 140, bodySize, 400);
+      bl = wrapText(ctx, body2, cw - 140, bodySize, 600);
     }
     bodyPitch = bodySize + 4;
     const maxRows = Math.max(2, Math.floor((chh - 96 - 22) / bodyPitch));
@@ -626,7 +636,7 @@ export function controlChecklistScene(g: SceneCtx): void {
       bl = bl.slice(0, maxRows);
       bl[bl.length - 1] = bl[bl.length - 1].replace(/[.,;:—-]*\s*$/, '…');
     }
-    ctx.font = `400 ${bodySize}px ${FONT_UI}`;
+    ctx.font = `600 ${bodySize}px ${FONT_UI}`;
     bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 124, cy + 96 + li * bodyPitch));
     // the checkmark lands — C3.4 (market review — the checkmark sat inside
     // the body-wrap band and could plate the last wrapped line): it stamps
@@ -793,7 +803,12 @@ export function exposureTriageScene(g: SceneCtx): void {
   });
 
   // the verdict — U8: 2600 -> 1400; U3c: it LANDS; U1: content band center.
-  qChip(ctx, 'DIFFERENT PROBLEMS CALL FOR DIFFERENT TOOLS', W * 0.42, 684, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1400, t } }); // UPGRADE-C: y 640 plated 19px over cards 3/4 (they end at 658.8)
+  // F-19 (VFX review — the pill duplicated the caption sentence VERBATIM:
+  // the VO's closing 'Different problems call for different tools.' printed
+  // as both the karaoke pill AND this chip): the chip carries the same rule
+  // in its own words — matched tool to problem — so the two texts
+  // complement instead of echoing.
+  qChip(ctx, 'MATCH THE TOOL TO THE PROBLEM', W * 0.42, 684, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1400, t } }); // UPGRADE-C: y 640 plated 19px over cards 3/4 (they end at 658.8)
 
   sideHost(g, W * 0.875, {
     gesture: 'present', seed: 36, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.63, // S5: walked entrance
@@ -986,9 +1001,14 @@ export function legitLineScene(g: SceneCtx): void {
   // (0.40H → 0.375H) and lift (0.175H → 0.165H) so the look-back band below
   // them can climb out of the 64px clearance zone (see the intent-rows note).
   const cw = W * 0.34, chh = H * 0.375, cy = H * 0.165;
+  // U-7 sweep companion (the guard convicted the left card + look-back stack
+  // crossing x=0 at 684-688s under the re-phased worst camera stack): the
+  // pair takes the repo's own precedent one step further (0.085/0.455 →
+  // 0.105/0.475W) and the look-back band follows — every left-anchored
+  // element of this scene keeps ≥40px of edge margin at every camera state.
   const sides = [
     {
-      x: W * 0.085, head: 'LEGITIMATE\nFUTURE-RISK PLANNING', tone: 'up',
+      x: W * 0.106, head: 'LEGITIMATE\nFUTURE-RISK PLANNING', tone: 'up',
       body: 'structures designed before a claim exists, for a defined purpose, that can be administered and disclosed',
     },
     {
@@ -1029,7 +1049,7 @@ export function legitLineScene(g: SceneCtx): void {
   // then shortened — a line that un-draws itself).
   const dp = clamp01((t - 1100) / 800);
   if (dp > 0) {
-    const vx = 858; // the true card-gap center (cards at 0.085W and 0.455W)
+    const vx = 864; // the true card-gap center (cards at 0.106W and 0.455W)
     ctx.save();
     const g1 = ctx.createLinearGradient(0, cy - 30, 0, cy + chh + 30);
     g1.addColorStop(0, rgba(PALETTE.goldDisplay, 0));
@@ -1075,7 +1095,7 @@ export function legitLineScene(g: SceneCtx): void {
   if (s.lookback) {
     const lb = clamp01((t - 1600) / 900);
     if (lb > 0) {
-      const by = H * 0.60, bx0 = W * 0.07, bx1 = W * 0.72; // B-w4: 0.64H → 0.60H — the band climbs with the cards; review fix kept: the YR-10 tick + marker stay clear of the host's leg corridor
+      const by = H * 0.60, bx0 = W * 0.095, bx1 = W * 0.73; // B-w4: 0.64H → 0.60H — the band climbs with the cards; review fix kept: the YR-10 tick + marker stay clear of the host's leg corridor
       ctx.save();
       ctx.globalAlpha = lb;
       // the bracket — S2 fix: stops 6px short of the final tick (the
@@ -1130,6 +1150,17 @@ export function legitLineScene(g: SceneCtx): void {
         ctx.moveTo(bx1, by - 10);
         ctx.lineTo(bx1, by + 10);
         ctx.stroke();
+        // U-7 (VFX review — every timeline gets termini; done for AT1,
+        // replicated here): the axis closes with the gold chevron terminus
+        // — the same end-mark the AT1 timeline ships. The dashed run now
+        // visibly ENDS in a directed point, not an open bleed.
+        ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.95);
+        ctx.beginPath();
+        ctx.moveTo(bx1 + 6, by - 11);
+        ctx.lineTo(bx1 + 22, by);
+        ctx.lineTo(bx1 + 6, by + 11);
+        ctx.closePath();
+        ctx.fill();
       }
       // the intent condition
       const ip = clamp01((t - 2700) / 560);
@@ -1216,6 +1247,17 @@ export function caseFileScene(g: SceneCtx): void {
   wrBg(g, 'down');
   wrKicker(ctx, 'THE CASE FILE', t);
 
+  // the facts — document lines (S3/density fix: each fact wraps to the
+  // folder's own width at 36px with measured leading — no overrun past
+  // the folder's right edge, no dense single-line wall)
+  // F-20 companion: hoisted to scene scope — the caption-dedup declaration
+  // below the folder block consumes the same list the folder renders.
+  const facts: Array<[string, string]> = [
+    ['the trust was created BEFORE the telemarketing scheme', 'up'],
+    ['a U.S. court ordered repatriation of the assets', 'gold'],
+    ['the settlors: the structure made compliance "impossible"', 'down'],
+    ['the Ninth Circuit AFFIRMED the civil-contempt finding', 'down'],
+  ];
   // the folder
   const fx = W * 0.09, fy = H * 0.185, fw = W * 0.44, fh = H * 0.52;
   const fp = clamp01((t - 200) / 700);
@@ -1254,15 +1296,6 @@ export function caseFileScene(g: SceneCtx): void {
     ctx.fillStyle = '#1F2A40';
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.fillText('179 F.3d 1228 \u00b7 NINTH CIRCUIT \u00b7 1999', fx + 40, fy + 64);
-    // the facts — document lines (S3/density fix: each fact wraps to the
-    // folder's own width at 36px with measured leading — no overrun past
-    // the folder's right edge, no dense single-line wall)
-    const facts = [
-      ['the trust was created BEFORE the telemarketing scheme', 'up'],
-      ['a U.S. court ordered repatriation of the assets', 'gold'],
-      ['the settlors: the structure made compliance "impossible"', 'down'],
-      ['the Ninth Circuit AFFIRMED the civil-contempt finding', 'down'],
-    ];
     let factY = fy + 128;
     facts.forEach(([line, tone], i) => {
       const lp = clamp01((t - 900 - i * 420) / 560); // U8: 620 -> 420 stagger
@@ -1291,6 +1324,16 @@ export function caseFileScene(g: SceneCtx): void {
     registerRect('case:folder', fx, fy - 26, fw, fh + 26);
   }
 
+  // F-20 companion (VFX review — the caption repeats the folder's own
+  // fact row verbatim): the scene DECLARES its on-screen reading text into
+  // the caption-dedup registry (the machinery host/bigText scenes already
+  // run) — any karaoke window whose words are already on the folder stands
+  // down instead of printing the same sentence twice in one frame.
+  declareOnScreenHeadline([
+    ...facts.map(([line]) => String(line).toUpperCase()),
+    'THE OFFSHORE LOCATION DID NOT REMOVE THE COURT\u2019S POWER OVER THE PEOPLE',
+  ].join(' '));
+
   // the verdict — the offshore location did not remove the court's power
   // S2 fix: the stamp parked at W*0.72 — its plate ran past the folder's
   // right edge and near the frame edge. It now centers on the folder
@@ -1304,11 +1347,19 @@ export function caseFileScene(g: SceneCtx): void {
   // (wind-up dip, one-frame blow-out on the t=2000 land the shake and
   // ring key to). Its top edge only grazes the last fact's descender
   // band — the verdict reads as stamped OVER the file, a hit.
+  // F-20 (VFX review — the banner OCCLUDES the presenter under the pushed
+  // camera): at vx 1250 the plate's right edge (1570) entered the host's
+  // torso column at the breathing zoom's ~1.15 end state and read as a
+  // banner impaling the figure; the tail glyphs also clipped the frame's
+  // right edge. The stamp centers at vx 1150 — its edge clears the host's
+  // corridor by ≥80px at every certified camera state, and the whole
+  // plate stays inside the frame; it still stamps the folder's own lower
+  // right field (the B7 right-column reserve keeps the fact rows clear).
   const vp = clamp01((t - 2000) / 640);
   if (vp > 0) {
     ctx.save();
     ctx.globalAlpha = vp;
-    const vx = 1250, vy = 470;
+    const vx = 1150, vy = 470;
     ctx.translate(vx, vy);
     ctx.rotate(-0.05);
     const strike = strikeScale(t, 2000);
@@ -1370,7 +1421,15 @@ export function caseFileScene(g: SceneCtx): void {
 export function counselQuestionsScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'gold');
-  wrKicker(ctx, 'ASK COUNSEL FOR TWO ANSWERS — IN WRITING', t);
+  // F-30 (VFX review — the kicker rode the logo's own optical line with a
+  // ~38px gap and read cramped against the lockup): this scene's kicker
+  // drops to its own register (y 110) — a second line under the brand, the
+  // same register compliance uses, clear of the watermark band entirely.
+  wrKicker(ctx, 'ASK COUNSEL FOR TWO ANSWERS — IN WRITING', t, 110);
+  // F-30 companion: the letters lift 0.20H → 0.185H — 21px of designed air
+  // between their bottom (675) and the ledger panel (696) at every camera
+  // state, killing the card-under-the-pill graze the review logged.
+  const lyBase = H * 0.185;
 
   const letters = [
     {
@@ -1386,7 +1445,7 @@ export function counselQuestionsScene(g: SceneCtx): void {
     const lp = clamp01((t - 260 - i * 560) / 760);
     if (lp <= 0) return;
     const lx = i === 0 ? W * 0.07 : W * 0.425;
-    const ly = H * 0.20, lh = H * 0.44;
+    const ly = lyBase, lh = H * 0.44;
     ctx.save();
     ctx.globalAlpha = lp;
     ctx.translate(0, (1 - easeOutBack(lp)) * 56);
@@ -1420,14 +1479,26 @@ export function counselQuestionsScene(g: SceneCtx): void {
     ctx.fillStyle = L.tone === 'gold' ? PALETTE.goldDeep : '#33415C';
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.fillText(String(L.note).toUpperCase(), lx + 34, ly + 238);
+    // F-30 (VFX review — "cards' bodies mostly empty, read as
+    // placeholders"): the two blank ruled lines are gone — the letter's
+    // typed body is the QUESTION ITSELF in the VO's own words (the request
+    // counsel is asked to answer in writing), set as typed rows at the
+    // document register, closed by the letter's own format rule. A real
+    // request on paper, never an empty form.
+    const Q = [
+      'What is this structure intended to protect against?',
+      'What will it not protect against?',
+    ];
+    ctx.fillStyle = '#33415C';
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    const typed = wrapText(ctx, Q[i], L.w - 68, LABEL_FLOOR, 600);
+    typed.slice(0, 2).forEach((ln: string, li: number) => ctx.fillText(ln, lx + 34, ly + 292 + li * 40));
     ctx.strokeStyle = rgba('#8C8474', 0.35);
     ctx.lineWidth = 1.5;
-    for (let r = 0; r < 2; r++) {
-      ctx.beginPath();
-      ctx.moveTo(lx + 34, ly + 284 + r * 34);
-      ctx.lineTo(lx + L.w - 34, ly + 284 + r * 34);
-      ctx.stroke();
-    }
+    ctx.beginPath();
+    ctx.moveTo(lx + 34, ly + 336);
+    ctx.lineTo(lx + L.w - 34, ly + 336);
+    ctx.stroke();
     // the signature — C4.2 FIX (market review — the bezier squiggle read as
     // “unfinished placeholder” on the letters AND the report's own panel):
     // the closing is an AUTHORED block — a small circular initial-seal (the

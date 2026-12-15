@@ -900,6 +900,17 @@ export function hostSceneV2(g: SceneCtx): void {
   const domeFix = stage === 'chartstand';
   const hostGround = domeFix ? HOST_GROUND(H) * 1.08 : HOST_GROUND(H);
   const hostRig = domeFix ? HOST_SCALE * 0.92 : HOST_SCALE;
+  // F-06 RESIDUAL + U-3 (VFX review): the pointing target ROTATES with the
+  // sentence index between the type column's own blocks — headline band on
+  // even sentences, sub band on odd — so the presenter RE-POINTS at every
+  // sentence boundary to the block that sentence narrates, never parking on
+  // one strip for the whole beat. Both bands' strip stays 20px LEFT of the
+  // column edge (the F-06 clearance law holds at every rotation), and the
+  // contact STANDS DOWN during the entrance walk and every stage-block
+  // crossing — the walking pose owns the arms (the crossing figure's locked
+  // point-at arm was the one remaining graze on the gold row's leading
+  // glyph).
+  const rotBand = g.sentenceIndex % 2 === 0 ? { y: 240, h: 300 } : { y: 540, h: 150 };
   drawStickmanV2(
     // PANEL ACCEPTANCE (audit FIX 1): ground H*0.585 → HOST_GROUND (0.62) —
     // at the 0.585 ground the 2.4× host's head topped out at 56px headroom
@@ -937,8 +948,9 @@ export function hostSceneV2(g: SceneCtx): void {
       // right). Full-strength solve to a strip 20px LEFT of the column's
       // edge: the near hand parks ~100px clear of the first glyph, points
       // right at the headline block on every sentence; the far arm keeps
-      // the per-sentence gesture rotation.
-      pointAt: { x: hx2 - 20, y: 240, w: 40, h: 300, strength: 1 },
+      // the per-sentence gesture rotation. rotBand (hoisted above) carries
+      // the U-3 sentence rotation; walks stand the contact down.
+      pointAt: walkPhase !== undefined ? undefined : { x: hx2 - 20, y: rotBand.y, w: 40, h: rotBand.h, strength: 1 },
     },
     11
   );

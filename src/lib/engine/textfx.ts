@@ -84,15 +84,28 @@ export function drawCaptions(
   // outgoing line is fully gone before the incoming one begins (its
   // +260ms tail is clipped the moment the next sentence starts).
   let active: CaptionLine | null = null;
+  let prev: CaptionLine | null = null;
   for (const l of lines) {
-    if (tMs >= l.start) active = l;
+    if (tMs >= l.start) { prev = active; active = l; }
   }
   if (!active || tMs > active.end + 260) return;
+  // F-26/F-29 (VFX review — THE SENTENCE SEAM AS A DESIGNED ROLL): the swap
+  // used to replace the pill's words wholesale (the "jump" read), while a
+  // dissolve that lingered mid-frame at partial alpha read as a render
+  // error on stills. The seam is now a 200ms ROLLING REWRITE: the outgoing
+  // line slides down and is fully gone inside 200ms (never a static ghost),
+  // and the incoming line's words CASCADE in on a 12ms stagger — the
+  // hand-off reads as motion design, not a text swap. Pure function of
+  // tMs — scrub-safe.
+  const ROLL_MS = 200;
+  const seamT = tMs - active.start;
+  const elder = prev && prev.end + 260 > active.start - 60 ? prev : null;
+  const showElder = elder !== null && seamT < ROLL_MS;
 
   // F17: the draw pass is a closure so the ELDER lines (the previous
   // sentence mid-dissolve) render under the active pill at their own
   // envelope — the sentence swap crossfades instead of hard-cutting.
-  const renderCaptionLine = (line: CaptionLine, primary: boolean): void => {
+  const renderCaptionLine = (line: CaptionLine, primary: boolean, rollEnv = 1): void => {
     const words = line.words;
     const maxRows = Math.max(1, Math.min(2, style.maxRows ?? 2));
     // UP-8 (A-9): the 'full' mode renders the WHOLE current sentence at 40px
@@ -272,8 +285,8 @@ export function drawCaptions(
     // B26 FIX (VISUAL MARKET REVIEW - LINEAR CLAMPS): the pill's in/out
     // fades were linear clamps - an machine-eased pop. Both phases now ride
     // a sine ease: the dissolve reads as a breath, not a toggle.
-    const fadeIn = easeInOutSine(clamp01((tMs - active.start) / 120));
-    const fadeOut = 1 - easeInOutSine(clamp01((tMs - active.end) / 260));
+    const fadeIn = easeInOutSine(clamp01((tMs - line.start) / 120));
+    const fadeOut = 1 - easeInOutSine(clamp01((tMs - line.end) / 260));
     // A-9/UP-8 — TERMINAL-PUNCTUATION AWARENESS: on any pause, scrub or
     // screenshot the pill held its last window indefinitely — a fragment
     // with no terminal punctuation that reads as a truncated render. When
@@ -291,15 +304,16 @@ export function drawCaptions(
     // slides up 14px on the engine's own soft spring (200/24 — ~7% overshoot)
     // and settles; the exit keeps its dissolve. Pure function of tMs —
     // scrub-safe.
-    const enterMs = tMs - active.start;
+    const enterMs = tMs - line.start;
     const enterE = springTo(0, 1, Math.min(Math.max(enterMs, 0), 420), 200, 24);
     const enterDy = (1 - enterE) * 14;
     if (primary) registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH);
+    const drawDy = enterDy + (1 - rollEnv) * 14;
     ctx.save();
     const px = W / 2 - widest / 2 - 34;
     const py = baseY - totalH + 4;
-    ctx.globalAlpha = fade * dedupFade;
-    ctx.translate(0, enterDy);
+    ctx.globalAlpha = fade * dedupFade * rollEnv;
+    ctx.translate(0, drawDy);
     // WR — THE CAPTION PILL: deep navy glass with a champagne hairline and
     // a soft one-light shadow (−4, 0), porcelain words, champagne karaoke
     // sweep. Reads as broadcast subtitle furniture on the midnight field.
@@ -338,16 +352,24 @@ export function drawCaptions(
     // 260ms with a gold fill (goldInk, the AA-safe register), then hands back
     // to ink as the teal sweep carries the duration.
     ctx.save();
-    ctx.globalAlpha = fade * dedupFade;
-    ctx.translate(0, enterDy);
+    ctx.globalAlpha = fade * dedupFade * rollEnv;
+    ctx.translate(0, drawDy);
     ctx.textBaseline = 'middle';
     setFont(ctx, fontSize, 700, FONT_UI);
+    let gWord = 0;
     rows.forEach((row, ri) => {
       const last = ri === rows.length - 1;
       const rowW = measure(row) + (ri === 0 ? ellW : 0) + (last ? trlW : 0);
       let x = W / 2 - rowW / 2;
       const y = py + 22 + ri * rowH + fontSize / 2;
       for (const w of row) {
+        // F-29: the incoming words cascade in through the seam window —
+        // the rewrite itself reads as motion, never a wholesale swap.
+        const wIn = primary && seamT < ROLL_MS + 110
+          ? clamp01((seamT - gWord * 12) / 90)
+          : 1;
+        gWord++;
+        ctx.globalAlpha = fade * dedupFade * rollEnv * wIn;
         const spoken = tMs >= w.t;
         const activeW = spoken && tMs <= w.t + w.d + 90;
         // PANEL-9 R1: 0.85 blends to ≈4.8:1 on white (WCAG AA) for pre-read
@@ -393,8 +415,14 @@ export function drawCaptions(
     });
     ctx.restore();
   };
-  // U1.3: ONE line, one draw pass — the elder ghost pass is deleted.
-  renderCaptionLine(active, true);
+  // F-26/F-29: the seam roll — the outgoing line slides down and clears
+  // inside 200ms (never a lingering mid-frame ghost); the incoming line
+  // renders on top with its word cascade.
+  if (showElder && elder) {
+    const e = 1 - easeInOutSine(clamp01(seamT / ROLL_MS));
+    renderCaptionLine(elder, false, e);
+  }
+  renderCaptionLine(active, true, 1);
 }
 
 /** Chapter card — the 0.9s premium transition between sections. */
@@ -475,13 +503,19 @@ export function drawChapterCard(
   // 04 flush-cut by the frame edge (gold ink measured in rows 0-6). The
   // baseline moves to 0.335H (cap top ~0.04H, 43px of air) and the safe
   // area is asserted below: the numeral's ink must start below y 12.
-  ctx.fillText(String(index).padStart(2, '0'), W / 2, H * 0.335);
+  // F-23 (VFX review): the ghost numeral's baseline budgets for the worst
+  // camera push a 1.10 state can reach mid-card — 0.335H kept the REST
+  // cap clear (43px air) but the push's center-scaled projection lifted it
+  // past y0 (the B6 crop class the review logged 'at worst camera'). The
+  // baseline moves to 0.37H: the cap clears y12 at every camera state the
+  // card rides, and the numeral→CHAPTER gap still reads as one stack.
+  ctx.fillText(String(index).padStart(2, '0'), W / 2, H * 0.37);
   ctx.restore();
   // B6 harness-side assert: the numeral's glyph top must clear the crop.
   // (The draw is the layout contract; this guard trips a build-gate
   // regression the same way the collision guard does.)
   {
-    const capTop = H * 0.335 - 460 * 0.73; // Fraunces cap-height ~0.73em
+    const capTop = H * 0.37 - 460 * 0.73; // Fraunces cap-height ~0.73em
     if (capTop < 12) {
       throw new Error('chapterCard: ghost numeral cap enters the top crop-safe area (B6 regression)');
     }
@@ -503,7 +537,12 @@ export function drawChapterCard(
   // card's right shoulder (x 0.78W, y 0.40H, size 480) — outside the
   // numeral band (ends 0.63W) and clear of the 600px rule — the card
   // keeps its committed brand mass with zero furniture collisions.
-  drawK3D(ctx, W * 0.78, H * 0.40, 480, 0.16, t, false);
+  // C6.7 (mark moves to the right shoulder, clear of the numeral band and
+  // the gold rule). F-23 (VFX review): at 0.40H/480 the K's diagonal arm
+  // reached DOWN into the chapter-map numeral band and crossed the 03 — the
+  // mark lifts to 0.34H and compacts to 400, decisively clear of the map
+  // (0.72H) while keeping its committed brand mass beside the numeral.
+  drawK3D(ctx, W * 0.78, H * 0.34, 400, 0.16, t, false);
   // PHONE-GATE (the 27% empty band, frame 20): the card's BOTTOM zone
   // carried no committed ink after the B19 atmosphere cut. The chapter's
   // own complement accent (the designed per-chapter object — gold K,
@@ -535,9 +574,12 @@ export function drawChapterCard(
       const mx = W * (0.5 + (i - (total + 1) / 2) * 0.16);
       const cur = i === index;
       // C6.7: the non-current map numerals rode rgba(ink, 0.28) and read as
-      // “very dim” beside the numeral gold — 0.44 keeps the timeline
+      // “very dim” beside the numeral gold — 0.44 kept the timeline
       // legible at the feed while the current chapter still leads it.
-      ctx.fillStyle = cur ? PALETTE.goldNumeral : rgba(PALETTE.ink, 0.44);
+      // F-23 (VFX review — the ghost map numerals 01/04 read low-contrast):
+      // 0.44 → 0.62 — the full timeline carries at the phone gate; the
+      // current chapter's goldNumeral still leads it by a full register.
+      ctx.fillStyle = cur ? PALETTE.goldNumeral : rgba(PALETTE.ink, 0.62);
       ctx.fillText(String(i).padStart(2, '0'), mx, mapY);
       if (i < total) {
         ctx.strokeStyle = rgba(PALETTE.ink, 0.22);

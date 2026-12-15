@@ -764,7 +764,13 @@ export function scenePlate(
     // separate side-by-side the way the champagne/copper rooms do
     const tint: Record<number, [string, number]> = {
       0: [PALETTE.gold, 0.26],
-      1: [PALETTE.up, 0.20],
+      // F-16 (VFX review — the green chapter wash breaks the navy
+      // register): ch2's drift was the raw emerald #37B489 at 0.20 — a
+      // green ROOM on a navy/gold film. The drift now rides 60% toward
+      // the midnight navy family (#1B2A45): the chapter still separates
+      // side-by-side (a cool slate room beside ch1's champagne), but it
+      // reads as a navy room, never a green one.
+      1: [mixHex(PALETTE.up, '#1B2A45', 0.60), 0.20],
       2: [PALETTE.down, 0.18],
       3: ['#6E87B8', 0.22],
       4: [PALETTE.upVivid, 0.16],
@@ -799,7 +805,10 @@ export function scenePlate(
   // WR: the per-chapter vivid wash rides on a direct source-over layer
   const mintTint: Record<number, [string, number]> = {
     0: [PALETTE.gold, 0.30],
-    1: [PALETTE.up, 0.10],
+    // F-16 companion: the vivid wash layer takes the same 60%-toward-navy
+    // slate — the room's two wash layers agree (both green layers read as
+    // one off-palette green room when they disagreed with nothing).
+    1: [mixHex(PALETTE.up, '#1B2A45', 0.60), 0.10],
     2: [PALETTE.down, 0.20],
     3: ['#6E87B8', 0.24],
     4: [PALETTE.upVivid, 0.18],

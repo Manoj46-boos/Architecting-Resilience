@@ -129,15 +129,15 @@ async function buildManifest(SCRIPT) {
       for (let si = 0; si < sents.length; si++) {
         const key = `${ci}-${bi}-${si}`;
         const wav = path.join(VOICE_DIR, `${key}.mp3`);
-        if (flag('with-voice') && fs.existsSync(wav)) {
-          // measured real voice: duration + word alignment from the edge-tts boundary tags
-          voiced++;
-          const { durMs, words } = readEdgeTimings(wav, key);
-          manifest.lines[key] = { key, durationMs: durMs, words };
-        } else {
-          const { words, durMs } = sents[si] ? estWords(sents[si]) : { words: [], durMs: 600 };
-          manifest.lines[key] = { key, durationMs: durMs, words };
-        }
+        // UP-6/F-32 (VFX review — SAME LENGTH LAW): with --with-voice the
+        // timeline STAYS on the deterministic estimate model — the cached
+        // mp3s are used for the AUDIO track only (each stretched with atempo
+        // into its estimated slot by mixAudioInto). Reading their measured
+        // durations here would re-time every beat and change the film's
+        // length/cadence — the certified layouts and the 20.7-min runtime
+        // hold exactly.
+        const { words, durMs } = sents[si] ? estWords(sents[si]) : { words: [], durMs: 600 };
+        manifest.lines[key] = { key, durationMs: durMs, words };
       }
     }
   }
@@ -172,6 +172,169 @@ ctx.imageSmoothingQuality = 'high';
 // to a DOUBLE scale at any resolution ≠ 1920×1080 (a 720p render painted
 // only the top-left 44% of the canvas). drawFrame alone is the contract.
 
+// ── 6. UP-6 / F-32 (VFX review — the automated render ships AUDIO) ──────────
+// The headless/Kaggle path used to encode a SILENT film (TTS was
+// browser-studio only). `--with-voice` now: (a) fetches per-sentence Edge
+// TTS into ./voice-cache (network once, then cached; failures fall back to
+// silence for that line — the render NEVER blocks), (b) builds the VO track
+// on the ESTIMATE timeline (every sentence time-stretched with atempo to its
+// estimated slot — the video keeps the SAME length/language/cadence as the
+// certified silent render), (c) mixes the existing score beds
+// (public/beds/sf2-<mood>-<v>.wav, the score.ts chapter moods) with ffmpeg
+// sidechain DUCKING under the VO, and muxes everything into the mp4.
+// Everything free: Edge TTS, bundled beds, ffmpeg. HF upload unchanged.
+const WITH_VOICE = flag('with-voice');
+const VOICE_NAME = arg('voice', 'en-US-AndrewMultilingualNeural');
+const VOICE_RATE = Number(arg('rate', -4));
+
+/** UP-6a: fetch every sentence's TTS (cached; 3 concurrent slots). */
+async function fetchVoiceCache(SCRIPT) {
+  const lines = [];
+  for (let ci = 0; ci < SCRIPT.length; ci++) {
+    for (let bi = 0; bi < SCRIPT[ci].beats.length; bi++) {
+      const beat = SCRIPT[ci].beats[bi];
+      const sents = splitSentences(beat.vo);
+      for (let si = 0; si < sents.length; si++) lines.push({ key: `${ci}-${bi}-${si}`, text: sents[si] });
+    }
+  }
+  const todo = lines.filter((l) => !fs.existsSync(path.join(VOICE_DIR, `${l.key}.mp3`)));
+  if (!todo.length) { console.log(`[voice] cache complete (${lines.length} lines)`); return; }
+  const { EdgeTTS } = await import('@andresaya/edge-tts');
+  console.log(`[voice] fetching ${todo.length}/${lines.length} sentences (${VOICE_NAME}, rate ${VOICE_RATE})…`);
+  let done = 0, failed = 0;
+  let cursor = 0;
+  async function worker() {
+    const tts = new EdgeTTS({ timeout: 90000 });
+    while (cursor < todo.length) {
+      const l = todo[cursor++];
+      try {
+        const r = await tts.generate(l.text, VOICE_NAME, {
+          rate: VOICE_RATE, volume: 0, outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
+        });
+        const audio = Buffer.from(r.audio);
+        if (audio.length < 512) throw new Error('audio too small');
+        fs.mkdirSync(VOICE_DIR, { recursive: true });
+        fs.writeFileSync(path.join(VOICE_DIR, `${l.key}.mp3`), audio);
+        fs.writeFileSync(path.join(VOICE_DIR, `${l.key}.json`), JSON.stringify({
+          durationMs: r.duration ?? 0,
+          words: (r.wordBoundaries || []).map((wb) => ({ t: Math.round(wb.offset / 10000), d: Math.round(wb.duration / 10000), w: String(wb.text ?? '') })),
+        }));
+      } catch {
+        failed++;
+        await new Promise((res) => setTimeout(res, 300));
+      }
+      done++;
+      if (done % 25 === 0) console.log(`[voice] ${done}/${todo.length}`);
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+  console.log(`[voice] cached ${done - failed}/${todo.length} new lines (${failed} failed — those lines render silent)`);
+}
+
+/** ms duration of an audio file (ffprobe). */
+function probeDur(file) {
+  const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], { maxBuffer: 1 << 24 });
+  const d = String(r.stdout ?? '').trim();
+  const n = Number(d);
+  return Number.isFinite(n) ? n * 1000 : 0;
+}
+
+/** decode an audio file to mono/stereo Int16 PCM at 48k, with optional atempo. */
+function decodePcm(file, atempo, channels) {
+  const af = atempo && Math.abs(atempo - 1) > 0.03 ? [`-af`, `atempo=${Math.max(0.5, Math.min(1.9, atempo)).toFixed(4)}`] : [];
+  const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, ...af, '-f', 's16le', '-ar', '48000', '-ac', String(channels), 'pipe:1'], { maxBuffer: 1 << 30 });
+  return r.stdout ? r.stdout : Buffer.alloc(0);
+}
+
+/** write a 16-bit PCM WAV from an Int16 interleaved buffer. */
+function writeWav(file, pcm, channels, rate = 48000) {
+  const hdr = Buffer.alloc(44);
+  hdr.write('RIFF', 0); hdr.writeUInt32LE(36 + pcm.length, 4); hdr.write('WAVE', 8);
+  hdr.write('fmt ', 12); hdr.writeUInt32LE(16, 16); hdr.writeUInt16LE(1, 20); hdr.writeUInt16LE(channels, 22);
+  hdr.writeUInt32LE(rate, 24); hdr.writeUInt32LE(rate * channels * 2, 28);
+  hdr.writeUInt16LE(channels * 2, 32); hdr.writeUInt16LE(16, 34);
+  hdr.write('data', 36); hdr.writeUInt32LE(pcm.length, 40);
+  fs.writeFileSync(file, Buffer.concat([hdr, pcm]));
+}
+
+// score.ts's own chapter map + level law (the beds were level-matched at
+// BED_REF_VOL 0.55 — levelFor(mood, 0.85) lands the browser mix's bed band).
+const CHAPTER_MOODS = ['still', 'structural', 'exposure', 'counsel', 'current', 'apex'];
+const MOOD_LEVEL = {
+  still: 0.264, structural: 0.4, exposure: 0.374, counsel: 0.349, current: 0.442, apex: 0.459,
+};
+
+/** UP-6b+c: build vo.wav + bed.wav on the ESTIMATE timeline, then duck + mux. */
+async function mixAudioInto(OUT, tl) {
+  const SR = 48000;
+  const totalS = Math.ceil((tl.durationMs / 1000) * SR);
+  // ── the VO track: every cached sentence stretched into its estimated slot ──
+  const vo = Buffer.alloc(totalS * 2); // mono int16
+  let voiced = 0, missing = 0;
+  for (const b of tl.beats) {
+    for (const s of b.sentences) {
+      const mp3 = path.join(VOICE_DIR, `${s.lineId}.mp3`);
+      if (!fs.existsSync(mp3)) { missing++; continue; }
+      const realMs = probeDur(mp3);
+      if (!realMs) { missing++; continue; }
+      const ratio = (s.audioDurMs || realMs) / realMs;
+      const pcm = decodePcm(mp3, ratio, 1);
+      voiced++;
+      const off = Math.round((s.startMs / 1000) * SR) * 2;
+      const n = Math.min(pcm.length, vo.length - off);
+      if (n > 0) pcm.copy(vo, off, 0, n);
+    }
+  }
+  console.log(`[audio] VO placed: ${voiced} lines (${missing} unvoiced gaps)`);
+  // ── the bed: per-chapter mood loops (the score's own chapter map), tiled
+  // with 350ms edge fades so the chapters hand off in a breath ──
+  const bed = Buffer.alloc(totalS * 4); // stereo int16
+  const FADE_S = Math.round(0.35 * SR);
+  for (const ch of tl.chapters) {
+    const mood = CHAPTER_MOODS[Math.min(ch.index, CHAPTER_MOODS.length - 1)];
+    const variant = ch.index % 4;
+    const wav = path.join(REPO, 'public', 'beds', `sf2-${mood}-${variant}.wav`);
+    if (!fs.existsSync(wav)) { console.warn(`[audio] bed missing: ${wav}`); continue; }
+    const loop = decodePcm(wav, null, 2);
+    const loopS = Math.floor(loop.length / 4);
+    const ch0 = Math.round((ch.startMs / 1000) * SR);
+    const ch1 = Math.min(totalS, Math.round((ch.endMs / 1000) * SR));
+    const gain = MOOD_LEVEL[mood] ?? 0.4;
+    for (let i = ch0; i < ch1; i++) {
+      const li = i % loopS; // the loop tiles from the chapter's own start
+      const rel = i - ch0, rem = ch1 - i;
+      const fadeIn = Math.min(1, rel / FADE_S), fadeOut = Math.min(1, rem / FADE_S);
+      const g = gain * Math.min(fadeIn, fadeOut);
+      for (let c = 0; c < 2; c++) {
+        const src = loop.readInt16LE((li * 2 + c) * 2);
+        bed.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(src * g))), (i * 2 + c) * 2);
+      }
+    }
+  }
+  // ── write the two stems + duck + mux (the ffmpeg filtergraph the review
+  // prescribes: sidechaincompress keyed by the VO, amix, aac) ──
+  const voWav = path.join(REPO, '.voice-stems-vo.wav');
+  const bedWav = path.join(REPO, '.voice-stems-bed.wav');
+  writeWav(voWav, vo, 1);
+  writeWav(bedWav, bed, 2);
+  const outMix = OUT.replace(/\.mp4$/, '') + '.audio.mp4';
+  const t0a = Date.now();
+  const mux = spawnSync('ffmpeg', ['-y', '-loglevel', 'error',
+    '-i', OUT, '-i', bedWav, '-i', voWav,
+    '-filter_complex',
+    '[2:a]volume=0.95,asplit=2[voa][vob];[1:a][voa]sidechaincompress=threshold=0.02:ratio=8:attack=5:release=300[duck];[duck][vob]amix=inputs=2:duration=first:normalize=0[mix]',
+    '-map', '0:v', '-map', '[mix]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', outMix,
+  ], { stdio: ['ignore', 'inherit', 'inherit'] });
+  fs.rmSync(voWav, { force: true }); fs.rmSync(bedWav, { force: true });
+  if (mux.status !== 0 || !fs.existsSync(outMix)) {
+    console.error('[audio] mix failed — the silent render stands');
+    return false;
+  }
+  fs.renameSync(outMix, OUT);
+  console.log(`[audio] mixed + ducked + muxed into ${OUT} (${((Date.now() - t0a) / 1000).toFixed(0)}s)`);
+  return true;
+}
+
 (async () => {
   // U1 (Part 3 — SHIP THE 10-12 MINUTE CUT AS THE DEFAULT): the highest
   // RPM/retention leverage in the whole plan, zero new render code — the
@@ -185,6 +348,9 @@ ctx.imageSmoothingQuality = 'high';
   const sd0 = require(path.join(BUILD, 'script-data.js'));
   const useCut = CUT === 'first' || !process.env.FULL_FILM;
   if (useCut && typeof sd0.FIRST_UPLOAD_CUT !== 'undefined') sd0.SCRIPT = sd0.FIRST_UPLOAD_CUT;
+  // UP-6a: fetch the sentence TTS cache BEFORE the render (network once;
+  // cached thereafter; failures degrade to silent lines, never a block).
+  if (WITH_VOICE) await fetchVoiceCache(sd0.SCRIPT);
   const { manifest, voiced } = await buildManifest(sd0.SCRIPT);
   const tl = buildTimeline(manifest, FPS);
   // U8 (Part 3 — gate uploads on the repo's own retention lint): the
@@ -264,6 +430,12 @@ ctx.imageSmoothingQuality = 'high';
   enc.stdin.end();
   await new Promise((r) => enc.on('close', r));
   console.log(`[kaggle] saved ${OUT} (${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB)`);
+
+  // UP-6b+c / F-32: mix the VO + score beds (ducked) into the render —
+  // the film ships WITH AUDIO on the automated path.
+  if (WITH_VOICE) {
+    await mixAudioInto(OUT, tl);
+  }
 
   // R6: fail loudly on shipped PILL plating — the harness gate moves INTO
   // the render. Pill violations (opaque caption plating scene content) are

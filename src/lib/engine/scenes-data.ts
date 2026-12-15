@@ -1478,6 +1478,25 @@ export function pieChartScene(g: SceneCtx): void {
   // DROPPED — it covered part of the gold slice and crowded the presenter's
   // own face. His palm owns the pulled wedge's rim (pieTouch, already
   // computed to advance with the pull).
+  // F-28 (VFX review — the porcelain forearm BLENDS into the pulled gold
+  // wedge/center hole: ink #EAE4D3 on goldDisplay #E9CB82 are near-identical
+  // luminance): the wedge now darkens under the presenter's whole approach
+  // — a soft contact halo at the touch point plus a whisper band along the
+  // forearm's reach — drawn BEFORE the figure so the hand renders over its
+  // own cast shadow. The touch reads as a hand ON a lit surface; the arm
+  // separates from the gold at every frame.
+  {
+    ctx.save();
+    ctx.fillStyle = rgba(PALETTE.shadow, 0.30);
+    ctx.beginPath();
+    ctx.ellipse(pieTouch.x, pieTouch.y, 92, 44, Math.atan2(dys, dxs), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba(PALETTE.shadow, 0.16);
+    ctx.beginPath();
+    ctx.ellipse(pieTouch.x - (dxs / dl) * 90, pieTouch.y - (dys / dl) * 90, 120, 34, Math.atan2(dys, dxs), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   hostSmall(g, hxPie, 'pointL', 6, hyPie, heroRig(t, 1.7, 4200, 1.95), 0, 'aha', 1.4, 1, true, 0.4,
     undefined, undefined, { x: pieTouch.x, y: pieTouch.y, hand: 'palm' }, 'left', undefined,
     undefined);
@@ -3908,8 +3927,25 @@ export function statCardsScene(g: SceneCtx): void {
       // with the old left anchor left the plate's right side dead); the
       // label stack below centers on the same axis, the tag chip keeps
       // the top-right corner.
+      // U-7 (VFX review — WORD-SYNCED RE-FLASH): after the draw-on the
+      // hero numeral re-punches on its VO mention — the same word-accent
+      // envelope the presenter's arm rides (accentPulse), a 3% scale bell
+      // about the numeral's own center. The chart's key number answers
+      // the voice naming it, on the word clock.
       ctx.textAlign = 'center';
-      ctx.fillText(heroTxt, hx0 + hw / 2, hy0 + 232);
+      const ncx = hx0 + hw / 2, ncy = hy0 + 232;
+      const reFlash = heroP >= 1 && g.speaking
+        ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
+      if (reFlash > 0.001) {
+        ctx.save();
+        ctx.translate(ncx, ncy - 76);
+        ctx.scale(1 + 0.03 * reFlash, 1 + 0.03 * reFlash);
+        ctx.translate(-ncx, -(ncy - 76));
+        ctx.fillText(heroTxt, ncx, ncy);
+        ctx.restore();
+      } else {
+        ctx.fillText(heroTxt, ncx, ncy);
+      }
       ctx.textAlign = 'left';
     }
     // the label — READ text at the floor (40), one wrap, max 2 lines

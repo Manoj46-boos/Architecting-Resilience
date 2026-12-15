@@ -240,10 +240,16 @@ export const PROP_LEDGER: Record<string, string[]> = {
   // pump/gauge/datacenter field trips, the portfolio splits. NOT the
   // statement/presenting stagings (chartTwin, pieChart) and not the
   // closing talk-to-camera scenes.
+  // F-25 (VFX review — the satchel/clipboard prop overhangs the stat
+  // panel's edge on the statCards stagings): statCards is a PRESENTING
+  // staging — the host's palm already lands ON the hero card (the contact
+  // verb) and the holdCard prop carries the beat's own number. By the
+  // ledger's own rule ("carries nothing in presenting stagings") the hip
+  // satchel retires from statCards: the panel keeps its whole edge, the
+  // presenter keeps one prop per staging.
   satchel: [
     'chartJourney', 'gasPump', 'recessionGauge', 'aiDatacenter',
     'fundSplit', 'barsCompare', 'oddsSpread', 'dotGrid', 'magChips',
-    'statCards',
   ],
   // commuter capital — WORK chapters only (the audit's frame-05 defect:
   // "a commuter prop in a boardroom moment")

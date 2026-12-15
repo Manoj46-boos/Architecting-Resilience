@@ -818,7 +818,7 @@ export const SCRIPT: ChapterSpec[] = [
           stage: 'spot',
           gesture: 'present',
           headline: 'Planning assumptions,\nnot forecasts.',
-          sub: 'Their purpose: reveal the dependencies first.',
+          sub: 'Stress the structure — the map of what depends on what.',
           kicker: 'THE COMBINED STRESS TEST',
         }),
       },

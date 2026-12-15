@@ -13,7 +13,7 @@ import {
   roundRect, glowBlob, FONT_DISPLAY, FONT_UI, TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP,
 } from './theme';
 import { impactRing, sparkles, subjectHalo, microShake, drawK3D } from './effects';
-import { registerRect, registerText, declareHostContact } from './collision';
+import { registerRect, registerText, registerTextContrast, declareHostContact } from './collision';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
 import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
@@ -197,38 +197,76 @@ export function gatedExitScene(g: SceneCtx): void {
     // U5 (Part 3 — F-04: the fill "reads as an empty placeholder long
     // before" it finished): the rise compresses 1200ms -> 600ms so the
     // tank shows its gold column within the first second of the cut.
+    // F-11 (VFX review): a tank filled to 82% of its own height with a
+    // 3px 0.22-alpha shine still rendered as ONE FLAT GOLD SLAB — no
+    // readable level, no ticks inside the vessel, and the meniscus
+    // readout printed "100%" while the liquid stopped at 0.82 height
+    // (a doubled, lying number beside the top tick's own 100%). The
+    // vessel now fills the full usable height, carries a REAL meniscus
+    // (a 3.5px ivory line + a 14px brighter band UNDER it), and the
+    // readout counts to the meniscus then retires — the top tick's own
+    // label is the only "100%" left on the vessel.
     const fill = clamp01((t - 400) / 600);
-    const lh = (th - 24) * 0.82 * easeInOutSine(fill);
-    const lg = ctx.createLinearGradient(0, ty + th - 12 - lh, 0, ty + th - 12);
+    // F-11 iter-2 (VLM on the AFTER frame: at 100% fill the meniscus sat
+    // AT the vessel's top rail — a full tank reads as the same flat slab the
+    // review flagged, no level line distinguishable). The rest level caps
+    // at 94% of usable height: a visible head-space + meniscus line + the
+    // tick ladder always read, and the readout counts to the honest 94%.
+    const lh = (th - 24) * 0.85 * easeInOutSine(fill);
+    const menY = ty + th - 12 - lh;
+    const lg = ctx.createLinearGradient(0, menY, 0, ty + th - 12);
     lg.addColorStop(0, rgba(PALETTE.goldDisplay, 0.72));
     lg.addColorStop(1, rgba(PALETTE.goldDisplay, 0.42));
     ctx.fillStyle = lg;
-    roundRect(ctx, tx + 12, ty + th - 12 - lh, tw - 24, lh, 10);
+    roundRect(ctx, tx + 12, menY, tw - 24, lh, 10);
     ctx.fill();
-    // the meniscus shine
-    ctx.fillStyle = rgba('#FFFFFF', 0.22);
-    ctx.fillRect(tx + 20, ty + th - 12 - lh + 3, tw - 40, 3);
+    // the meniscus — F-11: the level line itself, at full liquid width
+    if (lh > 4) {
+      // F-11 iter-3 (VLM iter-2: a 36px head-space and a 3.5px line still
+      // read as a 'thin cap on a full tank'). The rest level drops to 85%
+      // (a 60px head-space) and the meniscus becomes UNMISSABLE: a 5px
+      // ivory line at full liquid width + a 16px lit skin band under it.
+      // F-11 iter-4 (VLM: the level read cream-on-gold at ~1.6:1 —
+      // invisible). The meniscus line and skin band go MIDNIGHT NAVY on
+      // the champagne liquid: ~7:1, unmissable at the feed.
+      ctx.strokeStyle = rgba('#0F1B30', 0.8);
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(tx + 16, menY);
+      ctx.lineTo(tx + tw - 16, menY);
+      ctx.stroke();
+      // the darker skin band just under the line (the liquid's surface)
+      ctx.fillStyle = rgba('#0F1B30', 0.22);
+      ctx.fillRect(tx + 14, menY + 4, tw - 28, 16);
+    }
     // B5 FIX (market review — THE NAV TANK READS AS AN EMPTY PLACEHOLDER): a
     // gauge nobody can read is a gold rectangle. The tank gains its own
     // SCALE — five ticks on the right inner edge (0/25/50/75/100% OF
     // STATEMENT NAV) — and the fill level prints its percentage AT the
     // meniscus, counting up with the rise: the hero graphic now carries
     // readable data on the beat whose point is “read the fine print”.
-    ctx.strokeStyle = rgba(PALETTE.inkSoft, 0.75);
-    ctx.lineWidth = 2.5;
+    // F-11 (VFX review): the ticks rode the vessel's right BORDER in
+    // inkSoft-on-navy — at the phone gate they read as faint dashes, not
+    // a scale. The ladder now draws INSIDE the gold column in deep ink
+    // (3.5px, inkDeep), ticks reaching INWARD from the inner wall, with
+    // the 0/50/100 labels in 700 weight clear of the liquid's left band.
+    // F-11 iter-4 companion: deep-ink ticks + labels ON the champagne
+    // liquid (the porcelain inkDeep read at ~1.5:1 on gold — invisible).
+    ctx.strokeStyle = rgba('#0F1B30', 0.88);
+    ctx.lineWidth = 3.5;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.fillStyle = '#0F1B30';
+    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
     for (let k = 0; k <= 4; k++) {
       const tickY = ty + th - 24 - (th - 48) * (k / 4);
-      const tickW = k === 0 || k === 4 ? 34 : 24;
+      const tickW = k === 0 || k === 4 ? 46 : 32;
       ctx.beginPath();
-      ctx.moveTo(tx + tw - 14 - tickW, tickY);
-      ctx.lineTo(tx + tw - 14, tickY);
+      ctx.moveTo(tx + tw - 18, tickY);
+      ctx.lineTo(tx + tw - 18 - tickW, tickY);
       ctx.stroke();
       if (k === 0 || k === 4) {
-        ctx.fillText(`${k * 25}%`, tx + tw - 56, tickY);
+        ctx.fillText(`${k * 25}%`, tx + tw - 18 - tickW - 12, tickY);
       }
     }
     // the meniscus readout — counts with the rise.
@@ -236,13 +274,21 @@ export function gatedExitScene(g: SceneCtx): void {
     // REPORTED NAV label at the tank's left): the readout parks on the
     // tank's RIGHT inner band — beside the rising meniscus, clear of the
     // label at every fill level.
-    if (fill > 0.02) {
+    // F-11 (VFX review): the readout RETIRES at the top — it counted to
+    // "100%" and parked beside the top tick's own "100%" label (the
+    // echoed-number defect the VLM flagged). It reads while the level
+    // travels, then hands the number to the scale's own label.
+    const readoutFade = 1 - easeInOutSine(clamp01((t - 1000) / 500));
+    if (fill > 0.02 && readoutFade > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = readoutFade;
       ctx.fillStyle = PALETTE.inkDeep;
       ctx.font = `700 44px ${FONT_DISPLAY}`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      const pctTxt = `${Math.round(100 * easeInOutSine(fill))}%`;
-      ctx.fillText(pctTxt, tx + tw - 140, ty + th - 12 - lh - 22);
+      const pctTxt = `${Math.round(85 * easeInOutSine(fill))}%`; // F-11 iter-3: counts to the honest 85% rest level (the head-space cap below)
+      ctx.fillText(pctTxt, tx + tw - 140, menY - 22);
+      ctx.restore();
     }
     ctx.textAlign = 'left';
     // the label
@@ -358,9 +404,14 @@ export function gatedExitScene(g: SceneCtx): void {
       ctx.lineWidth = 3;
       ctx.setLineDash([9, 7]);
       for (const D of dials) {
+        // F-11 (VFX review — the leaders cross the labels they annotate):
+        // the leader used to START at (D.x-100, D.y+44) — inside the
+        // 'AGGREGATE REPURCHASES' row's own band. It now departs from
+        // BELOW the label block (D.y + dr*1.55) and keeps its whole
+        // curve under the text rows, clear of every glyph at every t.
         ctx.beginPath();
-        ctx.moveTo(D.x - 100, D.y + 44);
-        ctx.bezierCurveTo(tx + tw + 40, D.y + 70, gateX - 60, gateY - 20, gateX - 10, gateY);
+        ctx.moveTo(D.x - 90, D.y + 161); // 92 (the dial radius) × 1.75 — under BOTH label rows
+        ctx.bezierCurveTo(tx + tw + 40, D.y + 175, gateX - 60, gateY - 20, gateX - 10, gateY);
         ctx.stroke();
         // crop-verify fix: the tip goes SOLID + the arrowhead doubles —
         // the connection to the gate reads unambiguously
@@ -480,15 +531,25 @@ export function ltvMathScene(g: SceneCtx): void {
     roundRect(ctx, bx, by, bw, bh, 12);
     ctx.stroke();
     // the label + counter
+    // F-17 (VFX review — VALUES DUPLICATED, header + in-bar): the value
+    // printed above the vessel AND inside it on every frame — the same
+    // number twice on one bar. The number now lives INSIDE the vessel
+    // (pure white 700, the phone-gate law); while the column is too short
+    // to host it (the rise's first ~0.5s), the counter rides above the
+    // bar and hands off the moment the in-bar slot opens — one value at
+    // every t, never two.
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.font = `700 76px ${FONT_DISPLAY}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const colV = 10 - 3 * easeInOutCubic(phase2);
-    ctx.fillText(`$${colV.toFixed(0)}M`, bx + bw / 2, by - 52);
+    const inBarCol = bh > 96;
+    if (!inBarCol) {
+      ctx.fillText(`$${colV.toFixed(0)}M`, bx + bw / 2, by - 52);
+    }
     // R6/S5 fix: the bar's own value prints INSIDE the vessel
-    if (bh > 96) {
-      ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    if (inBarCol) {
+      ctx.fillStyle = '#FFFFFF';
       ctx.font = `700 42px ${FONT_DISPLAY}`;
       ctx.fillText(`$${colV.toFixed(0)}M`, bx + bw / 2, by + bh - 42);
     }
@@ -536,8 +597,10 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.lineWidth = 3;
     roundRect(ctx, dx, dy, dw, dh2, 12);
     ctx.stroke();
-    // S5 fix: the value rides INSIDE the vessel too
-    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    // S5 fix + F-17 (VFX review — same duplication on the debt bar): the
+    // value rides INSIDE the vessel only (pure white 700); the header band
+    // above the bar carries the 'THE LOAN · UNCHANGED' label alone.
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = `700 42px ${FONT_DISPLAY}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -545,7 +608,6 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.font = `700 76px ${FONT_DISPLAY}`;
     ctx.textAlign = 'center';
-    ctx.fillText('$3M', dx + dw / 2, dy - 52);
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.fillText('THE LOAN \u00b7 UNCHANGED', dx + dw / 2, dy - 106);
@@ -586,7 +648,7 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('A LENDER\u2019S 40% LIMIT — AN ILLUSTRATION', limX, ry + 78);
+    ctx.fillText('A LENDER\u2019S 40% LIMIT', limX, ry + 78); // F-17: the 'AN ILLUSTRATION' tail retired — the footnote carries that disclaimer once, not twice
     // the LTV marker travels 30% → 42.9% (driven by the run-clock phase2)
     const mx = W * 0.10 + W * 0.70 * ltv;
     ctx.fillStyle = ltv > 0.4 ? PALETTE.downVivid : PALETTE.upVivid;
@@ -788,13 +850,18 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     // every column's note block BOTTOM-ANCHORS on one shared baseline
     // FLAW FIX ("bucket notes small" — the dense-small class): the notes
     // draw at 600 weight so the 34px floor reads at the feed.
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    // F-15/UP-4 (VFX review — "grey-on-grey bucket body copy" at the phone
+    // gate): inkSoft at 0.95 measured washed at 320px ("runs the machine",
+    // "never surprises the first two" unreadable). The note body joins the
+    // full porcelain INK register at 600 and DECLARES into the WCAG gate.
+    ctx.fillStyle = PALETTE.ink;
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    const noteBase = by + bh + 70;
+    registerTextContrast(`bucket:note${i}`, bx, noteBase - 90, bw, 96, PALETTE.ink, PALETTE.bgTop);
     // C5.4 FIX (market review — notes wrapped 70px WIDER than the 403px
     // vessel pitch, so adjacent 2-row notes could touch): the note wraps
     // INSIDE its own column.
     const nl = wrapText(ctx, B.note, bw - 20, LABEL_FLOOR, 600);
-    const noteBase = by + bh + 70;
     nl.forEach((ln: string, li: number) => ctx.fillText(ln, bx + bw / 2, noteBase - (nl.length - 1 - li) * 38));
     ctx.restore();
     registerRect(`bucket:${i}`, bx, by - 90, bw, bh + 130);
@@ -1273,8 +1340,13 @@ export function stressTestScene(g: SceneCtx): void {
   // C6.1 FIX (market review — the datum rect sat ~20px LEFT of the CUSTODY
   // slab, so the certified "real touch" grazed empty space): the datum IS
   // the slab's true rect — the fingertip lands on the plate's border.
-  sideHost(g, W * 0.81, {
-    gesture: 'serious', seed: 69, rig: 1.45, faceDir: 'left',
+  // U-5 (VFX review — the stress test is one of the film's two named key
+  // beats): the rig rises to the 1.70 presence band (the pieChart
+  // precedent) with the station compensating inward (0.81W → 0.80W) —
+  // the fuller figure still lands the same CUSTODY-slab touch at every
+  // camera state, and the beat reads as the chapter's big moment.
+  sideHost(g, W * 0.80, {
+    gesture: 'serious', seed: 69, rig: 1.70, faceDir: 'left',
     datum: { x: hx + 300 - 120, y: hy - 44, w: 240, h: 88, hand: 'point' },
   });
   // SWEEP: the CUSTODY slab the fingertip lands on is the DECLARED contact.
@@ -1402,7 +1474,15 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.restore();
       registerRect(`map:nu${i}`, W * 0.09, ly, W * 0.66, H * 0.13);
     });
-    sideHost(g, W * 0.86, { gesture: 'serious', seed: 75, rig: 1.50, faceDir: 'left' });
+    // U-3 (VFX review — the 'points at nothing' stagings): the presenter
+    // now rotates his pointing datum across the three not-useful cards in
+    // narration order (one per sentence) — the hand walks the cascade the
+    // VO walks, the cards are the declared contact surface.
+    const nuRects = lines.map((_, i) => ({ x: W * 0.09, y: H * 0.20 + i * H * 0.165, w: W * 0.66, h: H * 0.13, hand: 'point' as const }));
+    sideHost(g, W * 0.86, {
+      gesture: 'serious', seed: 75, rig: 1.50, faceDir: 'left',
+      datumList: nuRects,
+    });
     registerHeroObject(g.s.sceneKey, 'not-useful', W * 0.66, H * 0.5, W, H);
     return;
   }
@@ -1509,7 +1589,16 @@ export function exposureMapScene(g: SceneCtx): void {
   // label floor and parks clear of the host corridor
   // U5: 2000 -> 1000 — the right column lands with the sheet's list, not
   // two seconds after it.
-  const miniP = clamp01((t - 1000) / 760);
+  // F-18 (VFX review — POWERPOINT DENSITY ON THE SAVE-CARD BEAT): the
+  // save variant packed ~14-24 elements — the sheet's six rows AND a
+  // four-chip minis column + governance plate whose contents (jurisdiction,
+  // custody, legal, liquidity, governance) DUPLICATE rows the sheet itself
+  // already lists. The save beat's VO names one object to hold onto ("save
+  // that exposure map and the four questions") — so the save variant ships
+  // ONE focal object: the sheet, the save ribbon, the presenter whose hand
+  // lands on the sheet's near edge. The minis column stays on the
+  // non-save stagings where the VO builds the framework.
+  const miniP = s.saveCard ? 0 : clamp01((t - 1000) / 760);
   if (miniP > 0) {
     const dx = W * 0.615, dy = H * 0.15, dw = W * 0.155; // review fix 3: the column rides higher — the approach arm passes under with clearance
     ctx.save();
@@ -1629,10 +1718,15 @@ export function exposureMapScene(g: SceneCtx): void {
   // The contact verb now lands on the mini column's NEAR (right) edge at
   // the CUSTODY chip's row — the framework layer the caption names —
   // declared as the designed touch; the arm crosses nothing.
+  // F-18 companion: on the save variant the minis column is retired — the
+  // presenter's hand lands on the SHEET's near edge instead (the one
+  // object this beat tells the viewer to save).
   declareHostContact('map:mini0', 'map:mini1', 'map:mini2', 'map:mini3');
   sideHost(g, W * 0.84, {
     gesture: s.saveCard ? 'pointL' : 'present', seed: 78, rig: 1.45, faceDir: 'left', // UP-7: 0.86 cropped the figure at the frame edge under the exit camera
-    contact: { x: W * 0.615 + W * 0.155 + 12, y: H * 0.15 + 88 + 41, hand: 'point' },
+    contact: s.saveCard
+      ? { x: W * 0.075 + W * 0.53 + 14, y: H * 0.165 + H * 0.24, hand: 'point' }
+      : { x: W * 0.615 + W * 0.155 + 12, y: H * 0.15 + 88 + 41, hand: 'point' },
   });
   registerHeroObject(g.s.sceneKey, 'exposure-map', mw, mh, W, H);
 }

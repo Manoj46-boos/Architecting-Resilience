@@ -68,6 +68,29 @@ export function bigTextScene(g: SceneCtx): void {
     if (shake.dx !== 0 || shake.dy !== 0) ctx.translate(shake.dx, shake.dy);
   }
   const lines = (s.lines as string[]) || [];
+  // F-24 (VFX review — the recurring dead bottom-left floor): statement
+  // beats are top-heavy by design (cap top 0.21H, underline 0.62H, host at
+  // right) — the whole bottom-left band read as ~95% bare floor on four
+  // beats (c2-superficial, c2-more, c4-privacy, c6-thesis). The band now
+  // anchors to the film's OWN established motif — the ghost chapter numeral
+  // the chapter cards already ship — in furniture register: behind every
+  // content rect by construction, never guard-registered, riding the
+  // camera, clear of the underline (bottom 0.62H) and the centered caption
+  // pill band. 0.34 alpha — a visible whisper (the VLM read 0.14 as empty
+  // floor), never a competing mass.
+  {
+    const gnAlpha = clamp01((g.stageT - 500) / 700) * 0.34;
+    if (gnAlpha > 0 && lines.length) {
+      ctx.save();
+      ctx.globalAlpha = gnAlpha;
+      ctx.fillStyle = PALETTE.goldDeep;
+      ctx.font = `700 330px ${FONT_DISPLAY}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillText(String(g.chapterIdx + 1).padStart(2, '0'), 64, H - 96);
+      ctx.restore();
+    }
+  }
   // PHASE-0 VISUAL AUDIT (Fix 1 — CAPTION NO LONGER REPEATS THE STATEMENT):
   // the karaoke pill used to print the same words the serif block had just
   // slammed ("Out of five hundred." under "OUT OF FIVE HUNDRED.") — the
@@ -848,13 +871,20 @@ export function quoteCardScene(g: SceneCtx): void {
   // BREATHES on the film's 4.8s clock (±2.5% scale about its own bowl) —
   // the frame is alive at a whisper, and the sheet gains a warm top-edge
   // light line (the one-light grammar) so the column reads as a lit plane.
+  // F-22 (VFX review — the glyph collides with the text edge AND the gold
+  // bar cuts through its right lobe): at (ruleX-4, 430) the 360px bowl sat
+  // directly under the quote's first rows ('Which…/trying…' x 340-420)
+  // with the pull bar crossing it. The glyph moves to the sheet's own
+  // upper-left corner (center ~180, 340) — anchored INSIDE the paper
+  // plane, clear of the bar (x 340) and the text (x 396) by construction,
+  // still the composition's tonal anchor.
   {
     const gp = clamp01((t - 200) / 700);
     if (gp > 0) {
       ctx.save();
       ctx.globalAlpha = gp * (soft ? 0.22 : 0.3);
       const breath = 1 + Math.sin(t / 2400) * 0.025;
-      ctx.translate(ruleX - 74 + 70, 560 - 130);
+      ctx.translate(180, 340);
       ctx.scale(breath, breath);
       setFont(ctx, 360, 700, FONT_DISPLAY);
       ctx.textAlign = 'left';
@@ -912,18 +942,26 @@ export function quoteCardScene(g: SceneCtx): void {
   });
   // the foot rule + the stamped icon — the quote's editorial foot; the
   // hairline sweeps in from the left, the glyph pops at its far end
+  // F-22 (VFX review — 'meaningless gold line clutter crosses the frame'):
+  // the rule ran the FULL width (340→1420) under the text block, through
+  // the pull bar and across the empty middle band — a hairline with no
+  // object on most of its span. It now connects the QUOTE's right edge to
+  // the HOST's palm — the desk's near edge the hand rests on — starting
+  // where the text block ends (blockR-380), so every pixel of the rule
+  // has an object on it: text on the left, hand on the right.
   const footY = 596;
   {
     const fp = clamp01((t - 560) / 500);
     if (fp > 0) {
       const e = easeOutCubic(fp);
+      const ruleStart = blockR - 380;
       ctx.save();
       ctx.globalAlpha = ap;
       ctx.strokeStyle = soft ? PALETTE.grid : rgba(PALETTE.goldDeep, 0.55);
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(ruleX, footY);
-      ctx.lineTo(ruleX + (blockR - ruleX) * e, footY);
+      ctx.moveTo(ruleStart, footY);
+      ctx.lineTo(ruleStart + (blockR - ruleStart) * e, footY);
       ctx.stroke();
       // B-t5 (three accents on one right column): the circled icon stamp is
       // RETIRED — the ghost quote glyph (the good editorial device) + the
@@ -933,7 +971,7 @@ export function quoteCardScene(g: SceneCtx): void {
       const ip = clamp01((t - 620) / 400);
       if (ip > 0) {
         ctx.globalAlpha = ap * ip;
-        const ix = ruleX + (blockR - ruleX) * e - 44;
+        const ix = blockR - 44;
         const iy = footY;
         const pop = 0.6 + 0.4 * easeOutBack(ip);
         ctx.fillStyle = accent;
@@ -1952,14 +1990,17 @@ export function endScreenScene(g: SceneCtx): void {
       // row from the avatar's own x, fit-checked against the plate's right
       // edge (floor 30 — the B-d8 sub-label band, never the feed-noise
       // 24px class).
-      setFont(ctx, 34, 600);
+      setFont(ctx, 36, 600);
       const promiseTxt = 'every source, linked below';
-      let ps = 34;
+      let ps = 36;
       while (bx + 48 + ctx.measureText(promiseTxt).width > bx + bw - 20 && ps > 30) {
         ps -= 1;
         setFont(ctx, ps, 600);
       }
-      ctx.fillStyle = rgba(PALETTE.ink, 0.62);
+      // F-21 (VFX review — the CTA promise read too low-contrast at the
+      // phone gate): 0.62-alpha ink → 0.88 — a second-row promise the
+      // viewer must read carries near-full porcelain.
+      ctx.fillStyle = rgba(PALETTE.ink, 0.88);
       ctx.fillText(promiseTxt, bx + 48, by + 98);
       ctx.restore();
     }
@@ -1987,9 +2028,12 @@ export function endScreenScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.goldDeep;
     ctx.fillText('THE ARCHITECT', 40, 120);
     // R9: label floor (30 -> 34)
-    setFont(ctx, 34, 600);
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.fillText('data-driven breakdowns, every week', 40, 166);
+    // F-21 (VFX review — the tagline measured too small/low-contrast at the
+    // phone gate): the channel's own promise line joins the 40px/700 ink
+    // register — it is the end card's only description of the channel.
+    setFont(ctx, 40, 700);
+    ctx.fillStyle = PALETTE.ink;
+    ctx.fillText('data-driven breakdowns, every week', 40, 168);
     ctx.restore();
   }
 

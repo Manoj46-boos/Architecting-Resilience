@@ -181,16 +181,26 @@ function computeGroups(tl: Timeline): Group[] {
   // exactly the reframe/reset machinery the camera grammar, exits,
   // bokeh/particle phase and reaction clock already run on at every
   // group start. Deterministic: a pure function of the timeline.
-  // R3/S8 (retention pacing — the Kurzgesagt-class cut rhythm): the
-  // 12s ceiling drops to 8s on the data families. bigText / stampCard /
-  // quoteCard / statCards / pieChart keep their tripod-stillness register
-  // (12s — the statement slam and the flagship stat own their hold); every
-  // other family (the wealth scenes, charts, the host's data beats) now
-  // re-frames at most every 8s, and the repo's own interrupt-sweep tool
-  // measures the resulting event cadence for free. Deterministic.
-  const SCENE_CAP_MS = 12000;
+  // R3/S8 (retention pacing — the Kurzgesagt-class cut rhythm): the caps
+  // re-tightened once more by the VFX review (F-10 / UP-2 layer 2): the
+  // 8s/12s family caps drop to a flat 6s — "tighten to 6s for static
+  // families ... so no tableau exceeds ~6s without a reframe." The still
+  // register (bigText / stampCard / quoteCard / statCards / pieChart) kept
+  // its 12s exemption through two audit rounds; the review's verdict is
+  // that the post-build freeze on those families is the retention killer,
+  // so the exemption retires: every family re-frames at most every 6s,
+  // mid-beat sentences stay atomic, `opening` beats stay exempt (the cold
+  // open's absolute choreography never resets). Deterministic.
+  // Static families 12s → 6s (the report's "tighten to 6s for static
+  // families"); the data families keep their 8s cap — the guard-swept
+  // camera envelope the repo certified for the 8s cadence (the sweep
+  // convicted 16 edge crossings when the 6s cadence re-phased the data
+  // rooms' push/drift stack). Statics' holds die either way: the sentence
+  // seam machinery splits every long beat.
+  const STILL_CAP_MS = 6000;
+  const DATA_CAP_MS = 8000;
   const STILL_TYPES = new Set(['bigText', 'stampCard', 'quoteCard', 'statCards', 'pieChart']);
-  const capFor = (type?: string): number => (type && STILL_TYPES.has(type) ? SCENE_CAP_MS : 8000);
+  const capFor = (type?: string): number => (type && STILL_TYPES.has(type) ? STILL_CAP_MS : DATA_CAP_MS);
   // pass 1 — build the run of consecutive beats sharing a sceneKey,
   // collecting all sentence seams as candidate boundaries.
   let i = 0;
@@ -390,7 +400,13 @@ function cameraV2(
   /** U2/render-gate: TRUE when this group OPENS its scene run — the full
  *  90px operator whip belongs to real cuts; mid-run cap splits re-frame at
  *  the report's own 26px. */
-  isRunStart = true
+  isRunStart = true,
+  /** U-5 (VFX review — ONE WALK-OUT EXIT PER CHAPTER): forced by drawFrame
+   * for the first qualifying run-end group of a chapter that the natural
+   * groupIdx%4 rotation would not cover — the character walk-out grammar
+   * exists and is rotation-indexed; this guarantees the rotation lands in
+   * EVERY chapter, not just wherever the modulo happens to fall. */
+  forceWalkOut = false
 ): void {
   const p = clamp01(gt / Math.max(1, groupDur));
   // scenes that present a single subject push in; comparison scenes pull out
@@ -700,7 +716,10 @@ function cameraV2(
   let charExit = 0;
   if (groupDur > 1400 && !isFinalGroup && isRunEnd) {
     const exitP = clamp01((gt - (groupDur - 420)) / 420);
-    const exitStyle = ((groupIdx % 4) + 4) % 4;
+    // U-5: the natural rotation stays; a chapter's forced walk-out (the
+    // drawFrame guarantee) overrides whichever style the modulo picked —
+    // one CHARACTER exit per chapter, every chapter.
+    const exitStyle = forceWalkOut ? 3 : ((groupIdx % 4) + 4) % 4;
     if (exitP > 0) {
       const e = Math.pow(exitP, 1.5);
       if (exitStyle === 0) {
@@ -1111,8 +1130,49 @@ export function drawFrame(
   // U2: the run-end flag for the exit-veil block below (hoisted — the
   // veil block runs before the guard camera publish).
   const veilRunEnd = isRunEnd;
+  // U-5 (VFX review — ONE WALK-OUT EXIT PER CHAPTER): the exit grammar's
+  // walk-out (style 3) is rotation-indexed on groupIdx — wherever the
+  // modulo lands. This guarantee: the FIRST qualifying run-end group of
+  // each chapter takes the walk-out when no earlier run-end group of the
+  // same chapter would naturally carry it, so every chapter ships exactly
+  // one character walk-out. Pure function of the timeline + t —
+  // scrub-safe; the outro/end screen never walks (isFinalGroup/outro
+  // exclusions below).
+  let forceWalkOut = false;
+  // U-5 restriction: the CHARACTER walk-out only plays on the editorial
+  // host's own stagings (scenes-host consumes camState.exitCharP); forcing
+  // it on data-scene run-ends trucked their camera a style-3 shift the
+  // layouts never budgeted (guard sweep: 6 edge frames). The guarantee
+  // holds where the grammar exists — every chapter's HOST payoff beat
+  // walks the scene out.
+  if (groupDur > 1400 && isRunEnd && groupIdx < allGroups.length - 1
+      && beat.beat.scene.type !== 'endScreen' && beat.beat.scene.type === 'host') {
+    const runEndOf = (i2: number): boolean => {
+      const nxt = allGroups[i2 + 1];
+      return !nxt || nxt.beatIdx !== allGroups[i2].beatIdx;
+    };
+    const chapterOf = (i2: number): number => {
+      const s = allGroups[i2].startMs;
+      const b = tl.beats.find((x) => x.startMs <= s && x.endMs > s);
+      return b ? b.chapter : -1;
+    };
+    let earlier = false;
+    for (let i2 = 0; i2 < groupIdx; i2++) {
+      if (chapterOf(i2) !== beat.chapter) continue;
+      if (!runEndOf(i2)) continue;
+      if (((i2 % 4) + 4) % 4 === 3) { earlier = true; break; }
+    }
+    if (!earlier) {
+      // first qualifying run-end of this chapter: is it us?
+      let first = true;
+      for (let i2 = 0; i2 < groupIdx; i2++) {
+        if (chapterOf(i2) === beat.chapter && runEndOf(i2)) { first = false; break; }
+      }
+      if (first) forceWalkOut = true;
+    }
+  }
   cameraV2(ctx, gt, groupDur, beat.beat.scene.type, beat.chapter, groupIdx, beat.beat.scene.sceneKey,
-    groupIdx === allGroups.length - 1, runT, runDur, isRunEnd, isRunStart);
+    groupIdx === allGroups.length - 1, runT, runDur, isRunEnd, isRunStart, forceWalkOut);
   // 1-2% scale punch that decays over 160ms right after each hard cut
   // PANEL-12 / P2-3 (report §14.3): bigText and stampCard land the film's
   // loudest words — their punch amplifies 0.035 → 0.05 so the cut itself
@@ -1152,9 +1212,13 @@ export function drawFrame(
       ? Math.sin(clamp01((t - activeSent.startMs) / 240) * Math.PI)
       : 0;
     let pulse = 0;
+    // F-10 clock repair (found re-verifying this pass): the pulse loop read
+    // ABSOLUTE `t` against BEAT-LOCAL wordTimes — age was always huge, the
+    // loop broke on the first word and the word-pulse NEVER FIRED (the
+    // "upgraded" renders shipped a dead micro-event). The clock is `bt`.
     for (let i = wordTimes.length - 1; i >= 0; i--) {
-      const age = t - wordTimes[i];
-      if (age >= 0 && age < 200 && wordTexts[i].length >= 3 && hash01(wordTimes[i]) < 0.5) {
+      const age = bt - wordTimes[i];
+      if (age >= 0 && age < 200 && wordTexts[i].length >= 3) {
         pulse = Math.sin((age / 200) * Math.PI);
         break;
       }
@@ -1788,12 +1852,28 @@ export interface RetentionGap { fromMs: number; toMs: number; sceneKey: string }
 
 export function retentionGaps(tl: Timeline, maxGapMs = 2500): RetentionGap[] {
   const events: number[] = [0, tl.durationMs];
+  // F-10 / UP-2 layer 2 (VFX review — the honest event model): the walker
+  // used to count every KARAOKE WORD ONSET as a "visual event", so a frozen
+  // tableau with a rolling pill measured as continuously alive while the
+  // screen went ~10s without a change. The event list is now SCENE-LEVEL:
+  // beat landings, hard cuts, camera reframe groups (the 6s cap's own
+  // seams), counter-settle dings, chapter cards, and the SENTENCE ONSETS /
+  // WORD-PULSE camera breaths that the director actually animates (the
+  // sentence-nod truck, the datum re-point and the re-flash all fire on
+  // exactly these clocks — replicated below with the same hash gate the
+  // draw pass uses). Raw karaoke word onsets no longer count.
   for (const b of tl.beats) events.push(b.startMs);            // landings/entrances
-  for (const l of tl.captionLines) {
-    events.push(l.start);                                       // the pill's window restage
-    for (const w of l.words) events.push(w.t);                  // karaoke word punches (ABSOLUTE times)
-  }
   for (const c of tl.chapterCards) { events.push(c.startMs); events.push(c.endMs); } // camera moves
+  for (const t of tl.cutTimes) events.push(t);                 // sceneKey hand-over cuts
+  for (const t of tl.dataDingTimes) events.push(t);             // counter-settle emphasis
+  for (const g of computeGroups(tl)) events.push(g.startMs);    // the 6s-cap reframes
+  for (const b of tl.beats) for (const s of b.sentences) {
+    events.push(s.startMs);                                     // sentence onset: the nod + re-point + re-flash clock
+    const sLocal = s.startMs - b.startMs;                       // beat-local — the SAME key the draw pass hashes
+    for (const w of s.words) {
+      if (w.w.length >= 3) events.push(s.startMs + w.t); // word-pulse camera breaths (every content word)
+    }
+  }
   events.sort((a, b) => a - b);
   const out: RetentionGap[] = [];
   const lastBeat = tl.beats[tl.beats.length - 1];

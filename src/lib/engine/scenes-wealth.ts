@@ -199,7 +199,7 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   // (the arm fully extended toward the data — never a servo-locked
   // pretending-to-touch). The tap accent below only fires on real landings.
   let aimInReach = true;
-  const contact2 = contact ?? (aim
+  let contact2 = contact ?? (aim
     ? (() => {
         const edgeX = faceDir === 'left'
           ? aim.x + (aim.w ?? 0) + 10
@@ -237,6 +237,18 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   // host's own hip. The drawStickmanV2 IK (clearance band, out-of-reach
   // straighten, touch mode) now actually receives it.
   const pointAt2 = pointAt;
+  // U-5 (VFX review — THE SCARF-GRAB SHOCK TAKE on the key beats): through
+  // each reaction window's first 600ms the near hand solves BACK to the
+  // scarf tail — the figure physically grabs the tail the verlet wind is
+  // pulling (the C4 signature-gesture grammar the editorial host already
+  // runs; personality is repetition). The datum contact resumes exactly
+  // after the window — pure f(t), scrub-safe.
+  {
+    const r0s = reactionStart(g.s.sceneKey, g.t, g.d);
+    if (r0s >= 0 && g.t - r0s < 600) {
+      contact2 = { x: x + nudge - 26, y: groundY - 158, hand: 'palm' };
+    }
+  }
   // sentence-keyed gesture cycle (hashStr returns a float 0..1 — floor it
   // into the cycle's index space)
   const gid = hashStr(g.sentenceId ?? `${x}`);
@@ -1107,8 +1119,18 @@ export function threeColumnsScene(g: SceneCtx): void {
       const atp = clamp01((t - 900) / 520);
       if (atp > 0) {
         ctx.globalAlpha = cp * atp;
+        // F-14 (VFX review — the attribute header overflows its card on
+        // both sides): 'DOMESTIC BROKERAGE' at the fixed 40px register ran
+        // past the 422px card's borders. The attribute now shrink-fits the
+        // card's interior (bound cw-44, floor 28) — the drawn ink and the
+        // plate can no longer disagree on any example variant.
+        let aSize = TYPE_FLOOR;
+        ctx.font = `600 ${aSize}px ${FONT_UI}`;
+        while (ctx.measureText(attr[i]).width > cw - 44 && aSize > 28) {
+          aSize -= 2;
+          ctx.font = `600 ${aSize}px ${FONT_UI}`;
+        }
         ctx.fillStyle = PALETTE.ink;
-        ctx.font = `600 ${TYPE_FLOOR}px ${FONT_UI}`;
         ctx.fillText(attr[i], cx + cw / 2, cy + 130);
         // the jurisdiction flag chip
         // C2.1: the note leaves the dimmest tier — inkSoft carries it.
@@ -1134,13 +1156,33 @@ export function threeColumnsScene(g: SceneCtx): void {
         // SWEEP FIX (cols:q2 cardPad): the longest question wrapped to FOUR
         // rows and ran 24px past its own card's bottom edge. Three rows max,
         // bottom-anchored INSIDE the card at every wrap count.
-        const qlines = wrapText(ctx, C.q, cw - 72, LABEL_FLOOR + 4, 600).slice(0, 3);
+        // F-31 (VFX review — the card-3 body ends mid-clause '…ultimately
+        // be'): the slice(0,3) amputated the tail of 'In which currency
+        // will its value ultimately be spent?' — a silent mid-clause cut.
+        // The question now shrink-fits (38 → 30px floor) until the WHOLE
+        // clause fits the rows the card allows, and the wrap cap rises to
+        // four rows (the question block is bottom-anchored with vertical
+        // room to spare — never truncate beats never amputate).
+        // F-14 iter-2 (VLM on the AFTER frame: the 4-row cap let the
+        // question's top row ride into the note band — the domestic note
+        // 'one answer for three' plated the question's first row). The cap
+        // returns to THREE rows with a harder shrink (floor 30, the
+        // must-read floor) — the whole clause still ships, the note keeps
+        // its own band.
+        let qSize = LABEL_FLOOR + 4;
+        ctx.font = `600 ${qSize}px ${FONT_UI}`;
+        let qlines = wrapText(ctx, C.q, cw - 72, qSize, 600);
+        while (qlines.length > 3 && qSize > 30) {
+          qSize -= 2;
+          ctx.font = `600 ${qSize}px ${FONT_UI}`;
+          qlines = wrapText(ctx, C.q, cw - 72, qSize, 600);
+        }
+        const qRow = qSize > 34 ? 42 : 38;
         ctx.fillStyle = PALETTE.ink;
-        ctx.font = `600 ${LABEL_FLOOR + 4}px ${FONT_UI}`;
         qlines.forEach((ln: string, li: number) => {
-          ctx.fillText(ln, cx + cw / 2, cy + chh - 118 - (qlines.length - 1 - li) * 42);
+          ctx.fillText(ln, cx + cw / 2, cy + chh - 118 - (qlines.length - 1 - li) * qRow);
         });
-        registerText(`cols:q${i}`, cx + 40, cy + chh - 142 - (qlines.length - 1) * 42, cw - 80, qlines.length * 40 + 6);
+        registerText(`cols:q${i}`, cx + 40, cy + chh - 142 - (qlines.length - 1) * qRow, cw - 80, qlines.length * (qRow - 2) + 6);
       }
     }
     ctx.restore();
