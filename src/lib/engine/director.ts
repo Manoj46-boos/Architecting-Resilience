@@ -1137,6 +1137,38 @@ export function drawFrame(
     ctx.scale(punch, punch);
     ctx.translate(-960, -540);
   }
+  // F-10 / UP-PACE (VFX review — RETENTION-DRIVEN PACING): the film's cuts
+  // average ~18s and its long holds freeze into tableaus where only the
+  // karaoke pill moves. Two VO-synced camera micro-events now run under
+  // every scene: (1) the SENTENCE NOD — a 240ms alternating 10px micro-truck
+  // + 0.30% push on every sentence onset (the operator's nod at each new
+  // thought); (2) the WORD PULSE — a 200ms 0.22% scale breath on a
+  // hash-gated subset of content-word onsets (~1 in 2, ≥3 chars). Both are
+  // sine bells that are zero at both ends, stacked AFTER the cut punch, so
+  // they can never pop; combined with the karaoke word onsets this yields
+  // a visible change every ~1.5-3s inside even the longest holds.
+  {
+    const nod = activeSent
+      ? Math.sin(clamp01((t - activeSent.startMs) / 240) * Math.PI)
+      : 0;
+    let pulse = 0;
+    for (let i = wordTimes.length - 1; i >= 0; i--) {
+      const age = t - wordTimes[i];
+      if (age >= 0 && age < 200 && wordTexts[i].length >= 3 && hash01(wordTimes[i]) < 0.5) {
+        pulse = Math.sin((age / 200) * Math.PI);
+        break;
+      }
+      if (age >= 200) break;
+    }
+    if (nod > 0.001 || pulse > 0.001) {
+      const dir = sIdx % 2 === 0 ? 1 : -1;
+      const dx = dir * 10 * nod;
+      const sc = 1 + 0.0030 * nod + 0.0022 * pulse;
+      ctx.translate(960 + dx, 540);
+      ctx.scale(sc, sc);
+      ctx.translate(-960, -540);
+    }
+  }
 
   const drawer = SCENES[beat.beat.scene.type] ?? hostScene;
   // BLUEPRINT Phase 4 (report §11): the TWO-FRAME CAMERA SMEAR on data

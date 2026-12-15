@@ -1781,7 +1781,20 @@ export function statCard(
     const v = parseFloat(big.replace(/[^0-9.\-]/g, ''));
     if (!Number.isNaN(v)) {
       const decimals = opts.decimals ?? (String(v).includes('.') ? 1 : 0);
-      bigText = (v * easeOutCubic(ap)).toFixed(decimals) + big.replace(/^[^0-9.\-]+/, '').replace(/[0-9.]+$/, '');
+      let numTxt = (v * easeOutCubic(ap)).toFixed(decimals);
+      // F-09 FIX (VFX review — '$500,000' shipped as '$500000': the
+      // count-up path strips the grouping commas and never re-adds them,
+      // so a finance film's headline numbers render unformatted, on every
+      // frame including the settled one; the caption's own copy printed
+      // '250,000' in the same frame). When the source carries grouping
+      // commas, the counter re-groups at every intermediate value.
+      if (/,\d{3}/.test(big)) {
+        const neg = numTxt.startsWith('-');
+        const [ip, fp] = numTxt.replace('-', '').split('.');
+        const grouped = Math.abs(Number(ip)).toLocaleString('en-US');
+        numTxt = (neg ? '-' : '') + grouped + (fp !== undefined ? '.' + fp : '');
+      }
+      bigText = numTxt + big.replace(/^[^0-9.\-]+/, '').replace(/[0-9.,]+$/, '');
       if (big.startsWith('$')) bigText = '$' + bigText;
       if (big.endsWith('T')) bigText = bigText.replace(/(\d+(\.\d+)?)$/, '$1T');
     }
@@ -1852,7 +1865,7 @@ export function countUp(
  *  prefix + value + suffix + decimals, so countUp can animate the digits
  *  while the typography stays identical. Returns null when the string is
  *  not a single readable number (e.g. "2 in 3" — ratio copy, not a counter). */
-export function parseNumericLabel(s: string): { prefix: string; value: number; suffix: string; decimals: number } | null {
+export function parseNumericLabel(s: string): { prefix: string; value: number; suffix: string; decimals: number; grouped?: boolean } | null {
   const m = /^([^\d.,\-]*)(\d[\d.,]*)(.*)$/.exec(s.replace(/\u2212/g, '-'));
   if (!m) return null;
   const numStr = m[2].replace(/,/g, '');
@@ -1862,12 +1875,26 @@ export function parseNumericLabel(s: string): { prefix: string; value: number; s
   // the leading figure's family when there is no second number in the tail
   if (/\d/.test(m[3])) return null;
   const decimals = (numStr.split('.')[1] || '').length;
-  return { prefix: m[1], value, suffix: m[3], decimals };
+  // F-09: remember the source's grouping so formatNumericLabel can keep it
+  const grouped = /,\d/.test(m[2]);
+  return { prefix: m[1], value, suffix: m[3], decimals, grouped };
 }
 
 /** Format a parsed numeral back to display form at value v. */
-export function formatNumericLabel(p: { prefix: string; suffix: string; decimals: number }, v: number): string {
-  return p.prefix + v.toFixed(p.decimals) + p.suffix;
+export function formatNumericLabel(p: { prefix: string; suffix: string; decimals: number; grouped?: boolean }, v: number): string {
+  const fixed = v.toFixed(p.decimals);
+  let num = fixed;
+  // F-09 FIX (VFX review — '$500,000' shipped as '$500000' on the SIPC hero
+  // card while the same frame's caption printed '250,000'): when the source
+  // numeral carried grouping commas, the formatted counter re-groups its
+  // integer part at every intermediate value — the count-up now lands on
+  // the same typography the script wrote.
+  if (p.grouped) {
+    const neg = fixed.startsWith('-');
+    const [ip, fp] = fixed.replace('-', '').split('.');
+    num = (neg ? '-' : '') + Math.abs(Number(ip)).toLocaleString('en-US') + (fp !== undefined ? '.' + fp : '');
+  }
+  return p.prefix + num + p.suffix;
 }
 
 export function wrapText(

@@ -932,7 +932,13 @@ export function hostSceneV2(g: SceneCtx): void {
       // kicker chip's band (168): the raised hand that crossed the kicker
       // badge at camera-push extremes (S6 evidence, 6.5s frame) flattens
       // against the column edge instead.
-      pointAt: { x: hx2, y: 168, w: W - hx2 - 180, h: 392, enforce: true },
+      // F-06 FIX round 4 (VLM at three phases: strength 0.85 still grazed
+      // the leading 'Y' — the 15% gesture residue carries the hand ~80px
+      // right). Full-strength solve to a strip 20px LEFT of the column's
+      // edge: the near hand parks ~100px clear of the first glyph, points
+      // right at the headline block on every sentence; the far arm keeps
+      // the per-sentence gesture rotation.
+      pointAt: { x: hx2 - 20, y: 240, w: 40, h: 300, strength: 1 },
     },
     11
   );
@@ -1236,16 +1242,23 @@ export function hostSceneV2(g: SceneCtx): void {
       ctx.fillText(nm, sx + 30, sy + slabH / 2 + 1);
     });
     // the brace — governance holds the stack together (S3/R4: 26px → floor)
-    // FLAW FIX (the brace grazed the panel's bottom rounded corner — "a
-    // visible sliver where the panel's rounded corner meets the text"):
-    // the right-aligned baseline sat fh−20 under the top edge's 24px corner
-    // radius, so the terminal glyphs sat inside the corner's cut. The
-    // baseline lifts 8px and the right cap ends 36px clear of the edge —
-    // the text sits fully on the plate's flat floor.
+    // F-07 FIX (VFX review — the brace at 34px/700 measured 665px wide but
+    // the panel's interior run is only 587px (fw−80): the line started 38px
+    // LEFT of the panel's own left edge and rode the bottom border — VLM
+    // read it as a stray label that 'leaked out of the box' on nine host
+    // beats). The brace now shrink-fits inside fw−80 (floor 28) and the
+    // baseline drops to the panel's own floor band (fh−30): every glyph
+    // sits inside the plate, clear of the slab grid above it.
     setFont(ctx, LABEL_FLOOR, 700);
+    let braceS = LABEL_FLOOR;
+    const braceTxt = 'GOVERNANCE · THE FIFTH CONNECTOR';
+    while (ctx.measureText(braceTxt).width > fw - 80 && braceS > 28) {
+      braceS -= 1;
+      setFont(ctx, braceS, 700);
+    }
     ctx.textAlign = 'right';
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText('GOVERNANCE · THE FIFTH CONNECTOR', fx0 + fw - 40, fy0 + fh - 34);
+    ctx.fillText(braceTxt, fx0 + fw - 40, fy0 + fh - 30);
     ctx.restore();
   }
   // D9: on chartstand beats the presented exhibit lives in the SAME

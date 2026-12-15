@@ -375,6 +375,25 @@ export function at1TimelineScene(g: SceneCtx): void {
     ctx.moveTo(tlX0, tlY);
     ctx.lineTo(tlX0 + (tlX1 - tlX0) * easeInOutSine(tp), tlY);
     ctx.stroke();
+    // F-12 FIX (VFX review — the timeline ends as a bare cut line: no
+    // termini, the dots read as floating without an owned axis): the axis
+    // gets a START tick and an END terminus — a gold end-cap tick + a
+    // small chevron arrowhead at tlX1 (the same grammar the liquidity
+    // calendar uses), drawn with the axis' own reveal.
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+    ctx.lineWidth = 3.5;
+    const head = tlX0 + (tlX1 - tlX0) * easeInOutSine(tp);
+    ctx.beginPath();
+    ctx.moveTo(tlX0, tlY - 12); ctx.lineTo(tlX0, tlY + 12);
+    ctx.stroke();
+    if (tp >= 1) {
+      ctx.beginPath();
+      ctx.moveTo(tlX1 - 22, tlY - 11); ctx.lineTo(tlX1, tlY); ctx.lineTo(tlX1 - 22, tlY + 11);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(tlX1 - 4, tlY - 9); ctx.lineTo(tlX1 - 4, tlY + 9);
+      ctx.stroke();
+    }
     ctx.restore();
   }
   const events = [
@@ -587,12 +606,28 @@ export function controlChecklistScene(g: SceneCtx): void {
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'left';
     ctx.fillText(C.head, cx + 124, cy + 46);
-    // the body
+    // the body — F-08 FIX (VFX review: card 04's five wrapped rows ran
+    // past the 240px plate — 'is not a backup.' spilled below the border):
+    // the body auto-fits the card — shrink toward 28px, tighten the row
+    // pitch with the size, and (only if the floor is still exceeded)
+    // truncate the final row with an ellipsis. Text NEVER leaves the plate.
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-    ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
     const body2 = C.body.charAt(0).toUpperCase() + C.body.slice(1);
-    const bl = wrapText(ctx, body2, cw - 156, LABEL_FLOOR, 400);
-    bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 124, cy + 96 + li * 38));
+    let bodySize = LABEL_FLOOR;
+    let bodyPitch = 38;
+    let bl = wrapText(ctx, body2, cw - 140, bodySize, 400);
+    while ((bl.length * (bodySize + 4) > chh - 96 - 22) && bodySize > 28) {
+      bodySize -= 2;
+      bl = wrapText(ctx, body2, cw - 140, bodySize, 400);
+    }
+    bodyPitch = bodySize + 4;
+    const maxRows = Math.max(2, Math.floor((chh - 96 - 22) / bodyPitch));
+    if (bl.length > maxRows) {
+      bl = bl.slice(0, maxRows);
+      bl[bl.length - 1] = bl[bl.length - 1].replace(/[.,;:—-]*\s*$/, '…');
+    }
+    ctx.font = `400 ${bodySize}px ${FONT_UI}`;
+    bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 124, cy + 96 + li * bodyPitch));
     // the checkmark lands — C3.4 (market review — the checkmark sat inside
     // the body-wrap band and could plate the last wrapped line): it stamps
     // the card's TOP-RIGHT corner beside the head, where no body copy wraps.
@@ -629,9 +664,16 @@ export function controlChecklistScene(g: SceneCtx): void {
   // 108px of extra right margin at the worst stack, and the datum rotation
   // still lands (the right column's edge is 76px from the station, well
   // inside the arm's true 171px span).
+  // F-08 FIX round 2 (VLM re-verified: the walking hand covered the tail of
+  // card 04's title — 'MAKE THE BACKUP RE|AL' — from the right-side host
+  // EVERY medallion approach crossed a title or body row; a 2x2 grid under
+  // a right-anchored presenter has no clean arm corridor). The hand now
+  // parks at ONE safe datum — the grid's right edge strip — presenting the
+  // whole checklist; the per-card landing events stay the checkmarks' own
+  // pops, which never collide.
   sideHost(g, W * 0.85, {
-    gesture: 'count3', seed: 33, rig: 1.45, faceDir: 'left',
-    datumList: ctrlRects.map((r) => ({ ...r, hand: 'point' as const })),
+    gesture: 'present', seed: 33, rig: 1.45, faceDir: 'left',
+    datum: { x: 1440, y: 240, w: 24, h: 420, hand: 'point' },
     walk: true,
   });
   declareHostContact('ctrl:0', 'ctrl:1', 'ctrl:2', 'ctrl:3',
@@ -839,10 +881,11 @@ export function protectionLadderScene(g: SceneCtx): void {
   // left): the caveat centers at 0.33W with maxW 420 — the plate (424-844)
   // clears the watermark lockup (394), step 4 (939) and the rail's worst
   // lift, and it wraps to two rows so the copy ships verbatim.
-  // C4.4 (market review — the caveat banner plated card 4's numeral on the
-  // costs variant): the old 0.37W/maxW 560 plate ran to x 990 — 51px into
-  // step 4's plate; the tighter box keeps 95px of air from the top step.
-  qChip(ctx, 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED', W * 0.33, 170, { tone: 'down', align: 'center', maxW: 420, land: { t0: 2500, t } });
+  // F-13 FIX (VFX review — the qChip's own console warn: at maxW 420 the
+  // copy amputated at 2 rows and '…DEFINED' never shipped): maxW 560 —
+  // 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED' now fits 2 true rows
+  // (plate 354-914, still 25px clear of step 4's 939 edge).
+  qChip(ctx, 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED', W * 0.33, 170, { tone: 'down', align: 'center', maxW: 560, land: { t0: 2500, t } });
   }
 
   // the costs variant — one list card in the right corridor (the five
@@ -857,7 +900,14 @@ export function protectionLadderScene(g: SceneCtx): void {
       registerRect('ladder:costs', kx, ky, kw, kh);
       card(ctx, kx, ky, kw, kh, { r: 16 });
       ctx.fillStyle = PALETTE.down;
-      ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+      let hSize = LABEL_FLOOR;
+      ctx.font = `700 ${hSize}px ${FONT_UI}`;
+      // F-02: the header shrink-fits the card's interior too (the old
+      // 34px header ended flush against the right border).
+      while (ctx.measureText('WHAT IT COSTS').width > kw - 52 && hSize > 28) {
+        hSize -= 1;
+        ctx.font = `700 ${hSize}px ${FONT_UI}`;
+      }
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText('WHAT IT COSTS', kx + 26, ky + 40);
@@ -868,13 +918,37 @@ export function protectionLadderScene(g: SceneCtx): void {
       ctx.lineTo(kx + kw - 26, ky + 66);
       ctx.stroke();
       const costs = ['TRUSTEE FEES', 'LEGAL REVIEW', 'TAX FILINGS', 'DISTRIBUTION RESTRICTIONS', 'INSURANCE EXCLUSIONS'];
-      let cyy = ky + 108;
-      for (const c of costs) {
-        ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-        ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-        const lines = wrapText(ctx, c, kw - 64, LABEL_FLOOR, 600);
-        lines.forEach((ln: string) => { ctx.fillText(ln, kx + 26, cyy); cyy += 38; });
-        cyy += 26;
+      // F-02 FIX round 2 (measured: at 34px the 236px wrap width splits EVERY
+      // label — 9 rows, last baseline 780 vs the card's 756 floor): the list
+      // auto-fits like the control cards — shrink 34 → 30/28 (the qChip tier)
+      // with a matching row pitch and item gap until every row sits inside
+      // ky+104 … ky+kh−28. At 30px the list is 7 rows ending 672 — 84px of
+      // card floor to spare.
+      let cSize = LABEL_FLOOR;
+      let cPitch = 38;
+      let cGap = 12;
+      let rowsOf: string[][] = [];
+      const fitRows = (size: number): string[][] =>
+        costs.map((c) => wrapText(ctx, c, kw - 48, size, 600));
+      rowsOf = fitRows(cSize);
+      const totalH = (rows: string[][], pitch: number, gap: number) =>
+        rows.reduce((n, r) => n + r.length * pitch + gap, 0) - gap;
+      while (totalH(rowsOf, cSize + 4, 12) > kh - 104 - 28 && cSize > 28) {
+        cSize -= 2;
+        rowsOf = fitRows(cSize);
+      }
+      cPitch = cSize + 4;
+      cGap = 12;
+      let cyy = ky + 104;
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      ctx.font = `600 ${cSize}px ${FONT_UI}`;
+      for (const rows of rowsOf) {
+        for (const ln of rows) {
+          ctx.fillText(ln, kx + 26, cyy);
+          registerText(`ladder:cost${cyy}`, kx + 16, cyy - Math.round(cSize / 2) - 2, kw - 32, cSize + 4);
+          cyy += cPitch;
+        }
+        cyy += cGap;
       }
       ctx.restore();
     }

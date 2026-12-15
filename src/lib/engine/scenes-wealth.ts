@@ -487,8 +487,10 @@ export function qChip(
  *  applied): the x/y parameters were never read, yet all 23 call sites
  *  kept passing W·0.07, H·0.152 as if they positioned the kicker — dead
  *  numbers future editors mis-tune. The params are deleted; the call
- *  sites pass (ctx, text, t). */
-export function wrKicker(ctx: CanvasRenderingContext2D, text: string, t: number): void {
+ *  sites pass (ctx, text, t) — with ONE exception: an optional 4th y
+ *  register (F-04) for scenes whose kicker shears at the frame top under
+ *  the camera push. */
+export function wrKicker(ctx: CanvasRenderingContext2D, text: string, t: number, y = 72): void {
   const a = clamp01((t - 120) / 400);
   if (a <= 0) return;
   ctx.save();
@@ -496,7 +498,9 @@ export function wrKicker(ctx: CanvasRenderingContext2D, text: string, t: number)
   // the watermark lockup ends near x 470 (58 + mark + name); the kicker
   // follows it on the same optical line
   const x = 508;
-  const y = 72; // review fix: 52 clipped under the 1.05 camera push — 72 survives with margin
+  // F-04: y=72 still sheared at y=0 under the 1.05 push + up-drift stack
+  // (verified on the rendered frame); callers with the room to spare pass
+  // a deeper register (compliance uses 96).
   // UPGRADE-C (kicker fit law): the compliance kicker measured 1317px from
   // x 566 — ending at 1883, grazing the frame bound; the worst camera stack
   // (truck +45 + drift +52 at scale ~1.04) pushed it ~100px further. The
@@ -1340,7 +1344,11 @@ export function currencyMatchScene(g: SceneCtx): void {
 export function complianceStackScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
   wrBg(g, 'down');
-  wrKicker(ctx, 'FOR AMERICANS: DIVERSIFICATION IS NOT THE END OF U.S. TAX OBLIGATIONS', t);
+  // F-04 FIX (VFX review — the kicker's ascender band sheared at y=0 under
+  // the 1.05 camera push + upward drift lobe; verified clipped on the
+  // rendered frame): the kicker drops to the y=96 register — clear of the
+  // frame edge at every certified camera stack.
+  wrKicker(ctx, 'FOR AMERICANS: DIVERSIFICATION IS NOT THE END OF U.S. TAX OBLIGATIONS', t, 96);
 
   const docs = [
     {
@@ -1389,30 +1397,48 @@ export function complianceStackScene(g: SceneCtx): void {
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     const tl = wrapText(ctx, D.title, dw - 64, LABEL_FLOOR, 600);
     tl.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, dy + 92 + li * 40));
-    // rule lines (the document body)
+    // rule lines (the document body) — F-04 FIX (VLM read the four blank
+    // hairlines as unfilled placeholder rules): the body text now sits ON
+    // the ruled lines (a real filled form), the rules count drops to three
+    // and starts at dy+212 so a three-row title never crowds the first
+    // rule (F-04 round 2: 'Accounts' grazed the body's first line).
     ctx.strokeStyle = rgba('#8C8474', 0.4);
     ctx.lineWidth = 1.6;
-    for (let r = 0; r < 4; r++) {
+    for (let r = 0; r < 3; r++) {
       ctx.beginPath();
-      ctx.moveTo(dx + 34, dy + 196 + r * 30);
-      ctx.lineTo(dx + dw - 34, dy + 196 + r * 30);
+      ctx.moveTo(dx + 34, dy + 212 + r * 34);
+      ctx.lineTo(dx + dw - 34, dy + 212 + r * 34);
       ctx.stroke();
     }
-    // the body text over the rules
+    // the body text rides the rules (dy+212 is the first rule's baseline)
     const bp = clamp01((t - 900 - i * 420) / 560);
     if (bp > 0) {
       ctx.globalAlpha = dp * bp;
       ctx.fillStyle = '#33415C';
       ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
-      const bl = wrapText(ctx, D.body, dw - 64, LABEL_FLOOR, 400);
-      bl.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, dy + dh - 128 + li * 38));
+      const bl = wrapText(ctx, D.body, dw - 84, LABEL_FLOOR, 400);
+      bl.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, dy + 212 + li * 34));
     }
-    // the gold seal
+    // the gold seal — F-04 FIX (an empty ring reads as a broken element;
+    // VLM: 'unexplained empty gold circle'): the seal now carries a FILED
+    // tick — the document's own state, stamped in gold.
     ctx.strokeStyle = rgba(PALETTE.gold, 0.75);
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(dx + dw - 62, dy + dh - 44, 20, 0, Math.PI * 2);
     ctx.stroke();
+    const sealP = clamp01((t - 1500 - i * 420) / 420);
+    if (sealP > 0) {
+      ctx.globalAlpha = dp * easeOutBack(sealP);
+      ctx.strokeStyle = PALETTE.goldDeep;
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(dx + dw - 72, dy + dh - 44);
+      ctx.lineTo(dx + dw - 63, dy + dh - 35);
+      ctx.lineTo(dx + dw - 51, dy + dh - 54);
+      ctx.stroke();
+    }
     ctx.restore();
     registerRect(`comp:doc${i}`, dx, dy - 20, dw, dh + 20);
     registerText(`comp:doc${i}t`, dx + 16, dy + 60, dw - 32, dh - 80);

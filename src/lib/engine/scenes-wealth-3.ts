@@ -735,7 +735,13 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     { name: 'OBLIGATIONS', note: 'known & contingent', tone: 'gold', fill: 0.5, cap: 'protects decisions' },
     { name: 'OPTIONAL\nOPPORTUNITIES', note: 'never competes with the first two', tone: 'muted', fill: 0.34, cap: 'only true surplus' },
   ];
-  const bw = W * 0.21, gap = W * 0.03, x0 = W * 0.075, by = H * 0.215, bh = H * 0.36;
+  // F-01 FIX (VFX review — four text layers shared one 80px band: the law
+  // lines at 688/728 rode straight through the bucket notes at 661-699).
+  // The vessels compress (0.215/0.36H → 0.19/0.31H) and the notes climb
+  // with them (noteBase 699 → 611): notes band ends 634, the law lines
+  // hold 686/726 — 52px clear — and law row 2 keeps 54px to the caption
+  // zone. Every layer owns its own band now.
+  const bw = W * 0.21, gap = W * 0.03, x0 = W * 0.075, by = H * 0.19, bh = H * 0.31;
   buckets.forEach((B, i) => {
     const bp = clamp01((t - 240 - i * 420) / 760);
     if (bp <= 0) return;
@@ -788,7 +794,7 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     // vessel pitch, so adjacent 2-row notes could touch): the note wraps
     // INSIDE its own column.
     const nl = wrapText(ctx, B.note, bw - 20, LABEL_FLOOR, 600);
-    const noteBase = by + bh + 78;
+    const noteBase = by + bh + 70;
     nl.forEach((ln: string, li: number) => ctx.fillText(ln, bx + bw / 2, noteBase - (nl.length - 1 - li) * 38));
     ctx.restore();
     registerRect(`bucket:${i}`, bx, by - 90, bw, bh + 130);
@@ -807,9 +813,11 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     // F14 (U1b): the two-line law rode 780/830 — the second line sat inside
     // the 2-row pill's band. Both rows lift to the dotGrid-safe register.
     // C5.4: 18px more air under the live zone at the worst drift.
-    ctx.fillText('THE FIRST TWO PROTECT DECISIONS.', W * 0.5, 688);
-    ctx.fillText('THE THIRD SHOULD NEVER COMPETE WITH THEM.', W * 0.5, 728);
-    registerText('buckets:law', W * 0.25, 650, W * 0.5, 96);
+    // F-01 FIX: 688 → 686 / 728 → 726 keeps the law rows' glyph bands
+    // (670-702 / 710-742) clear of the notes (≤634) and the pill zone (800).
+    ctx.fillText('THE FIRST TWO PROTECT DECISIONS.', W * 0.5, 686);
+    ctx.fillText('THE THIRD SHOULD NEVER COMPETE WITH THEM.', W * 0.5, 726);
+    registerText('buckets:law', W * 0.25, 648, W * 0.5, 96);
     ctx.restore();
   }
 
@@ -1226,8 +1234,13 @@ export function stressTestScene(g: SceneCtx): void {
     // single-row plates at 540/600 — clear of the LIQUIDITY slab (x >= 610,
     // y 514-680), the left slab, the host corridor, and the caption band at
     // the worst camera stack (13px of air). The copy is untouched.
+    // F-03 FIX (VFX review — every shock label wraps to a 2-row 96px plate
+    // at the 30px tier, and the 60px row pitch stacked them INTO each other:
+    // 'RISES' and 'DAYS' were clipped by the plate below). The pitch widens
+    // to 114px: row1 513-609, row2 627-723 — 16px under the right slab,
+    // 13px above the 736 register, no plate ever touches another.
     const chipX = i % 2 === 0 ? 880 : 130;
-    const chipY = 540 + Math.floor(i / 2) * 60;
+    const chipY = 513 + Math.floor(i / 2) * 114;
     ctx.save();
     ctx.globalAlpha = sp;
     // C6.1/U7 FIX (market review — the shock chips were 26px on dim plates,

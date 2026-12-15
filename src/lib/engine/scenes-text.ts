@@ -1710,6 +1710,13 @@ export function endScreenScene(g: SceneCtx): void {
     // job is the click. The hook keeps its display register (64px) with a
     // 54px floor and up to THREE rows — the full title always ships
     // inside the plate (3 rows end 144px into the 470px card).
+    // F-05 FIX (VFX review — the shipped code STILL capped at 2 rows and
+    // silently dropped the third: “Why Does Everyone Feel Broke When the
+    // Stock” — no ellipsis, the payoff gone): the cap rises to THREE rows
+    // at a 46px floor with a tightened pitch (hs+14), and if a monster
+    // title still overflows three rows it truncates HONESTLY (…).
+    // Row 3 (46px floor) ends 372px into the card — clear of the WATCH
+    // NEXT chip below, which the two-row layout already cleared.
     let hs = 64;
     ctx.font = `700 ${hs}px ${FONT_DISPLAY}`;
     const hookWrap = (): string[] => {
@@ -1725,19 +1732,26 @@ export function endScreenScene(g: SceneCtx): void {
       return out;
     };
     let hookRows = hookWrap();
-    // REVIEW-PANEL FIX (the third row landed behind the WATCH NEXT chip —
-    // the title must never hide behind furniture): the hook caps at TWO
-    // rows (it fits at the 54px floor), row space widens to 78px, and both
-    // rows clear the chip band with air.
-    while (hookRows.length > 2 && hs > 54) {
+    while (hookRows.length > 3 && hs > 46) {
       hs -= 2;
       ctx.font = `700 ${hs}px ${FONT_DISPLAY}`;
       hookRows = hookWrap();
     }
+    if (hookRows.length > 3) {
+      hookRows = hookRows.slice(0, 3);
+      hookRows[2] = hookRows[2].replace(/[.,;:—-]*\s*$/, '…');
+    }
     ctx.fillStyle = PALETTE.ink;
-    hookRows.slice(0, 2).forEach((ln, i) => {
-      ctx.fillText(ln, nx + 24, ny + 272 + i * 78);
+    const hp = Math.min(78, hs + 14);
+    // F-05 round 2 (guard sweep convicted the hook rect vs the WATCH NEXT
+    // chip at 1236s/1242s): the 3-row case rides a tighter pitch and drops
+    // 20px — row 3's glyph band ends 632, 8px clear of the chip's 640 top.
+    const hy0 = ny + (hookRows.length > 2 ? 252 : 272);
+    const hp3 = hookRows.length > 2 ? Math.min(hp, 56) : hp;
+    hookRows.slice(0, 3).forEach((ln, i) => {
+      ctx.fillText(ln, nx + 24, hy0 + i * hp3);
     });
+    registerText('endScreen:hook', nx + 12, hy0 - 26, 656, (hookRows.length - 1) * hp3 + 52);
   }
   ctx.restore();
 
