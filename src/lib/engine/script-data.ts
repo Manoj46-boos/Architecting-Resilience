@@ -62,14 +62,39 @@ export const SCRIPT: ChapterSpec[] = [
       // Same voiceover, same scenes, market-standard order: the film's two
       // strongest frames land inside the first 20 seconds, where the
       // retention curve is decided.
+      // U3 (market review C1.1 — the 16.3-second cold-open beat splits at
+      // its sentence seam): beat A carries the OWNED ≠ ACCESSIBLE slam on
+      // the first sentence (the 55% re-ignite kick stays inside it); beat
+      // B opens on the distinction sentence and PULLS THE FILM'S STRONGEST
+      // STAT FORWARD — the "2 in 3" lands inside the hook as a fresh
+      // content event instead of 12 seconds of caption-only hold. The
+      // opening flag moves to BOTH beats so the cap machinery leaves the
+      // choreography alone.
       {
         vo:
-          'But this is not a story about wealthy families simply moving money overseas. It is about a more useful distinction: the difference between owning something valuable and being able to rely on it when conditions change.',
+          'But this is not a story about wealthy families simply moving money overseas.',
+        pauseAfter: 300,
+        voStyle: 'reveal',
+        dropOut: true,
+        scene: P('bigText', 'c1-distinction', {
+          lines: ['OWNED', '≠ ACCESSIBLE'],
+          opening: true,
+        }),
+      },
+      {
+        vo:
+          'It is about a more useful distinction: the difference between owning something valuable and being able to rely on it when conditions change.',
         pauseAfter: 800,
         voStyle: 'reveal',
         dropOut: true,
         scene: P('bigText', 'c1-distinction', {
           lines: ['OWNED', '≠ ACCESSIBLE'],
+          opening: true,
+          stat: {
+            big: '2 in 3',
+            label: 'cite instability as a major concern',
+            source: 'Bernstein · June 2026',
+          },
         }),
       },
       {

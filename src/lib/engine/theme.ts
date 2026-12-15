@@ -521,15 +521,19 @@ export function valuePlaneFor(chapterIdx: number): ValuePlane {
 }
 
 /** The ROOM plane's field color — the chapter-card tone ONE register down:
- *  the soft tone mixed 48% toward its main (gold toward goldDeep, its
+ *  the soft tone mixed 40% toward its main (gold toward goldDeep, its
  *  text-safe register). Solid enough that a slab never reads as a pale
- *  chip; ink numerals on it hold ≈5.5:1. One source of truth for every
+ *  chip; porcelain numerals on it clear the 4.5:1 AA floor with margin
+ *  (RENDER-GATE ITERATION: the 0.48 mix measured 3.7-4.3:1 under the
+ *  dense per-frame contrast law on the room-plane stat chips — 370
+ *  frames. The mix deepens 0.48 → 0.40 and the chip LABEL ink goes to
+ *  pure white, the register's brightest). One source of truth for every
  *  room-plane fill (toneRoom + the statCards chips). */
 export function roomFill(tone: string): string {
   const tn = TONE(tone);
   return tone === 'gold'
     ? mixHex(PALETTE.goldWash, PALETTE.goldDeep, 0.48)
-    : mixHex(tn.soft, tn.main, 0.48);
+    : mixHex(tn.soft, tn.main, 0.40);
 }
 
 /** The ROOM plane slab — the chapter cards' material at value-block size:

@@ -1241,7 +1241,15 @@ export function pieChart(
     ctx.textBaseline = 'middle';
     // S5 fix ("the donut center label crowds the hole"): the value and its
     // caption size to the hole's own chord with air on both rows
-    setFont(ctx, Math.round(r * 0.38), 700); // crop-verify: 0.46 spilled onto the ring
+    // C2.2 FIX (market review — the center caption truncated the number):
+    // the value shrink-fits the hole's true chord (floor 48) instead of
+    // spilling onto the ring.
+    let cbSize = Math.round(r * 0.38);
+    setFont(ctx, cbSize, 700); // crop-verify: 0.46 spilled onto the ring
+    while (ctx.measureText(opts.centerBig).width > r * 1.04 && cbSize > 48) {
+      cbSize -= 4;
+      setFont(ctx, cbSize, 700);
+    }
     ctx.fillStyle = PALETTE.ink;
     ctx.fillText(opts.centerBig, cx, cy - 10);
     // R9: the caption joins the label floor where the hole's chord holds

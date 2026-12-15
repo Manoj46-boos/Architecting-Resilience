@@ -17,7 +17,7 @@ import {
   roundRect, glowBlob, toneRoom, deskRule, FONT_DISPLAY, FONT_UI,
   TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP, roomInk, LINE_WEIGHTS,
 } from './theme';
-import { slideUp, popIn, impactRing, sparkles, subjectHalo, microShake, drawK3D, camState } from './effects';
+import { slideUp, popIn, impactRing, sparkles, subjectHalo, microShake, drawK3D, camState, sentenceAccent } from './effects';
 import { registerRect, registerText, declareHostContact } from './collision';
 import { registerHeroObject, registerFigureArea } from './composition';
 import { registerFigure, hostScaleRig } from './scale-law';
@@ -28,7 +28,7 @@ import { reactionAt, reactionStart, declareOnScreenHeadline } from './scene-cont
 // B-w2: the briefcase request resolves through the PROP LEDGER like every
 // other character prop — scene-props.ts is the single source of truth.
 import { resolveProp } from './scene-props';
-import { AMP } from './perception';
+import { AMP, RIG, ampFor } from './perception';
 import { clamp } from './easing';
 
 // ── shared helpers ───────────────────────────────────────────────────────────
@@ -73,6 +73,12 @@ interface SideHostOpts {
   faceTarget?: number;
   prop?: 'holdCard' | 'coinStack';
   propData?: { value: string; label: string };
+  /** U4 (market review S4 — THE PRESENTER EARNS HIS FRAME): the full
+   *  element LIST in narration order. The sentence index rotates the
+   *  active datum per sentence — the hand follows the argument instead of
+   *  parking on one rect (or in the gutter) for the whole beat. When
+   *  present, this wins over `datum`/`pointAt`. */
+  datumList?: Array<{ x: number; y: number; w: number; h: number; hand?: 'point' | 'palm' | 'fist' }>;
   contact?: { x: number; y: number; hand?: 'palm' | 'fist' | 'point'; bend?: 1 | -1; easeAt?: number };
   pointAt?: { x: number; y: number; w: number; h: number; hand?: 'point' | 'palm' | 'fist'; enforce?: boolean; touch?: boolean };
   /** U5 (Part 3 — point at the DATUM, not the card): the element the
@@ -126,8 +132,44 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   const arrivalTier = Math.floor(hashStr(key) * 3) % 3;
   const nudge = (hashStr(key + '·n') - 0.5) * 44;
   const groundY = opts.groundY !== undefined ? groundYIn : H * 0.66;
-  const rig = Math.min(rigIn, 1.55);
+  // U5 (market review S3): every companion staging joins the rig registry
+  // at PRESENTER_SIDE — one registered side scale across the film (the old
+  // 1.55 cap left the companion drifting against the 2.05 editorial host).
+  const rig = Math.min(rigIn, RIG.PRESENTER_SIDE);
   void groundYIn;
+  // ── U4 (market review S4 — THE PRESENTER EARNS HIS FRAME) ─────────────────
+  // Datum rotation: the sentence index picks the element under
+  // discussion; the glance leads the arm by 200ms; the fingertip lands
+  // with a tap accent. The U1c edge law + reach clamp below are unchanged
+  // — they finally get correct, per-sentence targets.
+  const datumList = Array.isArray(opts.datumList) && opts.datumList.length
+    ? opts.datumList : null;
+  const activeIdx = datumList ? Math.min(datumList.length - 1, g.sentenceIndex) : -1;
+  const rotated = datumList ? datumList[activeIdx] : undefined;
+  // the sentence's onset in BEAT-clock ms (drawStickmanV2 consumes g.t).
+  const onsetBeatMs = g.beatT - g.sentenceOnsetT;
+  const U4_LEAD_MS = 200;
+  // U4 rotation transit (scrub-safe, pure f(t)): on every sentence change the
+  // contact target EASES from the previous datum to the new one over 480ms
+  // (starting one glance-lead after the onset). The arm therefore TRAVELS
+  // datum-to-datum instead of snapping back to the raw pose between
+  // sentences — the presenter keeps touching the data through the whole
+  // beat, and the transit path grazes only the DECLARED contact surfaces.
+  let rotated2 = rotated;
+  if (rotated && datumList && activeIdx > 0) {
+    const prev = datumList[activeIdx - 1];
+    const bp2 = clamp01((g.sentenceOnsetT - U4_LEAD_MS) / 480);
+    if (bp2 > 0 && bp2 < 1) {
+      const e2 = easeOutCubic(bp2);
+      rotated2 = {
+        x: prev.x + (rotated.x - prev.x) * e2,
+        y: prev.y + (rotated.y - prev.y) * e2,
+        w: prev.w + (rotated.w - prev.w) * e2,
+        h: prev.h + (rotated.h - prev.h) * e2,
+        hand: rotated.hand,
+      };
+    }
+  }
   // WR: the contact verb is MANDATORY for participant figures (the guard's
   // hip band shrinks ±88 -> ±56 with it, and the pose reads as presenting).
   // When the scene passes none, point at the content column.
@@ -146,25 +188,42 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   // touch the arm cannot land is a declaration the viewer sees through
   // ("gesturing in empty space") — the reach envelope is 300 rig-scaled px
   // from the shoulder line, beyond that the verb degrades to point.
-  const aim = datum ?? pointAt;
+  const aim = rotated2 ?? datum ?? pointAt;
+  // U4/S4 ROOT FIX (the report's own root cause — “reach is capped at 300×rig
+  // and silently degrades”): the 300×rig constant is a fantasy — the real
+  // skeletal arm span measures ~118×rig px (root-shift included, saturation
+  // measured empirically: the hand stops tracking the target at 168px from
+  // the station at rig 1.42). The reach model now matches the arm that
+  // actually renders: datum edges inside the span LAND (a real touch),
+  // targets beyond it degrade to the honest point at 95% of the TRUE span
+  // (the arm fully extended toward the data — never a servo-locked
+  // pretending-to-touch). The tap accent below only fires on real landings.
+  let aimInReach = true;
   const contact2 = contact ?? (aim
     ? (() => {
         const edgeX = faceDir === 'left'
           ? aim.x + (aim.w ?? 0) + 10
           : aim.x - 10;
         const edgeY = aim.y + Math.min((aim.h ?? 0) * 0.42, 130);
-        const reach = 300 * rig;
+        const reach = 118 * rig;
         const dx = edgeX - x;
         const dy = edgeY - (groundY - 120);
         const outOfReach = Math.hypot(dx, dy) > reach;
-        // F16: an unreachable edge degrades to an honest POINT at the reach
-        // boundary IN THE DATUM'S DIRECTION — the arm extends toward the
-        // content at its natural span (VLM: the old clamp shipped the raw
+        aimInReach = !outOfReach;
+        // F16: an unreachable edge degrades to an honest POINT at the true
+        // span boundary IN THE DATUM'S DIRECTION — the arm extends toward the
+        // content at its natural length (VLM: the old clamp shipped the raw
         // unreachable target, so the straightened arm aimed at empty wall).
+        // U4: a rotated datum engages the contact ONCE (the first sentence's
+        // glance-lead) and it stays LIVE for the whole beat — the arm tracks
+        // the lerped rotation target datum-to-datum and never snaps back to
+        // the raw pose between sentences (the snap swept the hand through
+        // content mid-beat; the sweep caught it).
         return {
           x: outOfReach ? (faceDir === 'left' ? x - reach * 0.95 : x + reach * 0.95) : edgeX,
           y: outOfReach ? (groundY - 120) + (dy / (Math.hypot(dx, dy) || 1)) * reach * 0.95 : edgeY,
           hand: (aim.hand ?? 'point') as 'point' | 'palm' | 'fist',
+          easeAt: rotated ? U4_LEAD_MS : undefined,
         };
       })()
     : {
@@ -238,6 +297,18 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
       -AMP.headYawDeg, AMP.headYawDeg,
     );
   }
+  // U4 glance-lead: with a rotated datum the head/pupils chase the ACTIVE
+  // element over the 300ms after the sentence onset — the arm's contact
+  // only begins easing at onset+200 — so the presenter LOOKS before he
+  // points (anticipation on the cheapest channel the rig owns).
+  if (rotated) {
+    const yawP = clamp01(g.sentenceOnsetT / 300);
+    const yawSign = (rotated.x + (rotated.w ?? 0) / 2) < px ? -1 : 1;
+    pose.headYaw = clamp(
+      (pose.headYaw ?? 0) * 0.2 + yawSign * AMP.headYawDeg * yawP,
+      -AMP.headYawDeg, AMP.headYawDeg,
+    );
+  }
   const look = lookChase !== undefined ? clamp(lookChase, -1, 1) : (faceDir === 'left' ? -0.35 : 0.35);
   // B-w2 (the un-ledgered commuter prop): the R6 banker-case inheritance
   // fired a briefcase on EVERY walk entrance, bypassing the PROP LEDGER
@@ -261,10 +332,13 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     // preserving dip that makes a gesture land with weight) + launch stretch
     // on the beat's first word (the rise before the settle). Both are pure
     // f(t) envelopes already computed — they just never reached the body.
+    // U6 (market review — AMPLITUDES SCALE BY RIG): the accent-driven terms
+    // multiply by ampFor(rig) so the 1.45 side host shows the same
+    // SCREEN-SPACE squash the 2.05 editorial host does.
     squash: (walkPhase !== undefined ? Math.max(0, Math.sin(walkPhase * Math.PI * 2) * 0.5) : 0)
-      + smr * 0.08,
+      + smr * 0.08 * ampFor(rig).accent,
     stretch: (walkPhase !== undefined ? Math.max(0, -Math.sin(walkPhase * Math.PI * 2) * 0.4) : 0)
-      + (g.speaking ? launchPulse(g.beatT, g.wordTimes) * 0.5 : 0),
+      + (g.speaking ? launchPulse(g.beatT, g.wordTimes) * 0.5 * ampFor(rig).accent : 0),
     faceScale: 1.12 + (faceTarget - 1.12) * reaction,
     wordTexts: g.wordTexts, wordTimes: g.wordTimes, beatT: g.beatT,
     // U7: the case-set-down keys off the GROUP clock (the walk's own
@@ -277,6 +351,29 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     subject: true, figureTag: `${g.s.sceneKey}-host`,
   }, seed);
   registerFigure(g.s.sceneKey, `${g.s.sceneKey}-host`, 'participant', rig, H, true); // WR: the contact verb always fires
+  // U4 tap accent: when the hand ARRIVES on a rotated datum it can actually
+  // LAND on (the sentence's glance-lead + the 480ms travel, and the datum
+  // inside the arm's real span), the touch fires one impact ring + a gold
+  // contact flash at the landing point — the "he actually touched it" event.
+  // Out-of-reach datums do NOT tap (a ring in empty air reads as a glitch).
+  if (rotated && aimInReach && contact2 && contact2.easeAt !== undefined) {
+    // U4: the tap fires on EVERY datum arrival after the first — the ring
+    // lands with the hand (the sentence's glance-lead + the 480ms travel).
+    const arrival = activeIdx === 0
+      ? contact2.easeAt + 480
+      : onsetBeatMs + U4_LEAD_MS + 480;
+    const dtap = g.t - arrival;
+    if (dtap >= 0 && dtap < 320) {
+      impactRing(ctx, contact2.x, contact2.y, g.t, arrival, 78, 1.35);
+      ctx.save();
+      ctx.globalAlpha = 0.85 * (1 - dtap / 320);
+      ctx.fillStyle = PALETTE.goldDisplay;
+      ctx.beginPath();
+      ctx.arc(contact2.x, contact2.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
 }
 
 /** A question / statement chip — navy glass, champagne hairline, tone dot. */
@@ -299,17 +396,24 @@ export function qChip(
   if (maxW && maxW > 0) {
     ctx.font = `700 ${size}px ${FONT_UI}`;
     let tw = ctx.measureText(text).width;
-    while (tw + 96 > maxW && fit > 26) {
+    // U7 (market review S6 — style hard floors): the shrink floor rises
+    // 26 -> 30 — the AT1 caveat, the stress chips and every long legal chip
+    // stay inside the phone-legible tier instead of shrinking to noise.
+    while (tw + 96 > maxW && fit > 30) {
       fit -= 1;
       ctx.font = `700 ${fit}px ${FONT_UI}`;
       tw = ctx.measureText(text).width;
     }
     // UPGRADE-C completion (the FINMA class): copy that cannot fit ONE row
-    // at the 26px floor wraps to TWO rows inside the same plate — the plate
+    // at the floor wraps to TWO rows inside the same plate — the plate
     // grows to 96px and the rows draw at the floor. Long legal copy stays
     // verbatim instead of overflowing its card.
     if (tw + 96 > maxW) {
-      rows = wrapText(ctx, text, maxW - 96, fit, 700).slice(0, 2);
+      const wrapped = wrapText(ctx, text, maxW - 96, fit, 700);
+      if (wrapped.length > 2 && process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
+        console.warn(`[qChip] copy amputated at 2 rows: "${text}" (${wrapped.length} rows) — widen maxW`);
+      }
+      rows = wrapped.slice(0, 2);
     }
   }
   const twoRow = rows.length > 1;
@@ -317,7 +421,13 @@ export function qChip(
   const tn = tone === 'up' ? PALETTE.up : tone === 'down' ? PALETTE.down : tone === 'gold' ? PALETTE.goldDisplay : PALETTE.ink;
   ctx.save();
   ctx.font = `700 ${fit}px ${FONT_UI}`;
-  const tw2 = ctx.measureText(text).width;
+  // U7/SWEEP FIX (the 2-row plate over-claimed its width): a wrapped plate
+  // measures its WIDEST ROW, not the full one-line text — the FINMA/PLAN
+  // LIMITS/SHOCK chips registered up to 1400px-wide plates whose empty
+  // right air plated the presenter's hip band at the drift peak.
+  const tw2 = twoRow
+    ? Math.max(...rows.map((r: string) => ctx.measureText(r).width))
+    : ctx.measureText(text).width;
   const cw = w ?? tw2 + 96;
   const cx = align === 'center' ? x - cw / 2 : x;
   // F15 (Part 2 — shared registry ids): the id carries the plate's y, so two
@@ -394,7 +504,8 @@ export function wrKicker(ctx: CanvasRenderingContext2D, text: string, t: number)
   // state keeps it inside the frame.
   ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
   let kickerSize = LABEL_FLOOR;
-  while (x + 58 + ctx.measureText(text).width > 1760 && kickerSize > 26) {
+  // U7: the kicker shrink floor joins the 30px tier (was 26).
+  while (x + 58 + ctx.measureText(text).width > 1760 && kickerSize > 30) {
     kickerSize -= 1;
     ctx.font = `600 ${kickerSize}px ${FONT_UI}`;
   }
@@ -531,10 +642,12 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     return; // the wide staging enters on the hard cut at the beat boundary
   }
   wrBg(g, 'gold');
-  // R3: entrance clocks are BEAT-relative (g.t IS the beat clock — B18):
-  // the hard cut lands at the beat boundary and the wide's card, bars and
-  // chips animate IN on beat 2's own clock, exactly once.
+  // U2: the wide staging's CORE gates read the STAGING clock — the card,
+  // rows and question chips build once on the hard cut and HOLD across the
+  // wide beats; the per-beat arrivals (dependency card, leaves-out stamp)
+  // keep the beat clock so each still lands fresh. No mid-sentence rebuild.
   const at = t;
+  const st = g.stageT;
   subjectHalo(ctx, W * 0.29, H * 0.40, 380, 0.7);
 
   // the portfolio statement card
@@ -548,7 +661,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
   // R3 (pre-populated card): the card enters in 180ms and the five asset
   // bars count up inside 300ms of the cut — the statement is populated on
   // arrival, never an empty rectangle for 1.4s.
-  const ap = clamp01(at / 180);
+  const ap = clamp01(st / 180);
   if (ap > 0) {
     ctx.save();
     ctx.globalAlpha = ap;
@@ -584,7 +697,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
       { name: 'ASSET 05', pct: 10, tone: 'muted' },
     ];
     rows.forEach((r, i) => {
-      const rp = clamp01((at - i * 60) / 300);
+      const rp = clamp01((st - i * 60) / 300);
       if (rp <= 0) return;
       const ry = cy0 + 116 + i * 78;
       const tn = r.tone === 'gold' ? PALETTE.goldDisplay : r.tone === 'up' ? PALETTE.upVivid : PALETTE.sage;
@@ -613,7 +726,10 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
       ctx.textAlign = 'right';
       // U4: the number lands WITH its bar — locked to the row's own ease so
       // the count and the ink arrive together (static numerals read as slides)
-      ctx.fillText(countUp(i * 60, 300, at, 0, r.pct, (v) => `${Math.round(v)}%`), cx0 + cw - 34, ry + 14);
+      // U2: the count keys to the STAGING clock — the bars never re-count on
+      // a later beat of the same staging (the re-animating count was the
+      // S1 replay's clearest tell).
+      ctx.fillText(countUp(i * 60, 300, st, 0, r.pct, (v) => `${Math.round(v)}%`), cx0 + cw - 34, ry + 14);
       ctx.textAlign = 'left';
       registerText(`pfq:row${i}`, cx0 + 34, ry - 6, cw - 68, 40);
     });
@@ -664,7 +780,8 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
   ];
   const qT0 = 600; // R3: the three questions land by ~1.2s (was 3400ms staggered to 4.5s)
   qDefs.forEach((qd, i) => {
-    const qp = clamp01((at - qT0 - i * 180) / 480);
+    // U2: the question chips are CORE staging — the staging clock gates them.
+    const qp = clamp01((st - qT0 - i * 180) / 480);
     if (qp <= 0) return;
     const qy = H * 0.19 + i * 128;
     const qx = W * 0.525;
@@ -695,8 +812,10 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
   });
   // U3: the question column is the DECLARED presentation surface for the
   // wide host's presenting span (the hand envelope legitimately sweeps
-  // the third chip's band en route to the dependencies card).
-  declareHostContact('pfq:q0', 'pfq:q1', 'pfq:q2');
+  // the third chip's band en route to the dependencies card); the chip
+  // PLATES declare too (qChip registers its own plate ids).
+  declareHostContact('pfq:q0', 'pfq:q1', 'pfq:q2',
+    'qchip:WHO HOLDS IT?@205', 'qchip:WHAT LAW APPLIES?@333', 'qchip:WHEN CAN YOU USE IT?@461');
 
   // the dependencies — ONE banner card (the single points of failure)
   if (s.dependencies) {
@@ -753,11 +872,13 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
   sideHost(g, W * 0.87, {
     gesture: s.leavesOut ? 'pointL' : 'present',
     seed: 5, rig: 1.38, faceDir: 'left',
-    // U5: the wide's datum is the DEPENDENCIES card — the sentence's subject
-    // on both wide beats ("too much depends on…"). Its near edge is inside
-    // the arm's reach, so the touch LANDS on the card's border below the
-    // question chips — the arm never crosses the chips' column.
-    datum: { x: W * 0.515, y: H * 0.575, w: W * 0.26, h: 138, hand: 'point' },
+    // U5/U4: the wide's datum follows the SENTENCE'S subject — the
+    // dependencies card on its beat, the portfolio card itself on the
+    // leaves-out beat (the old fixed deps rect pointed at empty space the
+    // moment the card was absent — the "points at nothing" class).
+    datum: s.dependencies
+      ? { x: W * 0.515, y: H * 0.575, w: W * 0.26, h: 138, hand: 'point' }
+      : { x: cx0, y: cy0, w: cw, h: ch, hand: 'point' },
     walk: true, walkFor: 'beat', // R1(c): the host walks in on the cut instead of teleporting
   });
 }
@@ -766,7 +887,12 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
 
 const LAYERS = [
   { n: 'I', name: 'JURISDICTION\n& CURRENCY', note: 'governed · held\n· spent', tone: 'up' },
-  { n: 'II', name: 'CUSTODY &\nCOUNTERPARTIES', note: 'who holds it\n· owes you', tone: 'down' },
+  // C1.5 (market review — card II is the palette outlier): the custody
+  // pillar joins the emerald family its siblings run (the copper register
+  // is reserved for actual risk callouts, not one pillar of four), and the
+  // title fits ONE row per line inside the plate ('COUNTERPARTIES'
+  // overflowed the 297px interior and broke the row rhythm at II).
+  { n: 'II', name: 'CUSTODY &\nCOUNTERPARTY', note: 'who holds it\n· owes you', tone: 'up' },
   { n: 'III', name: 'LEGAL\nPROTECTION', note: 'what it does\n· does not', tone: 'gold' },
   { n: 'IV', name: 'LIQUIDITY', note: 'whether you\ncan wait', tone: 'up' },
 ];
@@ -783,8 +909,17 @@ export function fourLayersScene(g: SceneCtx): void {
   // bound at every camera state AND the run's right end keeps its gutter
   // off the presenter's corridor.
   const pw = W * 0.165, gap = W * 0.018, x0 = W * 0.083, py = H * 0.22, ph = H * 0.46;
+  // U2: the pillars are CORE staging — the staging clock gates them (the
+  // run's second beat re-landing all four plates was the S1 replay).
+  const st = g.stageT;
+  const pillarRects: Array<{ x: number; y: number; w: number; h: number }> = [];
+  // SWEEP/U4: the presenter's fingertip lands ON each pillar's border as the
+  // sentences rotate through them — the touched plates + their card()
+  // registrations are the DECLARED contact surface.
+  declareHostContact('layers:pillar0', 'layers:pillar1', 'layers:pillar2', 'layers:pillar3',
+    'card@159,238', 'card@511,238', 'card@862,238', 'card@1213,238');
   LAYERS.forEach((L, i) => {
-    const lp = clamp01((t - 260 - i * 320) / 760);
+    const lp = clamp01((st - 260 - i * 320) / 760);
     if (lp <= 0) return;
     const lx = x0 + i * (pw + gap);
     ctx.save();
@@ -793,7 +928,7 @@ export function fourLayersScene(g: SceneCtx): void {
     // the glass pillar
     card(ctx, lx, py, pw, ph, { r: 18 });
     // the rising champagne light inside
-    const fill = clamp01((t - 700 - i * 320) / 1400);
+    const fill = clamp01((st - 700 - i * 320) / 1400);
     const tn = L.tone === 'up' ? PALETTE.upVivid : L.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
     const fh = (ph - 96) * easeInOutSine(fill);
     ctx.save();
@@ -826,7 +961,17 @@ export function fourLayersScene(g: SceneCtx): void {
     });
     ctx.restore();
     registerRect(`layers:pillar${i}`, lx, py, pw, ph);
+    pillarRects.push({ x: lx, y: py, w: pw, h: ph });
   });
+  // C1.4 + U3 (market review — the infinite glow sweep is a screensaver): the
+  // 900ms-forever pulse that washed over the pillar text is RETIRED. In its
+  // place, the report's own highlight grammar: exactly ONE pillar carries a
+  // champagne walk-underline per SENTENCE onset (the report's fourLayers
+  // example, verbatim) — the rail reads as a guided tour, not a loop.
+  if (pillarRects.length === 4) {
+    const hl = g.sentenceIndex % 4;
+    sentenceAccent(ctx, g.sentenceOnsetT, pillarRects[hl], 'walk');
+  }
 
   // the stress pulse — the tease
   if (s.tease) {
@@ -858,10 +1003,10 @@ export function fourLayersScene(g: SceneCtx): void {
       ctx.textBaseline = 'middle';
       ctx.fillText('GOVERNANCE — THE FIFTH CONNECTOR', x0 + (pw * 4 + gap * 3) / 2, by + bh / 2);
       ctx.restore();
-      // the pulse travelling through the pillars
-      const pulse = (t / 900) % 1;
-      const px2 = x0 + (pw * 4 + gap * 3) * pulse;
-      glowBlob(ctx, px2, py + ph / 2, 130, PALETTE.goldDisplay, 0.30);
+      // C1.4: the travelling glowBlob pulse (r=130 gold every 900ms, forever)
+      // is DELETED — it repeatedly washed over the pillar names and notes
+      // and read as a screensaver; the per-sentence walk above isolates one
+      // pillar at a time instead.
       // the teaser chip — top band, clear of the pill envelope
       const cp = clamp01((t - 1300) / 560);
       if (cp > 0) {
@@ -881,8 +1026,16 @@ export function fourLayersScene(g: SceneCtx): void {
   // 1.15 state at the frame edge with margin.
   sideHost(g, W * 0.86, {
     gesture: 'present', seed: 8, rig: 1.45, faceDir: 'left',
-    // R1: point at the pillar run's near edge (the fourth pillar) — U1c edge law
-    datum: { x: x0, y: py, w: pw * 4 + gap * 3, h: ph, hand: 'point' },
+    // U4: the pillar LIST in narration order — the hand walks the four
+    // layers as the sentence names them (one pillar per sentence, with the
+    // glance-lead and the tap accent), instead of parking on the run's
+    // near edge for both beats.
+    datumList: [
+      { x: x0 + 0 * (pw + gap), y: py, w: pw, h: ph, hand: 'point' },
+      { x: x0 + 1 * (pw + gap), y: py, w: pw, h: ph, hand: 'point' },
+      { x: x0 + 2 * (pw + gap), y: py, w: pw, h: ph, hand: 'point' },
+      { x: x0 + 3 * (pw + gap), y: py, w: pw, h: ph, hand: 'point' },
+    ],
     walk: true, groundY: H * 0.64,
   });
   registerHeroObject(g.s.sceneKey, 'four-pillars', pw * 4 + gap * 3, ph, W, H);
@@ -898,15 +1051,20 @@ const COLUMN_DEFS = [
 
 export function threeColumnsScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
-  wrBg(g, 'up');
+  // C2.1 (market review — the green window prop is noise): furniture off —
+  // the faint top-right window was never referenced by the narration.
+  wrBg(g, 'up', false);
   wrKicker(ctx, 'SEPARATE THREE QUESTIONS', t);
+  // U2: the columns are CORE staging — the staging clock gates them; the
+  // four-beat run never re-lands the card row.
+  const st = g.stageT;
 
   // the asset card on top
   const asset =
     s.example === 'swiss' ? 'U.S. SHARES IN A SWISS ACCOUNT'
     : s.example === 'domestic' ? 'AN INTERNATIONAL FUND, ONE DOMESTIC ACCOUNT'
     : 'ONE ASSET · THREE SEPARATE ANSWERS';
-  const aAp = clamp01((t - 150) / 560);
+  const aAp = clamp01((st - 150) / 560);
   if (aAp > 0 && !s.costs) { // F15: the costs banner owns this band when present — no z-fight
     ctx.save();
     ctx.globalAlpha = aAp;
@@ -916,8 +1074,9 @@ export function threeColumnsScene(g: SceneCtx): void {
   }
 
   const cw = W * 0.22, gap = W * 0.024, x0 = W * 0.075, cy = H * 0.26, chh = H * 0.42;
+  const colRects: Array<{ x: number; y: number; w: number; h: number }> = [];
   COLUMN_DEFS.forEach((C, i) => {
-    const cp = clamp01((t - 380 - i * 260) / 680);
+    const cp = clamp01((st - 380 - i * 260) / 680);
     if (cp <= 0) return;
     const cx = x0 + i * (cw + gap);
     ctx.save();
@@ -948,7 +1107,8 @@ export function threeColumnsScene(g: SceneCtx): void {
         ctx.font = `600 ${TYPE_FLOOR}px ${FONT_UI}`;
         ctx.fillText(attr[i], cx + cw / 2, cy + 130);
         // the jurisdiction flag chip
-        ctx.fillStyle = rgba(PALETTE.inkFaint, 0.9);
+        // C2.1: the note leaves the dimmest tier — inkSoft carries it.
+        ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
         ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
         // crop-verify fix: the note wraps to the card's interior (the
         // longest note ran to the card's left border)
@@ -959,9 +1119,12 @@ export function threeColumnsScene(g: SceneCtx): void {
         noteLines.forEach((ln: string, li: number) => ctx.fillText(ln, cx + cw / 2, cy + 182 + li * 40));
       }
     }
-    // the question lands in its column
-    if (s.questions) {
-      const qp = clamp01((t - 600 - i * 420) / 640);
+    // C2.1 (market review — “cards visibly unfinished, bodies nearly
+    // empty”): the question is the card's DEFINING content — it now draws
+    // on EVERY beat of the staging (bottom-anchored), not only when a beat
+    // passes the questions prop. No card ever ships as a bare header.
+    {
+      const qp = clamp01((st - 600 - i * 420) / 640);
       if (qp > 0) {
         ctx.globalAlpha = cp * qp;
         // SWEEP FIX (cols:q2 cardPad): the longest question wrapped to FOUR
@@ -978,7 +1141,13 @@ export function threeColumnsScene(g: SceneCtx): void {
     }
     ctx.restore();
     registerRect(`cols:col${i}`, cx, cy, cw, chh);
+    colRects.push({ x: cx, y: cy, w: cw, h: chh });
   });
+  // U3 (a visible event per sentence): one column carries a walk-underline
+  // per sentence onset — the three questions light up in narration order.
+  if (colRects.length === 3) {
+    sentenceAccent(ctx, g.sentenceOnsetT, colRects[g.sentenceIndex % 3], 'walk');
+  }
 
   // the costs — the new dependencies a second jurisdiction introduces
   // (a banner card in the asset slot above the columns: the bottom band
@@ -1018,11 +1187,13 @@ export function threeColumnsScene(g: SceneCtx): void {
     }
   }
 
-  // SWEEP (hostBodyHip plated column 3 by 13px): the station moves to
-  // 0.845W and the contact follows the U1c edge law onto the run's border.
-  declareHostContact('cols:col2');
-  sideHost(g, W * 0.855, {
-    gesture: s.questions ? 'count3' : 'present',
+  // SWEEP (hostBodyHip plated column 3's plate by 19px at the drift peak):
+  // the station widens to 0.88W — the hip band clears the column run at
+  // every certified camera state, and the U1c edge law still reaches.
+  declareHostContact('cols:col0', 'cols:col1', 'cols:col2',
+    'card@144,281', 'card@612,281', 'card@1081,281');
+  sideHost(g, W * 0.88, {
+    gesture: 'present',
     seed: 11, rig: 1.50, faceDir: 'left',
     // FLAW FIX (Part 2 — the walk-in briefcase covered the CURRENCY card's
     // body text at the feed): the U3 clear-air rule — the station clears
@@ -1030,7 +1201,14 @@ export function threeColumnsScene(g: SceneCtx): void {
     // presenter presents; a case parked over the content's words is
     // clutter, and the palm contact on the run's edge carries the verb).
     briefcase: false,
-    datum: { x: x0, y: cy, w: cw * 3 + gap * 2, h: chh, hand: 'palm' },
+    // U4: the three columns in narration order — the hand walks the
+    // argument (legal system → custody → currency) instead of parking on
+    // the run's far edge for the whole 78-second staging.
+    datumList: [
+      { x: x0 + 0 * (cw + gap), y: cy, w: cw, h: chh, hand: 'palm' },
+      { x: x0 + 1 * (cw + gap), y: cy, w: cw, h: chh, hand: 'palm' },
+      { x: x0 + 2 * (cw + gap), y: cy, w: cw, h: chh, hand: 'palm' },
+    ],
     walk: true, groundY: H * 0.645,
   });
   registerHeroObject(g.s.sceneKey, 'three-columns', cw * 3 + gap * 2, chh, W, H);
@@ -1060,7 +1238,9 @@ export function currencyMatchScene(g: SceneCtx): void {
     },
   ];
   panels.forEach((P2, i) => {
-    const pp = clamp01((t - 220 - i * 380) / 660);
+    // U2: the panels are CORE staging — the staging clock gates them; the
+    // second beat never re-lands the pair.
+    const pp = clamp01((g.stageT - 220 - i * 380) / 660);
     if (pp <= 0) return;
     // SWEEP (panels crossed the left frame edge by 56px under the exit
     // truck): the pair shifts right 0.07W -> 0.115W.
@@ -1070,7 +1250,9 @@ export function currencyMatchScene(g: SceneCtx): void {
     ctx.translate(0, (1 - easeOutCubic(pp)) * 36);
     card(ctx, px, P2.y, pw, H * 0.245, { r: 20 });
     // who
-    ctx.fillStyle = PALETTE.inkSoft;
+    // C2.3: the investor labels leave the dimmest tier — the panels' names
+    // and the ASSETS lines carry full ink (they ARE the comparison).
+    ctx.fillStyle = PALETTE.ink;
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -1079,7 +1261,7 @@ export function currencyMatchScene(g: SceneCtx): void {
     ctx.fillStyle = PALETTE.ink;
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
     ctx.fillText(P2.spend, px + 36, P2.y + 92);
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.fillStyle = rgba(PALETTE.ink, 0.9);
     ctx.font = `400 ${TYPE_FLOOR}px ${FONT_UI}`;
     ctx.fillText(P2.assets, px + 36, P2.y + 138);
     // the connection line — matched (clean) vs mismatch (broken)
@@ -1134,9 +1316,22 @@ export function currencyMatchScene(g: SceneCtx): void {
   sideHost(g, W * 0.845, {
     gesture: s.mismatch ? 'pointL' : 'present',
     seed: 14, rig: 1.50, faceDir: 'left',
-    contact: { x: W * 0.69, y: H * 0.62, hand: 'palm', easeAt: 1600 },
+    // U4 (market review S4/C2.3 — the fixed palm in the gap between the
+    // panels is DELETED): the presenter walks the comparison itself —
+    // panel A on its sentence, panel B on its sentence — with the
+    // glance-lead + tap accent. The hand finally indicates the comparison
+    // the narration is making.
+    datumList: [
+      { x: W * 0.115, y: H * 0.145, w: W * 0.62, h: H * 0.245, hand: 'palm' },
+      { x: W * 0.115, y: H * 0.435, w: W * 0.62, h: H * 0.245, hand: 'palm' },
+    ],
     groundY: H * 0.635,
   });
+  // U4/SWEEP: the panels the hand touches are the DECLARED contact surface
+  // (qChip-side plates + the card() plates both register).
+  declareHostContact('cm:panel0', 'cm:panel1',
+    'card@221,157', 'card@221,470',
+    'qchip:MATCHED@221', 'qchip:A DIFFERENT PROBLEM@534', 'qchip:MISMATCH@534');
   registerHeroObject(g.s.sceneKey, 'match-panels', W * 0.62, H * 0.68, W, H);
 }
 
@@ -1243,6 +1438,10 @@ export function complianceStackScene(g: SceneCtx): void {
     // R1: the near hand points at the document run's near edge
     pointAt: { x: x0, y: dy, w: dw * 3 + gap * 2, h: dh, hand: 'point', touch: true },
   });
+  // U4/SWEEP: the corrected reach model lands the fingertip ON the run's near
+  // (right) edge — the touched documents are the DECLARED contact surface.
+  declareHostContact('comp:doc0', 'comp:doc1', 'comp:doc2', 'comp:doc0t', 'comp:doc1t', 'comp:doc2t',
+    'card@144,200', 'card@622,200', 'card@1100,200');
   registerHeroObject(g.s.sceneKey, 'compliance-docs', dw * 3 + gap * 2, dh, W, H);
 }
 
@@ -1259,8 +1458,11 @@ export function vccUmbrellaScene(g: SceneCtx): void {
   wrKicker(ctx, 'SINGAPORE · EVALUATE STRUCTURES BY FUNCTION', t);
 
   const ux = W * 0.40, uy = H * 0.20;
+  // U2: the umbrella is CORE staging — the staging clock gates it; the
+  // run's second beat never re-lands the canopy.
+  const st = g.stageT;
   // the umbrella canopy — a champagne dome over the sub-funds
-  const up = clamp01((t - 200) / 800);
+  const up = clamp01((st - 200) / 800);
   if (up > 0) {
     ctx.save();
     ctx.globalAlpha = up;
@@ -1321,7 +1523,7 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     { name: 'SUB-FUND B', note: 'its own assets\nand liabilities', x: 0.175 },
   ];
   funds.forEach((F, i) => {
-    const fp = clamp01((t - 900 - i * 380) / 640);
+    const fp = clamp01((st - 900 - i * 380) / 640);
     if (fp <= 0) return;
     const fx = ux + F.x * W, fy = H * 0.415, fw = W * 0.16, fh = H * 0.175;
     ctx.save();
@@ -1339,7 +1541,7 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     registerRect(`vcc:fund${i}`, fx - fw / 2, fy, fw, fh);
   });
   // the segregation wall between the sub-funds (VCC Act §29)
-  const wp = clamp01((t - 1500) / 700);
+  const wp = clamp01((st - 1500) / 700);
   if (wp > 0) {
     ctx.save();
     ctx.globalAlpha = wp;
@@ -1348,7 +1550,9 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     ctx.setLineDash([16, 12]);
     ctx.beginPath();
     ctx.moveTo(ux, H * 0.435);
-    ctx.lineTo(ux, H * 0.635);
+    // C2.4: the wall ENDS above the register/caveat chip band (y 640) — it
+    // pointed at the chip instead of standing between the sub-funds.
+    ctx.lineTo(ux, H * 0.582);
     ctx.stroke();
     ctx.setLineDash([]);
     // S2-class fix: the banner sat ON the dashed wall's top (both centered
@@ -1367,7 +1571,9 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     ctx.font = `700 ${segSize}px ${FONT_UI}`;
     let segW = ctx.measureText(segLabel).width;
     const segEnd = ux - 46;
-    while (segEnd - segW < 76 && segSize > 26) {
+    // U7: the segregation label joins the 30px tier (was 26) and registers
+    // as reading text — the legal-precision label over-clears, always.
+    while (segEnd - segW < 76 && segSize > 30) {
       segSize -= 1;
       ctx.font = `700 ${segSize}px ${FONT_UI}`;
       segW = ctx.measureText(segLabel).width;
@@ -1376,6 +1582,7 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillText(segLabel, segX, H * 0.40);
+    registerText('vcc:segregation', segX - segW, H * 0.40 - 20, segW, 40);
     // the leader — the label names the wall it sits beside
     ctx.strokeStyle = rgba(PALETTE.upVivid, 0.55);
     ctx.lineWidth = 2;

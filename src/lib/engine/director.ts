@@ -380,7 +380,17 @@ function cameraV2(
  *  zoom → snap back → zoom again on the film's payoff beats). Defaults
  *  to the group clock for any caller that has no run context. */
   runT = gt,
-  runDur = groupDur
+  runDur = groupDur,
+  /** U2 (market review S1): TRUE when this group is the LAST of its scene
+ *  run. The exit grammar (lift / truck-out / K-wipe / character walk-out)
+ *  exists to CLOSE scenes — firing it at every mid-run cap split was the
+ *  "content dissolves upward and re-lands every 8 seconds" replay. Mid-run
+ *  splits deliver only the arrival reframe (punch + whip). */
+  isRunEnd = true,
+  /** U2/render-gate: TRUE when this group OPENS its scene run — the full
+ *  90px operator whip belongs to real cuts; mid-run cap splits re-frame at
+ *  the report's own 26px. */
+  isRunStart = true
 ): void {
   const p = clamp01(gt / Math.max(1, groupDur));
   // scenes that present a single subject push in; comparison scenes pull out
@@ -572,9 +582,14 @@ function cameraV2(
   // inside the same chapter whips 90px into frame over 300ms and settles
   // (easeOutCubic). A cut reads as an operator re-framing, not a slide;
   // the tripod holds everywhere else - restraint is part of the look.
+  // U2/RENDER-GATE (the dense per-frame guard convicted the 90px whip at
+  // MID-RUN cap splits — the report's own U2 spec caps the split reframe at
+  // "a 3% scale punch, a 26px truck"; the 90px truck belongs to TRUE scene
+  // changes where the outgoing content is leaving anyway): mid-run splits
+  // re-frame at 26px; run starts (real cuts) keep the full operator whip.
   if (groupIdx > 0 && gt < 300) {
     const whipDir = hashStr(sceneKey) % 2 === 0 ? 1 : -1;
-    camX += whipDir * 90 * (1 - easeOutCubic(clamp01(gt / 300)));
+    camX += whipDir * (isRunStart ? 90 : 26) * (1 - easeOutCubic(clamp01(gt / 300)));
   }
   // AUDIT-ROUND-2 (fix 27 — SCENE-GROUP CAPS, the mid-scene REFRAME): any
   // group longer than 12 seconds holding ONE staging is a swipe risk
@@ -679,8 +694,11 @@ function cameraV2(
   // The exit-lift monotony was the panel's finding: one repeated gesture
   // is not a rotation, and the visual interrupt cadence must match the
   // score's. Short groups (< 1.4s) never exit-animate (no flicker).
+  // U2: the exit grammar fires ONLY at the run's end (a true scene-key
+  // change) — at mid-run cap splits the scene continues; the arrival
+  // reframe (punch + whip) carries the seam instead.
   let charExit = 0;
-  if (groupDur > 1400 && !isFinalGroup) {
+  if (groupDur > 1400 && !isFinalGroup && isRunEnd) {
     const exitP = clamp01((gt - (groupDur - 420)) / 420);
     const exitStyle = ((groupIdx % 4) + 4) % 4;
     if (exitP > 0) {
@@ -963,6 +981,16 @@ export function drawFrame(
   }
   const activeSent = sIdx >= 0 ? flat[sIdx] : null;
   const prevSent = sIdx >= 1 ? flat[sIdx - 1] : null;
+  // U3/U4 (market review — contact rotation + sentence accents): the
+  // 0-based index of the sentence being spoken INSIDE THIS BEAT, and the
+  // ms since its onset on the beat clock. sideHost rotates its datum per
+  // sentence; the sentenceAccent walker fires on the onset window.
+  let sentenceOnsets = 0;
+  for (const s of beat.sentences) if (t >= s.startMs) sentenceOnsets++;
+  const sentenceIndex = Math.max(0, sentenceOnsets - 1);
+  const sentenceOnsetT = activeSent
+    ? Math.max(0, bt - (activeSent.startMs - beat.startMs))
+    : bt;
   // the same onsets poseAt consumes, in the group clock (g.t)
   const beatToGroup = beat.startMs - group.startMs;
   const gWordTimes = wordTimes.map((wt) => wt + beatToGroup);
@@ -979,6 +1007,33 @@ export function drawFrame(
     groupFirstBeat && groupFirstBeat !== beat
       ? { ...groupFirstBeat.beat.scene, ...beat.beat.scene }
       : beat.beat.scene;
+  // U2 (market review S1 — END THE 8-SECOND REPLAY): the SCENE RUN — every
+  // consecutive group sharing this run's beatIdx (= the maximal span of
+  // consecutive beats sharing one sceneKey; computeGroups stamps every
+  // group of a run with the run's first beat index). runT is the ENTRANCE
+  // clock exposed to the scene drawers: one build-in per run, never
+  // replayed at beat boundaries or mid-beat cap re-splits.
+  const allGroups0 = groupsFor(tl);
+  const runGroups0 = allGroups0.filter((gr) => gr.beatIdx === group.beatIdx);
+  const runT0 = runGroups0.length ? t - runGroups0[0].startMs : t - group.startMs;
+  const runDur0 = runGroups0.length
+    ? Math.max(1, runGroups0[runGroups0.length - 1].endMs - runGroups0[0].startMs)
+    : groupDur;
+  // U2 staging clock: the maximal consecutive span of beats sharing this
+  // sceneKey whose `opening` flag matches the current beat's. Core staging
+  // entrances key to stageT — they animate once per staging (a hard cut to
+  // a NEW staging still earns its build-in) and never replay at later beat
+  // boundaries or mid-beat cap re-splits of the same staging.
+  const curOpening = !!(beat.beat.scene as { opening?: boolean }).opening;
+  let stageStartIdx = beat.beatIndex;
+  while (stageStartIdx > 0) {
+    const prevB = tl.beats[stageStartIdx - 1];
+    const prevOpening = !!(prevB.beat.scene as { opening?: boolean }).opening;
+    if (prevB.beat.scene.sceneKey === beat.beat.scene.sceneKey && prevOpening === curOpening) {
+      stageStartIdx--;
+    } else break;
+  }
+  const stageT0 = t - tl.beats[stageStartIdx].startMs;
   const g: SceneCtx = {
     ctx,
     W,
@@ -1008,6 +1063,14 @@ export function drawFrame(
     prevSentenceId: prevSent?.lineId,
     sentenceT: activeSent !== null ? t - activeSent.startMs : undefined,
     sentenceDurMs: activeSent ? activeSent.endMs - activeSent.startMs : undefined,
+    // U2: the run clock pair (see the runGroups0 note above).
+    runT: runT0,
+    runDur: runDur0,
+    // U2: the staging clock (see the stageStartIdx note above).
+    stageT: stageT0,
+    // U3/U4: the in-beat sentence index + onset (beat clock).
+    sentenceIndex,
+    sentenceOnsetT,
     channelName: opts.channelName,
     nextVideoTitle: opts.nextVideoTitle,
     // 100-JUDGE PANEL / Phase 4 item 4.3: the beat's chapter index — the
@@ -1036,13 +1099,20 @@ export function drawFrame(
   // own reframe event (hard-cut punch + whip + exit grammar) survives
   // intact. UP-1's fit bound (CAM_MAX 1.22) still holds: the run-keyed
   // dolly reaches the same end state at the run's end.
-  const runGroups = allGroups.filter((gr) => gr.beatIdx === group.beatIdx);
-  const runT = runGroups.length ? t - runGroups[0].startMs : gt;
-  const runDur = runGroups.length
-    ? Math.max(1, runGroups[runGroups.length - 1].endMs - runGroups[0].startMs)
-    : groupDur;
+  const runGroups = runGroups0;
+  const runT = runT0;
+  const runDur = runDur0;
+  // U2: the run-start / run-end flags — the seam grammar's keys. A group
+  // that neither starts nor ends the run is a MID-RUN split: it delivers a
+  // reframe (3% punch + whip) but NO exit dissolve, NO slam ghost, and its
+  // scene's entrances (keyed to runT) do not re-fire.
+  const isRunStart = runGroups.length === 0 || runGroups[0] === group;
+  const isRunEnd = runGroups.length === 0 || runGroups[runGroups.length - 1] === group;
+  // U2: the run-end flag for the exit-veil block below (hoisted — the
+  // veil block runs before the guard camera publish).
+  const veilRunEnd = isRunEnd;
   cameraV2(ctx, gt, groupDur, beat.beat.scene.type, beat.chapter, groupIdx, beat.beat.scene.sceneKey,
-    groupIdx === allGroups.length - 1, runT, runDur);
+    groupIdx === allGroups.length - 1, runT, runDur, isRunEnd, isRunStart);
   // 1-2% scale punch that decays over 160ms right after each hard cut
   // PANEL-12 / P2-3 (report §14.3): bigText and stampCard land the film's
   // loudest words — their punch amplifies 0.035 → 0.05 so the cut itself
@@ -1051,12 +1121,16 @@ export function drawFrame(
   // 5% punch on the new staging — the punch rises to 0.05 for EVERY scene
   // (AMP.cutPunch), because the ivory dissolve that used to carry scene
   // changes is now reserved for chapter boundaries.
-  // P3 hero register: the statement slams punch at HERO.punch (0.075 —
-  // 2.5x the ambient cut) — the cut itself carries the slam.
-  const punchAmp =
-    beat.beat.scene.type === 'bigText' || beat.beat.scene.type === 'stampCard'
-      ? HERO.punch
-      : AMP.cutPunch;
+  // P2-3 (P3 hero register): the statement slams punch at HERO.punch
+  // (0.075 — 2.5x the ambient cut) — the cut itself carries the slam.
+  // U2: the HERO punch belongs to the RUN START only — a mid-run cap
+  // re-split is a reframe (AMP.cutPunch), never a re-slam of the same
+  // statement (the "double-exposed heading at every seam" the motion
+  // review logged).
+  const isStatementCut = beat.beat.scene.type === 'bigText' || beat.beat.scene.type === 'stampCard';
+  const punchAmp = isStatementCut && isRunStart
+    ? HERO.punch
+    : AMP.cutPunch;
   const punch = scalePunch(gt, 200, punchAmp);
   if (punch !== 1) {
     ctx.translate(960, 540);
@@ -1072,8 +1146,11 @@ export function drawFrame(
   // can buy. The ghost draws UNDER the solid pass; the guard is muted
   // for the ghost so only the solid geometry is asserted. Render cost:
   // 2 scene draws on 2 frames per slam (~+1% on cuts).
+  // U2: the slam ghost belongs to the run start only (a mid-run re-split
+  // re-drawing the same headline at 45% alpha was the "double-exposed
+  // heading" defect).
   const slamGhost =
-    (beat.beat.scene.type === 'bigText' || beat.beat.scene.type === 'stampCard') && gt < 66
+    isStatementCut && isRunStart && gt < 66
       ? Math.sin((gt / 66) * Math.PI)
       : 0;
   if (slamGhost > 0.02) {
@@ -1329,10 +1406,11 @@ export function drawFrame(
       // their caps (the slam owns those frames).
       const veilCap = familyOf(beat.beat.scene.type) === 'data' ? 0.22 : 0.5;
       const cap = reactive ? 0
-        : isChapterBoundary ? (exitStyle === 0 ? veilCap : 0.22) : exitStyle === 2 ? 0.22 : 0;
+        : isChapterBoundary ? (exitStyle === 0 ? veilCap : 0.22) : exitStyle === 2 && veilRunEnd ? 0.22 : 0;
       white = Math.max(white, cap * Math.pow(exitP, 1.6));
-      if (exitStyle === 2 && exitP > 0 && !reactive) {
+      if (exitStyle === 2 && exitP > 0 && !reactive && veilRunEnd) {
         // the brand sweep closes a scene instead of only opening chapters
+        // (U2: only at true scene-key changes — mid-run splits never wipe)
         kWipe(ctx, W, H, exitP * 420 * 1.6, 672);
       }
     }
@@ -1434,6 +1512,12 @@ export function drawFrame(
     || beat.beat.scene.type === 'at1Timeline' || beat.beat.scene.type === 'controlChecklist'
     || beat.beat.scene.type === 'caseFile' || beat.beat.scene.type === 'stressTest'
     || beat.beat.scene.type === 'productLayers'
+    // RENDER-GATE ITERATION (the dense per-frame guard caught the demoted
+    // chip-label row entering the 2-row clearance band under the stat push,
+    // 14 frames): statCards joins the 1-row class — its chip row (bottom
+    // 707) clears the 1-row band (800) by 93px at every certified camera
+    // state, and the six-word window carries the beat's sentences.
+    || beat.beat.scene.type === 'statCards'
     // U1a sweep follow-up: every WR scene whose content owns the 796-870 band
     // joins the 1-row class — the 2-row pill's envelope plated their bottom
     // furniture under camera (cards to 729-734, chips to 748, footers 778+).

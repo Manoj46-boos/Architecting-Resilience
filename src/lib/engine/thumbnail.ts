@@ -25,6 +25,7 @@
 import { PALETTE, FONT_UI, rgba, roundRect, setFont } from './theme';
 import { POSES } from './stickman';
 import { drawStickmanV2 } from './stickman-v2';
+import { drawK } from './effects';
 
 /** Tapered stroke helper (thick-to-thin polygon with round caps). */
 function taper(
@@ -290,7 +291,7 @@ export function drawThumbnail(
       // the 320px feed.
       // R7: layout C's bust parks RIGHT-of-center (the giant number owns
       // the left) — the face still fills ~40% of frame height.
-      const fx = layout === 'C' ? W * 0.70 : W * 0.545;
+      const fx = layout === 'C' ? W * 0.82 : W * 0.545;
       const fy = H * 1.24; // head-and-shoulders bust: only the bust crops in
       // U5 (market review Table 5 — ONE FACE FOR THE CAST AND THE THUMBNAIL):
       // the thumbnail renders the FILM RIG at the certified reaction staging —
@@ -380,37 +381,76 @@ export function drawThumbnail(
     });
     ctx.restore();
   } else {
-    // ── C: THE NUMBER LEADS — the badge's own figure drawn as the hero at
-    // ~200px, white with the heavy ink stroke, upper-left; the punch runs
-    // UNDER it at the sub-hero register; the completion chip keeps the
-    // question hanging. Scan order: number → words → face.
+    // ── C: THE CONCEPT LEADS (C6.8/U8 — market review: “the payoff line is
+    // buried under a stat… reads calm/edutainment in a feed of faces and
+    // stakes”): variant 0 inverts its scan order — OWNED ≠ ACCESSIBLE is
+    // the HEADLINE (the ≠ in champagne at the title's own weight), “2 in 3”
+    // demotes to a small gold EYEBROW above it, the cream plate and the
+    // corner logo are GONE, and the character bust moves to the right
+    // edge so the suit reads. One concept, one face, one number-as-spice.
     {
-      const numSize = fitCheck(ctx, [v.badge.big], 230, 120, W * 0.52, FONT_UI);
-      const strokeW = Math.max(14, Math.round(numSize * 0.085));
+      // the eyebrow — the stat as a small gold line, top-left
       ctx.save();
-      ctx.translate(80, H * 0.42);
+      ctx.textAlign = 'left';
+      let ebSize = 40;
+      setFont(ctx, ebSize, 700, FONT_UI);
+      const ebTxt = `${v.badge.big} · ${v.badge.label.toUpperCase()}`;
+      while (ctx.measureText(ebTxt).width > W * 0.5 && ebSize > 26) {
+        ebSize -= 2;
+        setFont(ctx, ebSize, 700, FONT_UI);
+      }
+      ctx.lineJoin = 'round';
+      ctx.miterLimit = 2;
+      ctx.lineWidth = Math.max(7, ebSize * 0.16);
+      ctx.strokeStyle = '#0A1426';
+      ctx.strokeText(ebTxt, 76, H * 0.135);
+      ctx.fillStyle = '#E9CB82';
+      ctx.fillText(ebTxt, 76, H * 0.135);
+      ctx.restore();
+      // the headline — OWNED / ≠ ACCESSIBLE at the frame's own weight
+      let hSize = fitCheck(ctx, v.punch, 190, 96, W * 0.60, FONT_UI);
+      const strokeW = Math.max(14, Math.round(hSize * 0.085));
+      ctx.save();
+      ctx.translate(76, H * 0.40);
       ctx.textAlign = 'left';
       ctx.lineJoin = 'round';
       ctx.miterLimit = 2;
       ctx.lineWidth = strokeW;
       ctx.strokeStyle = '#0A1426';
-      ctx.strokeText(v.badge.big, 0, 0);
+      v.punch.forEach((line, i) => ctx.strokeText(line, 0, i * hSize * 1.02));
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(v.badge.big, 0, 0);
+      ctx.fillText(v.punch[0], 0, 0);
+      if (v.punch[1]) {
+        const neq = v.punch[1].startsWith('\u2260 ');
+        if (neq) {
+          // C6.8: the ≠ glyph carries CHAMPAGNE at ≥90% of the title weight
+          ctx.fillStyle = '#E9CB82';
+          ctx.fillText('\u2260', 0, hSize * 1.02);
+          const neqW = ctx.measureText('\u2260 ').width;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText(v.punch[1].slice(2), neqW, hSize * 1.02);
+        } else {
+          ctx.fillText(v.punch[1], 0, hSize * 1.02);
+        }
+      }
       ctx.restore();
-      // the punch — two lines under the number
-      const pSize = fitCheck(ctx, v.punch, 84, 40, W * 0.52, FONT_UI);
-      const psW = Math.max(8, Math.round(pSize * 0.085));
+      // the completion — poster-registered white, no plate
+      const sub2 = v.sub ?? '...and can\u2019t touch it.';
+      let subSz = 54;
+      setFont(ctx, subSz, 600, FONT_UI);
+      while (ctx.measureText(sub2).width > W * 0.55 && subSz > 30) {
+        subSz -= 2;
+        setFont(ctx, subSz, 600, FONT_UI);
+      }
       ctx.save();
-      ctx.translate(84, H * 0.52);
       ctx.textAlign = 'left';
       ctx.lineJoin = 'round';
       ctx.miterLimit = 2;
-      ctx.lineWidth = psW;
+      ctx.lineWidth = Math.max(8, subSz * 0.16);
       ctx.strokeStyle = '#0A1426';
-      v.punch.forEach((line, i) => ctx.strokeText(line, 0, i * pSize * 1.04));
+      ctx.strokeText(sub2, 80, H * 0.40 + hSize * 2.06 + 56);
       ctx.fillStyle = '#FFFFFF';
-      v.punch.forEach((line, i) => ctx.fillText(line, 0, i * pSize * 1.04));
+      ctx.fillText(sub2, 80, H * 0.40 + hSize * 2.06 + 56);
       ctx.restore();
     }
   }
@@ -449,6 +489,11 @@ export function drawThumbnail(
     // right). Bottom edge keeps the 5% crop margin (720·0.95 = 684).
     const bx = layout === 'A' ? W - plateW - 36 : 36;
     const by = H - plateH - 45;
+    // C6.8 (market review — KILL THE CREAM PILL): layout C (the shipped
+    // variant) carries NO badge plate at all — the gold eyebrow, the
+    // concept headline and the poster-stroked completion own every pixel;
+    // the cream pill that died at 320px is retired.
+    if (layout !== 'C') {
     ctx.save();
     // PHASE-0 (§7-D4): the badge's drop shadow used to fall (+7, +11) —
     // lower-RIGHT, contradicting the film's upper-right key light. Same
@@ -524,67 +569,31 @@ export function drawThumbnail(
     setFont(ctx, bigSize, 700, FONT_UI);
     ctx.fillStyle = GOLDD; // WR: champagne numeral on the cream plate
     ctx.textAlign = 'left';
-    if (layout === 'C') {
-      // R7: the consequence + the label — the giant number above IS the stat
-      setFont(ctx, labelSize, 700, FONT_UI);
-      ctx.fillStyle = GOLDD;
-      ctx.fillText(labelTxt, bx + 52, by + 64);
-      setFont(ctx, subSize, 600, FONT_UI);
-      ctx.fillStyle = '#3E4E70';
-      ctx.fillText(sub, bx + 52, by + 112);
-    } else {
-      ctx.fillText(v.badge.big, bx + 52, by + 116);
-      setFont(ctx, labelSize, 700, FONT_UI);
-      ctx.fillStyle = GOLDD;
-      ctx.fillText(labelTxt, bx + 52, by + 162);
-      setFont(ctx, subSize, 600, FONT_UI);
-      ctx.fillStyle = '#3E4E70';
-      ctx.fillText(sub, bx + 52, by + 202);
+    ctx.fillText(v.badge.big, bx + 52, by + 116);
+    setFont(ctx, labelSize, 700, FONT_UI);
+    ctx.fillStyle = GOLDD;
+    ctx.fillText(labelTxt, bx + 52, by + 162);
+    setFont(ctx, subSize, 600, FONT_UI);
+    ctx.fillStyle = '#3E4E70';
+    ctx.fillText(sub, bx + 52, by + 202);
     }
     ctx.restore();
     }
   }
 
-  // ── THE K — a small branded tag (fix 5): "K shrinks to a small branded
-  // tag". One crisp gold K mark, top-left corner, beside nothing — a
-  // signature, not a watermark. (Layout C's top-left is the number's —
-  // the tag moves top-right; layout A already carries the giant K, the
-  // tag stays for family consistency.)
+  // ── THE BRAND TAG (fix 5): a small crisp mark. S8/C6.8 (market review —
+  // one letterform; and variant 0's logo “eats pixels at 320px”): every
+  // tag now draws the film's SHARED R glyph (effects.drawK — the same
+  // letterform the watermark, chapter cards and veil plate carry), and
+  // layout C (the shipped variant) carries NO tag at all — the concept
+  // owns every pixel of the 320px feed.
   {
-    // R7 fix ("the R logo clips the corner"): the tag parks INSIDE the 8%
-    // crop-safe margin (1280·0.08 = 102px) — the diagonal leg can never
-    // cross the YouTube crop line
-    // F7 (Part 2 — the gold K printed gold-on-gold over the wall's slabs):
-    // on layout B the tag parks RIGHT of the data wall (x 742 — the wall's
-    // gold block spans x 63-254 with tall bars to y ~50, and the report's
-    // own kx=200 still crossed the last gold column's top). Clear of the
-    // wall, clear of the punch column (x 838+), inside the crop margin.
-    const kx = layout === 'C' ? W - 190 : layout === 'B' ? 700 : 84, ky = 116, ks = 54;
+    if (layout !== 'C') {
+    const kx = layout === 'B' ? 700 : 84, ky = 116, ks = 54;
     ctx.save();
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 10;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(kx, ky - ks);
-    ctx.lineTo(kx, ky + ks);
-    ctx.moveTo(kx, ky - ks);
-    ctx.quadraticCurveTo(kx + ks * 1.35, ky - ks * 0.95, kx + ks * 0.8, ky - ks * 0.02);
-    ctx.quadraticCurveTo(kx + ks * 1.1, ky + ks * 0.6, kx, ky + ks * 0.3);
-    ctx.moveTo(kx, ky + ks * 0.3);
-    ctx.lineTo(kx + ks * 1.1, ky + ks);
-    ctx.stroke();
-    // the one-light offset shadow — the mark declares, in the film's light
-    ctx.strokeStyle = rgba(GOLDD, 0.6);
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(kx - 4, ky - ks);
-    ctx.lineTo(kx - 4, ky + ks);
-    ctx.moveTo(kx - 4, ky + ks * 0.08);
-    ctx.lineTo(kx - 4 + ks * 1.12, ky - ks * 0.92);
-    ctx.moveTo(kx - 4, ky + ks * 0.08);
-    ctx.lineTo(kx - 4 + ks * 1.12, ky + ks * 0.92);
-    ctx.stroke();
+    drawK(ctx, kx, ky, ks, 10, GOLD, 1);
     ctx.restore();
+    }
   }
   void DOWN;
 }

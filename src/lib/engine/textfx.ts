@@ -5,7 +5,7 @@ import { chapterAccent, drawK3D, drawK } from './effects';
  */
 
 import { clamp01, easeInOutSine, easeOutCubic, easeOutQuad, springTo } from './easing';
-import { PALETTE, FONT_UI, FONT_DISPLAY, rgba, roundRect, setFont, TYPE_FLOOR } from './theme';
+import { PALETTE, FONT_UI, FONT_DISPLAY, rgba, roundRect, setFont, TYPE_FLOOR, mixHex } from './theme';
 import { Stickman, walkIn } from './stickman';
 import { drawStickmanV2 } from './stickman-v2';
 import { registerPill, registerFixed } from './collision';
@@ -74,16 +74,20 @@ export function drawCaptions(
   style: CaptionStyle
 ): void {
   if (style.mode === 'off' || !lines.length) return;
-  // F17 (Part 2 — the hard sentence swap): every line whose envelope is
-  // still live now draws — the previous sentence DISSOLVES out on its own
-  // 260ms tail while the next fades in, instead of the one-frame cut at
-  // next.start-120 that killed the previous line's dissolve. The newest
-  // live line owns the pill; elders are ghost-passes at their own fading
-  // alpha (drawn first, under it).
-  const liveLines = lines.filter((l) => tMs >= l.start - 120 && tMs <= l.end + 260);
-  const active: CaptionLine | null = liveLines.length ? liveLines[liveLines.length - 1] : null;
-  if (!active) return;
-  const elderLines = liveLines.slice(0, -1);
+  // U1.3 (market review S2 — CAPTIONS: HARD-SWAP LINES, ZERO GHOST
+  // OVERLAP): the pill shows EXACTLY ONE sentence window. The old system
+  // kept a -120ms pre-roll, a 2-word trail crossfade and an elder
+  // ghost-pass under the active pill — at every sentence seam two lines
+  // were semi-visible in the same bottom band and read as overprinted
+  // garble at phone scale. The hard-swap law: the LAST line whose start
+  // has arrived owns the pill; nothing else ever draws in the band; the
+  // outgoing line is fully gone before the incoming one begins (its
+  // +260ms tail is clipped the moment the next sentence starts).
+  let active: CaptionLine | null = null;
+  for (const l of lines) {
+    if (tMs >= l.start) active = l;
+  }
+  if (!active || tMs > active.end + 260) return;
 
   // F17: the draw pass is a closure so the ELDER lines (the previous
   // sentence mid-dissolve) render under the active pill at their own
@@ -149,30 +153,14 @@ export function drawCaptions(
     let trails = winEnd < len;
     let trlW = trails ? MARK_W : 0;
     let winWords = words.slice(winStart, winEnd);
-    // B26 FIX (VISUAL MARKET REVIEW - THE SNAPPING WINDOW): the window
-    // advanced by re-slicing, so the pill width and word set SNAPPED between
-    // windows. One trailing word now stays alive and crossfades against the
-    // current word's own clock: the leaving word dissolves as the spoken
-    // word advances, and the pill width eases with it. Pure function of t.
-    let trailFade = 0;
-    if (continued && winStart > 0 && lastSpoken >= 0) {
-      const cur = words[lastSpoken];
-      const curEnd = words[lastSpoken + 1]?.t ?? cur.t + 2600;
-      const f = curEnd > cur.t ? clamp01((tMs - cur.t) / (curEnd - cur.t)) : 1;
-      trailFade = 1 - f;
-      if (trailFade > 0.02) {
-        winWords = [{ ...words[winStart - 1], __trail: true } as CaptionWord, ...winWords];
-      }
-    }
+    // U1.3: the B26 trail-word crossfade is RETIRED — the leaving word
+    // ghosted beside the incoming one at every window advance, the same
+    // two-lines-at-once defect the elder pass shipped. Windows now
+    // hard-swap on the sentence's own cadence.
 
-    // F17 (Part 2 — the pill snapped by a full word in one frame when the
-    // trail word left): the trail word's WIDTH now dissolves ~4x faster than
-    // its alpha (a ~60ms fade), so the pill's edge eases instead of stepping.
+    // U1.3: windows measure plain — no trail-word width ghosting.
     const measure = (ws: CaptionWord[]): number =>
-      ws.reduce((n, wd) => {
-        const k = (wd as any).__trail ? Math.min(1, trailFade * 4) : 1;
-        return n + k * (ctx.measureText(wd.w).width + spaceW);
-      }, 0) - (ws.length ? spaceW : 0);
+      ws.reduce((n, wd) => n + ctx.measureText(wd.w).width + spaceW, 0) - (ws.length ? spaceW : 0);
 
     // ── rows: break on clause boundaries near the width midpoint ──
     let rows: CaptionWord[][] = [];
@@ -284,7 +272,7 @@ export function drawCaptions(
     // B26 FIX (VISUAL MARKET REVIEW - LINEAR CLAMPS): the pill's in/out
     // fades were linear clamps - an machine-eased pop. Both phases now ride
     // a sine ease: the dissolve reads as a breath, not a toggle.
-    const fadeIn = easeInOutSine(clamp01((tMs - (active.start - 120)) / 120));
+    const fadeIn = easeInOutSine(clamp01((tMs - active.start) / 120));
     const fadeOut = 1 - easeInOutSine(clamp01((tMs - active.end) / 260));
     // A-9/UP-8 — TERMINAL-PUNCTUATION AWARENESS: on any pause, scrub or
     // screenshot the pill held its last window indefinitely — a fragment
@@ -303,7 +291,7 @@ export function drawCaptions(
     // slides up 14px on the engine's own soft spring (200/24 — ~7% overshoot)
     // and settles; the exit keeps its dissolve. Pure function of tMs —
     // scrub-safe.
-    const enterMs = tMs - (active.start - 120);
+    const enterMs = tMs - active.start;
     const enterE = springTo(0, 1, Math.min(Math.max(enterMs, 0), 420), 200, 24);
     const enterDy = (1 - enterE) * 14;
     if (primary) registerPill(W / 2 - widest / 2 - 34, baseY - totalH + 4, widest + 68, totalH);
@@ -360,8 +348,6 @@ export function drawCaptions(
       let x = W / 2 - rowW / 2;
       const y = py + 22 + ri * rowH + fontSize / 2;
       for (const w of row) {
-        // B26: the trail word rides its own crossfade alpha
-        ctx.globalAlpha = fade * dedupFade * ((w as any).__trail ? trailFade : 1);
         const spoken = tMs >= w.t;
         const activeW = spoken && tMs <= w.t + w.d + 90;
         // PANEL-9 R1: 0.85 blends to ≈4.8:1 on white (WCAG AA) for pre-read
@@ -407,7 +393,7 @@ export function drawCaptions(
     });
     ctx.restore();
   };
-  for (const el of elderLines) renderCaptionLine(el, false);
+  // U1.3: ONE line, one draw pass — the elder ghost pass is deleted.
   renderCaptionLine(active, true);
 }
 
@@ -433,7 +419,7 @@ export function drawChapterCard(
   // tone, not raw white — the interstitials join the color journey (a white
   // card measured 93-97% near-white; the toned card clears the 58% bar).
   const soft =
-    tone === 'down' ? PALETTE.downSoft
+    tone === 'down' ? mixHex(PALETTE.bgTop, PALETTE.down, 0.20)
     : tone === 'gold' ? PALETTE.goldWash
     : tone === 'neutral' ? '#1B2A45'
     : PALETTE.upSoft;
@@ -443,6 +429,11 @@ export function drawChapterCard(
   // worst empty-band flag: 32%).
   ctx.fillStyle = rgba(soft, 1.0);
   ctx.fillRect(0, 0, W, H);
+  // C6.7 (market review — the ch3 backdrop rendered DESATURATED SLATE-TEAL,
+  // off the navy family): every card backdrop now sits INSIDE the midnight
+  // navy register — the 'down' (copper custody) card mixes its tone INTO
+  // the film's own bgTop navy instead of painting the plum downSoft wash,
+  // so the chapter journey reads as one film, not a palette accident.
   // PHASE 4 (Visual Audit — FEED THUMB-STOP): the divider JOINS the stage
   // system — the flat room tone was the film's emptiest frame at the feed
   // (13.5% designed content: "a letter and a big empty field" made
@@ -507,7 +498,12 @@ export function drawChapterCard(
   // U7 round 2 (the market panel read the 0.4-alpha 680px K as ghost
   // contamination beside the ghost numeral — two competing letterforms):
   // the K drops to a whisper (0.16); the numeral owns the tonal mass.
-  drawK3D(ctx, W / 2, H * 0.42, 680, 0.16, t, false);
+  // C6.7 (market review — the vertical bar of the center mark speared the
+  // 0 of the numeral and pierced the gold rule): the mark MOVES to the
+  // card's right shoulder (x 0.78W, y 0.40H, size 480) — outside the
+  // numeral band (ends 0.63W) and clear of the 600px rule — the card
+  // keeps its committed brand mass with zero furniture collisions.
+  drawK3D(ctx, W * 0.78, H * 0.40, 480, 0.16, t, false);
   // PHONE-GATE (the 27% empty band, frame 20): the card's BOTTOM zone
   // carried no committed ink after the B19 atmosphere cut. The chapter's
   // own complement accent (the designed per-chapter object — gold K,
@@ -538,10 +534,13 @@ export function drawChapterCard(
     for (let i = 1; i <= total; i++) {
       const mx = W * (0.5 + (i - (total + 1) / 2) * 0.16);
       const cur = i === index;
-      ctx.fillStyle = cur ? PALETTE.goldNumeral : rgba(PALETTE.ink, 0.28);
+      // C6.7: the non-current map numerals rode rgba(ink, 0.28) and read as
+      // “very dim” beside the numeral gold — 0.44 keeps the timeline
+      // legible at the feed while the current chapter still leads it.
+      ctx.fillStyle = cur ? PALETTE.goldNumeral : rgba(PALETTE.ink, 0.44);
       ctx.fillText(String(i).padStart(2, '0'), mx, mapY);
       if (i < total) {
-        ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
+        ctx.strokeStyle = rgba(PALETTE.ink, 0.22);
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(mx + 52, mapY - 14);

@@ -106,7 +106,20 @@ const estWords = (text) => {
   return { words: out, durMs: Math.round(t) };
 };
 
-async function buildManifest() {
+async function buildManifest(SCRIPT) {
+  // VERIFICATION FIX (found re-verifying the panel fixes in the final film):
+  // the manifest was built over the module-load `const { SCRIPT }` — the
+  // FULL script captured BEFORE the FIRST_UPLOAD_CUT swap, while
+  // buildTimeline read the SWAPPED module property. Result: the timeline
+  // probed manifest keys with CUT-local chapter indices that resolved to
+  // the WRONG chapters' sentences — every cut chapter past the first
+  // shipped another chapter's caption words and durations (the film read
+  // ch2's IMF-dollar narration over the AT1-lesson host; the AT1 beat
+  // itself sat 21s earlier than every dump tool showed, so the B1/B3
+  // chunk-3 re-render fixed a chunk that never contained the AT1 scene).
+  // The manifest now takes the post-swap script as a PARAMETER — manifest
+  // and timeline finally see the same script, exactly what the U1 comment
+  // below claims (frame-dump.mjs already did this via SCRIPT_SOURCE).
   const manifest = { lines: {} };
   let voiced = 0;
   for (let ci = 0; ci < SCRIPT.length; ci++) {
@@ -145,7 +158,7 @@ function readEdgeTimings(wav, key) {
 
 // ── 4. render every frame → ffmpeg stdin (no temp PNGs: pipe RAW) ───────────
 const OPTS = {
-  captions: 'karaoke', channelName: 'The Data Desk',
+  captions: 'karaoke', channelName: 'The Architect',
   nextVideoTitle: 'The 7 Companies That ARE the Market',
   watermark: true, progressBar: true,
 };
@@ -172,7 +185,7 @@ ctx.imageSmoothingQuality = 'high';
   const sd0 = require(path.join(BUILD, 'script-data.js'));
   const useCut = CUT === 'first' || !process.env.FULL_FILM;
   if (useCut && typeof sd0.FIRST_UPLOAD_CUT !== 'undefined') sd0.SCRIPT = sd0.FIRST_UPLOAD_CUT;
-  const { manifest, voiced } = await buildManifest();
+  const { manifest, voiced } = await buildManifest(sd0.SCRIPT);
   const tl = buildTimeline(manifest, FPS);
   // U8 (Part 3 — gate uploads on the repo's own retention lint): the
   // anchor-rotation lint exists in director.ts but nothing ran it. It runs on
@@ -269,7 +282,8 @@ ctx.imageSmoothingQuality = 'high';
     if (fatal.length) {
       console.error(`[guard] FATAL — ${fatal.length} shipping-blocking violations on ${new Set(fatal.map((h) => h.frame)).size} frames:`);
       for (const h of fatal.slice(0, 40)) {
-        console.error(`  frame ${h.frame} (t=${h.t}s) ${h.id} vs pill — depth ${h.depth}px`);
+        const bb = tl.beats.find((x) => x.startMs <= h.t * 1000 && x.endMs > h.t * 1000);
+        console.error(`  frame ${h.frame} (t=${h.t}s) ${h.id} [${h.kind}] vs pill — depth ${h.depth}px [beat: ${bb ? bb.beat.scene.type + '/' + bb.beat.scene.sceneKey + ' @beat+' + Math.round(h.t * 1000 - bb.startMs) : 'end'}]`);
       }
       process.exitCode = 1;
     } else {

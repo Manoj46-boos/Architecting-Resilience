@@ -832,6 +832,11 @@ export function chartJourneyScene(g: SceneCtx): void {
       { at: 20, label: 'Jun' },
       { at: 40, label: 'today' },
     ],
+    // C5.6 FIX (market review — the last axis labels rode the dim inkFaint
+    // tier): the journey's axis joins the feed-scale register its twin
+    // charts already ship (50px/600/inkSoft) — the chart the chapter
+    // hangs its credibility on reads as financial-media grade at 320px.
+    axisScale: 1.25, axisWeight: 600, axisColor: PALETTE.inkSoft,
     // v3 (panel P1-1): beat-relative — the reveal RE-RUNS as the recovery
     // beat's VO explains it, instead of arriving pre-pinned at 1.0
     revealFrac: s.phase === 'recovery' ? Math.max(0.75, clamp01((bt - 800) / 4000)) : undefined,
@@ -1410,10 +1415,15 @@ export function pieChartScene(g: SceneCtx): void {
   const dxs = hxPie + 5 - cx;
   const dys = hyPie - 200 * 1.35 - cy;
   const dl = Math.hypot(dxs, dys) || 1;
-  // P2 (Verdict report — TOUCH MUST BE LEGIBLE): the palm target moves 7px
-  // INSIDE the rim so the hand mass overlaps the gold wedge's edge — the
-  // FP0 fingertip + the 0.42 press shadow seal the touch ON the data.
-  const pieTouch = { x: cx + (dxs / dl) * (r - 7) + (dxs / dl) * 30 * pullP, y: cy + (dys / dl) * (r - 7) + (dys / dl) * 30 * pullP };
+  // P2 (Verdict report — TOUCH MUST BE LEGIBLE): the palm target sat 7px
+  // INSIDE the rim so the hand mass overlapped the gold wedge's face — the
+  // market review's panel read it as the presenter OCCLUDING the exact
+  // wedge he was presenting (“the character should orbit, never plate”).
+  // The touch now lands ON THE PULLED WEDGE'S OUTER BOUNDARY — the fingertip
+  // at the displaced rim (r + 3 along the host direction, riding the same
+  // pull progress), the hand mass entirely OUTSIDE the disc: the touch
+  // reads, the wedge stays fully visible.
+  const pieTouch = { x: cx + (dxs / dl) * (r + 3) + (dxs / dl) * 30 * pullP, y: cy + (dys / dl) * (r + 3) + (dys / dl) * 30 * pullP };
   {
     // FLAW FIX (the pie legend's registered block crossed the right frame
     // edge under the hero camera — guard-caught 37px): the column pulls in
@@ -3948,7 +3958,11 @@ export function statCardsScene(g: SceneCtx): void {
     if (cp2 <= 0) return;
     const ct = TONE(c.tone || 'up');
     const cx2 = 200 + i * (hw / 2 + 20); // S5 fix: the pair stops crowding
-    const cy2 = hy0 + hh + 6; // WR: tightened — the mapped bottom clears the pill band
+    // RENDER-GATE ITERATION (the real-TTS dense guard caught a 0.8px hair-graze
+    // of the chip row against the pill envelope on 370 wide-caption frames):
+    // the row lifts 14px into the hero card's own shadow band — ≥104px of air
+    // under the 1-row caption band at every certified camera state.
+    const cy2 = hy0 + hh - 8;
     ctx.save();
     ctx.globalAlpha = cp2;
     registerRect(`statCards:chip${i}`, cx2, cy2, hw / 2 - 40, 78);
@@ -4020,21 +4034,39 @@ export function statCardsScene(g: SceneCtx): void {
     // now ALWAYS draws (the old maxLW>140 gate left the second chip's
     // number orphaned with no label at all) and shrink-fits its two rows
     // inside the pill's own right edge (34 → 28 floor).
-    const labelFg = valuePlane === 'card' ? 'rgba(15,27,48,0.92)' : (valuePlane === 'room' ? String(PALETTE.ink) : String(PALETTE.ink));
+    // U2c (Part 3 F-03 — THE CONTRAST FLOOR): the demoted labels drew in
+    // rgba(ink, 0.98) — porcelain #EAE4D3 on the cream pill, 1.12:1,
+    // "pale gray-on-cream, nearly invisible" at the phone gate. On the
+    // cream 'card' plane the label now draws in the DARK register
+    // (rgba(15,27,48,0.92) — 12.5:1), declared to the render-time
+    // contrast law via registerTextContrast so the class can never ship
+    // again. The navy room slab keeps porcelain ink (its own plate is
+    // dark); the desk plane keeps ink on the midnight field.
+    // RENDER-GATE ITERATION (the dense per-frame contrast law measured the
+    // room slabs at 3.7-4.3:1 — the mix + white ink fix ships with them):
+    // the room-plane label ink goes to pure WHITE, the register's brightest,
+    // clearing 4.5:1 on every room mix with margin.
+    const labelFg = valuePlane === 'card' ? 'rgba(15,27,48,0.92)' : (valuePlane === 'room' ? '#FFFFFF' : String(PALETTE.ink));
     const labelBg = valuePlane === 'card' ? String(PALETTE.white) : (valuePlane === 'room' ? String(roomFill(String(c.tone || 'up'))) : '#0F1B30');
     let lSize = 34;
     setFont(ctx, lSize, 600);
     const short0 = String(c.label ?? '').split(' · ')[0];
     const maxLW2 = Math.max(120, cx2 + (hw / 2 - 60) - 24 - (cx2 + 34 + bw + 22));
     let glAll = wrapText(ctx, short0, maxLW2, lSize, 600);
-    while (glAll.length > 2 && lSize > 28) {
+    // U7 (market review S6): the demoted labels join the 30px tier (was 28)
+    // — the SIPC “of which, cash” line reads at the feed like every other
+    // label in the film.
+    while (glAll.length > 2 && lSize > 30) {
       lSize -= 2;
       setFont(ctx, lSize, 600);
       glAll = wrapText(ctx, short0, maxLW2, lSize, 600);
     }
     const gl = glAll.slice(0, 2);
     ctx.fillStyle = labelFg;
-    registerTextContrast(`statCards:chipLabel${i}`, cx2 + 34 + bw + 22, cy2 + 14, Math.min(maxLW2, 460), 64, labelFg, labelBg);
+    // RENDER-GATE ITERATION: the label's registered rect tightens to the
+    // DRAWN rows (the flat 64px rect over-claimed 20px of empty plate air
+    // under the widest captions).
+    registerTextContrast(`statCards:chipLabel${i}`, cx2 + 34 + bw + 22, cy2 + 14 + (gl.length > 1 ? 0 : 14), Math.min(maxLW2, 460), gl.length * 30 + 14, labelFg, labelBg);
     const baseY = gl.length > 1 ? cy2 + 40 : cy2 + 54;
     gl.forEach((ln, li) => {
       ctx.fillText(ln, cx2 + 34 + bw + 22, baseY + li * 30);
@@ -4086,8 +4118,22 @@ export function statCardsScene(g: SceneCtx): void {
   // Head clearance companion (the figure crowded the top edge at ~40px):
   // the hero rig caps at 2.30 (was 2.45) so the crown clears the watermark
   // band's floor with margin at every camera state.
-  hostSmall(g, 1560, 'pointL', 19, g.H * 0.615, heroRig(g.sceneT, 2.0, 4600, 2.30), 0, 'aha', 1.4, 1, true, 0.4,
-    undefined, undefined, { x: 1338, y: 470, hand: 'palm' }, 'left', true);
+  // C1.2 FIX (market review — “the pointer tip stops at the panel's right
+  // edge WITHOUT touching it”): the palm target moves 33px INSIDE the
+  // hero card's face — the touch reads as ON the card, and the U1c contact
+  // shadow seals it.
+  // C1.2/S4 FIX (the report's own root cause): the station moves in to 1480
+  // — the hero card's right edge (1320) is now inside the arm's real ~168px
+  // span, so the palm LANDS on the card face (at 1560 the hand saturated
+  // ~70px short of the plate: the VLM's "stops at the edge without touching").
+  hostSmall(g, 1480, 'pointL', 19, g.H * 0.615, heroRig(g.sceneT, 2.0, 4600, 2.30), 0, 'aha', 1.4, 1, true, 0.4,
+    undefined, undefined, { x: 1305, y: 470, hand: 'palm' }, 'left', true);
+  // C1.2/SWEEP: the palm lands ON the hero card's face — the card and its
+  // registered plate are the DECLARED contact surface. All THREE value
+  // planes' plate ids join (card@ via card(), toneRoom@ via toneRoom(),
+  // deskRule@ via deskRule()) — the render-time dense guard convicted the
+  // room plane's plate (24 frames).
+  declareHostContact('statCards:hero', 'card@200,238', 'toneRoom@200,238', 'deskRule@272,290');
 }
 
 // ── ownerWorker scene ────────────────────────────────────────────────────────

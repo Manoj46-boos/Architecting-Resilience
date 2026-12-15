@@ -61,7 +61,7 @@ for (const b of tl.beats) {
 if (tl.chapterCards.length) picks.push({ key: 'CHAPTER-CARD', type: 'card', t: tl.chapterCards[1].startMs + 420 });
 
 const OPTS = {
-  captions: 'karaoke', channelName: 'The Data Desk',
+  captions: 'karaoke', channelName: 'The Architect',
   nextVideoTitle: 'Why Does Everyone Feel Broke When the Stock Market Is at Record Highs?',
   watermark: true, progressBar: true,
 };

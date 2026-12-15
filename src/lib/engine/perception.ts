@@ -194,6 +194,34 @@ export const HERO = {
   headLeadDeg: 8,
 };
 
+/** U5 (market review S3 — ONE CHARACTER, TWO SCALES, ONE BRAND): the rig
+ *  registry — the film's ONLY on-camera presenter scales. Premium
+ *  channels size-lock their mascot per shot class (the Kurzgesagt law);
+ *  the presenter previously shipped at 2.65/2.30/1.55/1.45/1.3 across
+ *  adjacent beats. Three registered tiers: the editorial WIDE host, the
+ *  SIDE host every wealth scene shares, and the reaction-window FACE
+ *  close-up. Nothing else may hand-tune an on-camera rig scale. */
+export const RIG = {
+  /** The editorial host (hostSceneV2 — c1-control, c6-close ...). Was 2.65:
+ *  a 70%-frame-height figure that clipped its own type column's band. */
+  PRESENTER_WIDE: 2.05,
+  /** Every side-host staging in the wealth scenes (was a 1.55 cap). */
+  PRESENTER_SIDE: 1.45,
+  /** The reaction-window face shot (cold-open face staging; was 2.30). */
+  FACE_WINDOW: 2.30,
+};
+
+/** U6 (market review S9 + card landings — ANIMATION PRINCIPLES THAT
+ *  SURVIVE A PHONE): accent amplitudes scale BY RIG so a 1.45 side host
+ *  shows the same SCREEN-SPACE squash/accent as the 2.05 editorial host —
+ *  the local-unit amplitude rises as the rig falls, keeping the perceived
+ *  (screen-space) amplitude constant. Callers multiply their local-unit
+ *  amplitudes by these factors. */
+export const ampFor = (scale: number): { squash: number; accent: number } => ({
+  squash: Math.max(1, RIG.PRESENTER_WIDE / Math.max(scale, 0.4)),
+  accent: Math.max(1, RIG.PRESENTER_WIDE / Math.max(scale, 0.4)),
+});
+
 /** Phase 2 ink register (report §11 Phase 2): the phone feed rewards dark
  *  mass on pale ground. Limb/torso/head weights sized so the figure carries
  *  the frame's identity even at 320px.

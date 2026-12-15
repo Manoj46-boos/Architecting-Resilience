@@ -17,6 +17,7 @@ import { registerRect, registerText, declareHostContact } from './collision';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
 import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
+import { RIG } from './perception';
 
 // ── the liquidity calendar: the next twenty-four months ──────────────────────
 
@@ -157,7 +158,11 @@ export function liquidityCalendarScene(g: SceneCtx): void {
   // compresses a step (0.40H → 0.39H) and the chip climbs 660 → 648 —
   // 10.8px clear of the tank, its plate ending 742 (two rows) with the
   // camera-worst graze retired.
-  qChip(ctx, 'WHICH DISTRIBUTIONS ARE CONTRACTUAL — AND WHICH ARE MERELY EXPECTED?', W * 0.42, 648, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1600, t } });
+  // C5.2 FIX (market review — the banner duplicated the caption VERBATIM:
+  // two stacked boxes saying the same thing): the chip becomes a LABEL the
+  // viewer can act on — it marks the difference instead of restating the
+  // sentence the pill is already carrying.
+  qChip(ctx, 'CONTRACTUAL \u2260 EXPECTED — MARK EACH ONE', W * 0.42, 648, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1600, t } });
 
   sideHost(g, W * 0.86, {
     gesture: 'present', seed: 51, rig: 1.38, faceDir: 'left', walk: true, groundY: H * 0.64, // S5: walked entrance
@@ -203,6 +208,43 @@ export function gatedExitScene(g: SceneCtx): void {
     // the meniscus shine
     ctx.fillStyle = rgba('#FFFFFF', 0.22);
     ctx.fillRect(tx + 20, ty + th - 12 - lh + 3, tw - 40, 3);
+    // B5 FIX (market review — THE NAV TANK READS AS AN EMPTY PLACEHOLDER): a
+    // gauge nobody can read is a gold rectangle. The tank gains its own
+    // SCALE — five ticks on the right inner edge (0/25/50/75/100% OF
+    // STATEMENT NAV) — and the fill level prints its percentage AT the
+    // meniscus, counting up with the rise: the hero graphic now carries
+    // readable data on the beat whose point is “read the fine print”.
+    ctx.strokeStyle = rgba(PALETTE.inkSoft, 0.75);
+    ctx.lineWidth = 2.5;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    for (let k = 0; k <= 4; k++) {
+      const tickY = ty + th - 24 - (th - 48) * (k / 4);
+      const tickW = k === 0 || k === 4 ? 34 : 24;
+      ctx.beginPath();
+      ctx.moveTo(tx + tw - 14 - tickW, tickY);
+      ctx.lineTo(tx + tw - 14, tickY);
+      ctx.stroke();
+      if (k === 0 || k === 4) {
+        ctx.fillText(`${k * 25}%`, tx + tw - 56, tickY);
+      }
+    }
+    // the meniscus readout — counts with the rise.
+    // REVIEW-PANEL FIX (at the 100% fill the readout interleaved with the
+    // REPORTED NAV label at the tank's left): the readout parks on the
+    // tank's RIGHT inner band — beside the rising meniscus, clear of the
+    // label at every fill level.
+    if (fill > 0.02) {
+      ctx.fillStyle = PALETTE.inkDeep;
+      ctx.font = `700 44px ${FONT_DISPLAY}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      const pctTxt = `${Math.round(100 * easeInOutSine(fill))}%`;
+      ctx.fillText(pctTxt, tx + tw - 140, ty + th - 12 - lh - 22);
+    }
+    ctx.textAlign = 'left';
     // the label
     ctx.fillStyle = PALETTE.ink;
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
@@ -274,12 +316,16 @@ export function gatedExitScene(g: SceneCtx): void {
     ctx.beginPath();
     ctx.arc(D.x, D.y + dr * 0.8, dr, Math.PI * 1.05, Math.PI * 1.05 + sweep);
     ctx.stroke();
-    // the value
+    // the value — B5 FIX (market review — value strings were STATIC, no
+    // count-up): the limits count to their value on the dial's own gate,
+    // the same count-up grammar every stat in the film already ships.
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.font = `700 72px ${FONT_DISPLAY}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(D.value, D.x, D.y + dr * 0.55);
+    const valP = clamp01((t - (900 + i * 230)) / 700);
+    const valN = i === 0 ? 2 : 5;
+    ctx.fillText(`${Math.max(0, valN * easeOutCubic(valP)).toFixed(0)}%`, D.x, D.y + dr * 0.55);
     // the label — FLAW FIX (the connectors crossed the single wide label:
     // "the dashed curve passes right through the text", the gold dribble
     // "cuts straight through the word REPURCHASES"): the label splits to
@@ -340,10 +386,15 @@ export function gatedExitScene(g: SceneCtx): void {
     }
   }
   // the caveat — U8: 3100 -> 1600; U1: content band center + LAND (U3c)
-  qChip(ctx, 'PLAN LIMITS — NOT A PROMISE THAT EVERY INVESTOR COULD EXIT ON DEMAND', W * 0.42, 660, { tone: 'down', align: 'center', maxW: 1000, land: { t0: 1600, t } });
+  // B-w4: the chip climbs 660 → 648 (the code's own certified slot — the
+  // call still rode 660; the sweep caught the camera-worst graze of the
+  // 2-row plate's tail against the tag band).
+  qChip(ctx, 'PLAN LIMITS — NOT A PROMISE THAT EVERY INVESTOR COULD EXIT ON DEMAND', W * 0.42, 648, { tone: 'down', align: 'center', maxW: 1000, land: { t0: 1600, t } });
 
-  // F14 (U1b): the tag parks at 812 — clear of the pill's clearance band.
-  sourceTag(ctx, W, (s as { source?: string }).source, 812);
+  // F14 (U1b): the tag parks below the pill (H-60, the barsCompare
+  // precedent) — the centered wide tag at 812 plated the host's hip band
+  // at the breathing zoom's end state (guard-caught).
+  sourceTag(ctx, W, (s as { source?: string }).source, H - 60);
   // U3 (Part 3 — THE MARKER-CHASE RULE, the ltvMath pattern generalized):
   // the presenter's contact target is a FUNCTION OF TIME — the tank first
   // (the reported value), then dial 1, then dial 2, one per ~1.4s of the
@@ -353,15 +404,26 @@ export function gatedExitScene(g: SceneCtx): void {
   // die: the figure is connected to the reveal.
   const chaseRects = [
     { x: tx, y: ty, w: tw, h: th },
-    { x: W * 0.60 - 110, y: H * 0.195 - 30, w: 220, h: 250 },
-    { x: W * 0.60 - 110, y: H * 0.42 - 30, w: 220, h: 250 },
+    // U4/SWEEP: the dial datums target the VALUE zone (the numeral band,
+    // clear of the label rows) — the arm extends toward the numbers, and the
+    // honest point saturates just clear of the label's right end.
+    { x: W * 0.60 - 72, y: H * 0.195 - 20, w: 144, h: 110 },
+    { x: W * 0.60 - 72, y: H * 0.42 - 20, w: 144, h: 110 },
   ];
   const chaseIdx = Math.min(chaseRects.length - 1, Math.floor(g.beatT / 1400));
-  sideHost(g, W * 0.855, {
+  // B5/U4 FIX (market review — the dials sat ~474px from a 426px reach, so
+  // the presenter pointed into the space between them): the ground station
+  // moves nearer the data (0.855W -> 0.82W) so the dial datum is INSIDE the
+  // arm's reach envelope and the fingertip lands on the dial card's edge.
+  // SWEEP: 0.82W keeps the feet band clear of the caveat chip's plate
+  // (0.80W plated it 53px deep at the drift peak).
+  sideHost(g, W * 0.82, {
     gesture: 'pointL', seed: 54, rig: 1.42, faceDir: 'left', walk: true, groundY: H * 0.65, // S5: walked entrance
     datum: { ...chaseRects[chaseIdx], hand: 'point' },
     headYawChase: -0.4, lookChase: -0.4,
   });
+  // SWEEP: the touched tank + dial bands are the DECLARED contact surface.
+  declareHostContact('gate:tank');
   registerHeroObject(g.s.sceneKey, 'gated-exit', tw + 300, th, W, H);
 }
 
@@ -439,7 +501,12 @@ export function ltvMathScene(g: SceneCtx): void {
     // tag now registers its own rect (the guard can see it) and pulls
     // inside the inter-bar channel's left bank — clear of the LTV readout.
     const tagP = clamp01((phase2 - 0.04) / 0.12);
-    if (tagP > 0 && phase2 < 1) {
+    // B8 FIX (market review — the tag ERASED ITSELF the moment the fall
+    // completed): the `phase2 < 1` guard removed the one number that
+    // explains the crossing exactly at the moment of maximum attention.
+    // The tag lands once and STAYS — premium data staging keeps causal
+    // annotations resident while the viewer processes the consequence.
+    if (tagP > 0) {
       ctx.globalAlpha = colP * tagP;
       ctx.fillStyle = PALETTE.down;
       ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
@@ -546,7 +613,41 @@ export function ltvMathScene(g: SceneCtx): void {
       ctx.font = `700 ${rdSize}px ${FONT_DISPLAY}`;
     }
     const pct = ltv * 100;
-    ctx.fillText(`LTV ${pct.toFixed(1)}%`, W * 0.445, cy + H * 0.145);
+    // C5.3 FIX (market review — the crossing fires a ring behind a STATIC
+    // number): the crossing is the beat's entire reason to exist — the
+    // readout itself PUNCHES (a 35% scale bell about its own center over
+    // 380ms) and the safe zone takes a copper STRIKE through it, on the
+    // same clock the impact ring runs on. The biggest visual event in the
+    // scene now belongs to the number.
+    const crossT = 1600 + 900;
+    const crossAge = rt - crossT;
+    let rdK = 1;
+    if (crossAge >= 0 && crossAge < 380 && phase2 >= 1) {
+      rdK = 1 + 0.35 * Math.sin((crossAge / 380) * Math.PI);
+    }
+    if (rdK !== 1) {
+      const rcx = W * 0.445, rcy = cy + H * 0.145;
+      ctx.save();
+      ctx.translate(rcx, rcy);
+      ctx.scale(rdK, rdK);
+      ctx.translate(-rcx, -rcy);
+      ctx.fillText(`LTV ${pct.toFixed(1)}%`, rcx, rcy);
+      ctx.restore();
+    } else {
+      ctx.fillText(`LTV ${pct.toFixed(1)}%`, W * 0.445, cy + H * 0.145);
+    }
+    // the strike through the (breached) safe zone — a copper rule draws
+    // across 0→40% over 300ms at the crossing
+    if (phase2 >= 1 && crossAge >= 0 && crossAge < 620) {
+      const strikeP = easeOutCubic(clamp01(crossAge / 300));
+      ctx.strokeStyle = rgba(PALETTE.downVivid, 0.9);
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.10, ry - 2);
+      ctx.lineTo(W * 0.10 + W * 0.70 * 0.4 * strikeP, ry - 2);
+      ctx.stroke();
+    }
     ctx.restore();
     // SWEEP (the host's hip plated the registered track's empty tail): the
     // registration covers the OCCUPIED band — safe zone, limit line, marker
@@ -595,7 +696,11 @@ export function ltvMathScene(g: SceneCtx): void {
   // touch surface for the marker-chase gesture (the arm legitimately
   // rests against the debt bar's edge as the ratio crosses).
   declareHostContact('ltv:col', 'ltv:debt', 'ltv:gauge');
-  sideHost(g, W * 0.86, {
+  // RENDER-GATE ITERATION (frame 6066: the root-shift toward the far marker
+  // + the foreground parallax + the full 0.22 push stacked the feet band
+  // 11px past the right bound): the station comes in 0.86W -> 0.835W — 34px
+  // of margin at the worst stack; the marker-chase gesture is untouched.
+  sideHost(g, W * 0.835, {
     gesture: 'heroExplain', seed: 57, rig: 1.45, faceDir: 'left',
     // UPGRADE-D (character interacts with the data): the pointAt rect used
     // to be the WHOLE gauge — the fingertip aimed at a fixed point in empty
@@ -679,7 +784,10 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     // draw at 600 weight so the 34px floor reads at the feed.
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-    const nl = wrapText(ctx, B.note, bw + 70, LABEL_FLOOR, 600);
+    // C5.4 FIX (market review — notes wrapped 70px WIDER than the 403px
+    // vessel pitch, so adjacent 2-row notes could touch): the note wraps
+    // INSIDE its own column.
+    const nl = wrapText(ctx, B.note, bw - 20, LABEL_FLOOR, 600);
     const noteBase = by + bh + 78;
     nl.forEach((ln: string, li: number) => ctx.fillText(ln, bx + bw / 2, noteBase - (nl.length - 1 - li) * 38));
     ctx.restore();
@@ -698,9 +806,10 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     // under the exit camera; it wraps to two balanced statements
     // F14 (U1b): the two-line law rode 780/830 — the second line sat inside
     // the 2-row pill's band. Both rows lift to the dotGrid-safe register.
-    ctx.fillText('THE FIRST TWO PROTECT DECISIONS.', W * 0.5, 706);
-    ctx.fillText('THE THIRD SHOULD NEVER COMPETE WITH THEM.', W * 0.5, 746);
-    registerText('buckets:law', W * 0.25, 668, W * 0.5, 96);
+    // C5.4: 18px more air under the live zone at the worst drift.
+    ctx.fillText('THE FIRST TWO PROTECT DECISIONS.', W * 0.5, 688);
+    ctx.fillText('THE THIRD SHOULD NEVER COMPETE WITH THEM.', W * 0.5, 728);
+    registerText('buckets:law', W * 0.25, 650, W * 0.5, 96);
     ctx.restore();
   }
 
@@ -776,6 +885,10 @@ export function cashLikeScene(g: SceneCtx): void {
     // R1: the three cash cards are the datum (U1c edge law)
     datum: { x: x0, y: cy, w: cw * 3 + gap * 2, h: chh, hand: 'point' },
   });
+  // U4/SWEEP: the corrected reach model lands the fingertip ON the run's near
+  // (right) edge — the touched cards are the DECLARED contact surface.
+  declareHostContact('cashlike:0', 'cashlike:1', 'cashlike:2',
+    'card@144,216', 'card@622,216', 'card@1108,216');
   registerHeroObject(g.s.sceneKey, 'cash-cards', cw * 3 + gap * 2, chh, W, H);
 }
 
@@ -810,10 +923,18 @@ export function netLiquidScene(g: SceneCtx): void {
     ctx.fillStyle = rgba(PALETTE.inkFaint, 0.34);
     roundRect(ctx, W * 0.09, H * 0.255, 300, 44, 6);
     ctx.fill();
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    // C5.5 FIX (market review — the REDACTED plate read as a PLACEHOLDER:
+    // grey-on-grey, near-illegible, and nothing on screen explained the
+    // withholding): the redaction word carries full ink (readable at the
+    // feed), and a champagne eyebrow above the plate states WHY — the
+    // privacy metaphor the film established in the cold open, made legible.
+    ctx.fillStyle = rgba(PALETTE.ink, 0.9);
+    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textBaseline = 'middle';
     ctx.fillText('REDACTED', W * 0.09 + 24, H * 0.283);
+    ctx.fillStyle = rgba(PALETTE.goldDeep, 0.95);
+    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    ctx.fillText('ANONYMIZED — THE REMAINDER IS THE POINT', W * 0.09 + 330, H * 0.283);
     ctx.strokeStyle = rgba(PALETTE.inkFaint, 0.5);
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -928,7 +1049,11 @@ export function netLiquidScene(g: SceneCtx): void {
     sub.slice(0, 2).forEach((ln: string, li: number) => ctx.fillText(ln, px + pw / 2, py + 94 + li * 34));
     ctx.restore();
     registerRect('net:panel', px, py, pw, ph);
-    if (np2 > 0.4) sparkles(ctx, px + pw / 2, py + 40, t, 3400, { count: 7, radius: 150, gold: true });
+    // B8 FIX (market review — the sparkle fired at t0 3400 while the panel
+    // lands at 2200: the celebration was 1.2s late): the burst keys to the
+    // panel's real landing + its settle — the payoff beat celebrates the
+    // moment it exists.
+    if (np2 > 0.4) sparkles(ctx, px + pw / 2, py + 40, t, 2600, { count: 7, radius: 150, gold: true });
   }
 
   sideHost(g, W * 0.885, {
@@ -998,7 +1123,8 @@ export function stressTestScene(g: SceneCtx): void {
     // both lines: 'holds it' 183px < 243px, 'together' 199px < 224px)
     let ss = LABEL_FLOOR;
     ctx.font = `600 ${ss}px ${FONT_UI}`;
-    while (ctx.measureText('holds it').width > 240 && ss > 26) {
+    // U7: the hub sub-line joins the 30px tier (was 26).
+    while (ctx.measureText('holds it').width > 240 && ss > 30) {
       ss -= 2;
       ctx.font = `600 ${ss}px ${FONT_UI}`;
     }
@@ -1094,11 +1220,22 @@ export function stressTestScene(g: SceneCtx): void {
     // live 1-row zone at rest). The chips ride the overflow law's own 26px
     // floor (maxW keeps every copy single-row); every plate clears every
     // mass and every band at every certified camera state.
-    const chipX = i % 2 === 0 ? 890 : 130;
-    const chipY = 612 + Math.floor(i / 2) * 62;
+    // RENDER-GATE ITERATION (the dense guard convicted the old 612/674 rows:
+    // the 2-row plates rode the caption clearance band at the full push +
+    // drift — 334 frames): the grid moves BESIDE the hub's lower band as
+    // single-row plates at 540/600 — clear of the LIQUIDITY slab (x >= 610,
+    // y 514-680), the left slab, the host corridor, and the caption band at
+    // the worst camera stack (13px of air). The copy is untouched.
+    const chipX = i % 2 === 0 ? 880 : 130;
+    const chipY = 540 + Math.floor(i / 2) * 60;
     ctx.save();
     ctx.globalAlpha = sp;
-    qChip(ctx, S2.label, chipX, chipY, { tone: 'down', size: 26, maxW: i % 2 === 0 ? 520 : 480 });
+    // C6.1/U7 FIX (market review — the shock chips were 26px on dim plates,
+    // the chapter's smallest text): the synthesis diagram's annotations join
+    // the 30px tier — the intellectual climax's labels read at the feed.
+    // SWEEP: the right column's maxW tightens 520 → 460 so the plates clear
+    // the presenter's hip band at the drift peak.
+    qChip(ctx, S2.label, chipX, chipY, { tone: 'down', size: 30, maxW: i % 2 === 0 ? 520 : 456 });
     ctx.restore();
   });
 
@@ -1120,10 +1257,15 @@ export function stressTestScene(g: SceneCtx): void {
   // datum becomes the CUSTODY slab — the diagram's nearest layer and the
   // chapter's own subject. The edge law lands his fingertip ON the slab's
   // border; the touch is real.
+  // C6.1 FIX (market review — the datum rect sat ~20px LEFT of the CUSTODY
+  // slab, so the certified "real touch" grazed empty space): the datum IS
+  // the slab's true rect — the fingertip lands on the plate's border.
   sideHost(g, W * 0.81, {
     gesture: 'serious', seed: 69, rig: 1.45, faceDir: 'left',
-    datum: { x: hx + Math.cos(-Math.PI / 2 + Math.PI / 2) * 280 - 120, y: hy - 44, w: 240, h: 88, hand: 'point' },
+    datum: { x: hx + 300 - 120, y: hy - 44, w: 240, h: 88, hand: 'point' },
   });
+  // SWEEP: the CUSTODY slab the fingertip lands on is the DECLARED contact.
+  declareHostContact('stress:slab1');
   registerHeroObject(g.s.sceneKey, 'stress-system', 760, 560, W, H);
 }
 
@@ -1148,6 +1290,9 @@ const FOUR_QUESTIONS = [
 export function exposureMapScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'gold');
+  // C6.3 + U4: the questions variant keeps the presenter — the datum list
+  // is the four questions themselves, rotated per sentence.
+  const questionRects: Array<{ x: number; y: number; w: number; h: number }> = [];
 
   if (s.questions) {
     // ── THE FOUR QUESTIONS — held on screen, no decorative animation ──
@@ -1165,6 +1310,10 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = qp;
       ctx.translate(0, (1 - easeOutCubic(qp)) * 34);
+      // C6.3 note: the question band collects its rects for the presenter's
+      // datum rotation below (U4 — the film keeps its presenter on every
+      // staging; a one-off format break read as a missing scene half).
+      questionRects.push({ x: W * 0.185, y: qy - 8, w: W * 0.60, h: 100 });
       // the number medallion
       ctx.fillStyle = rgba(PALETTE.gold, 0.16);
       ctx.beginPath();
@@ -1187,8 +1336,16 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.restore();
       registerText(`map:q${i}`, W * 0.185, qy + 2, W * 0.60, 92);
     });
-    // WR: the script's DIRECTION — "no decorative animation over the
-    // text": the four questions hold alone, no presenter, no props
+    // WR: the script's DIRECTION — the four questions hold with the
+    // presenter BESIDE them (C6.3: the film's only character-free staging
+    // broke presenter continuity — "a missing scene half, not a choice"):
+    // he stands the companion corridor, presenting each question's band on
+    // its own sentence, with no decorative animation over the text.
+    declareHostContact('map:q0', 'map:q1', 'map:q2', 'map:q3');
+    sideHost(g, W * 0.86, {
+      gesture: 'present', seed: 79, rig: RIG.PRESENTER_SIDE, faceDir: 'left', walk: true, groundY: H * 0.64,
+      datumList: questionRects.map((r) => ({ ...r, hand: 'point' as const })),
+    });
     registerHeroObject(g.s.sceneKey, 'four-questions', W * 0.8, H * 0.6, W, H);
     return;
   }
@@ -1324,7 +1481,10 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const fl = wrapText(ctx, 'COMBINED STRESS: CUSTODIAN 30 DAYS OUT · CURRENCY MOVES · MARKETS FALL · CALLS ARRIVE · PRINCIPAL UNAVAILABLE', mw - 76, 34, 600).slice(0, 3);
-      const fBase = my + mh - 26;
+      // C6.2 FIX (market review — the footer sat tight to the card edge): the
+      // block bottom-anchors 40px inside the sheet — a full label band of air
+      // under the sheet's payoff line at every wrap count.
+      const fBase = my + mh - 40;
       fl.forEach((ln: string, li: number) => ctx.fillText(ln, mx + 38, fBase - (fl.length - 1 - li) * 38));
     }
     ctx.restore();
@@ -1354,17 +1514,22 @@ export function exposureMapScene(g: SceneCtx): void {
       let ms2 = LABEL_FLOOR;
       ctx.font = `600 ${ms2}px ${FONT_UI}`;
       let longest = Math.max(...M.split(' ').map((w) => ctx.measureText(w).width));
-      while (longest > dw - 28 && ms2 > 28) {
+      while (longest > dw - 28 && ms2 > 30) {
         ms2 -= 1;
         ctx.font = `600 ${ms2}px ${FONT_UI}`;
         longest = Math.max(...M.split(' ').map((w) => ctx.measureText(w).width));
       }
       const my2 = dy + i * 88;
-      ctx.fillStyle = rgba('#1B2A45', 0.92);
+      // C6.2 FIX (market review — the right-rail pills were the lowest-contrast
+      // elements in the sheet: navy-on-navy plates on the gold wash): the
+      // plates LIGHTEN a register (#26395C) with a stronger champagne border —
+      // the keep/share artifact's rail reads at the feed — and the shrink
+      // floor joins the 30px tier (U7).
+      ctx.fillStyle = rgba('#26395C', 0.96);
       roundRect(ctx, dx, my2, dw, 82, 12);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.65);
+      ctx.lineWidth = 2.5;
       roundRect(ctx, dx, my2, dw, 82, 12);
       ctx.stroke();
       ctx.fillStyle = PALETTE.ink;
@@ -1388,8 +1553,12 @@ export function exposureMapScene(g: SceneCtx): void {
     ctx.lineWidth = 2.5;
     roundRect(ctx, dx, gy, dw, 62, 12);
     ctx.stroke();
-    ctx.fillStyle = PALETTE.upVivid;
+    ctx.fillStyle = PALETTE.ink;
     ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+    // C6.2 FIX (market review — '+ GOVERNANCE pale green on dark': the
+    // upVivid text on its own 0.2-alpha upVivid plate measured ~1.6:1): the
+    // label carries porcelain ink; the emerald stays as the plate's own
+    // border color — the fifth connector reads at the feed.
     ctx.fillText('+ GOVERNANCE', dx + dw / 2, gy + 32);
     ctx.restore();
   }
@@ -1415,7 +1584,17 @@ export function exposureMapScene(g: SceneCtx): void {
       // follows (ribbon 692, chip 696): the chip's plate ends at 754 —
       // under the universal floor's drift budget, and 46px clear of the
       // live zone at rest.
-      const bx = W * 0.27, by = 692;
+      const by = 692;
+      // C6.2 FIX (market review — the ribbon "floats between card and host,
+      // misaligned with both"): the chip draws FIRST and the ribbon anchors
+      // to its REAL left edge (qChip returns the width) — one lockup, one
+      // band, the bookmark pinning the save pill it belongs to.
+      const chipCX = W * 0.52;
+      // C6.2: the chip copy shortens to the single-row form — the 2-row plate
+      // rode within 8px of the caption band and graze-flagged at the drift
+      // peak; 'SAVE THIS MAP' reads at the feed and keeps its meaning.
+      const chipW = qChip(ctx, 'SAVE THIS MAP', chipCX, 696, { tone: 'gold', align: 'center' });
+      const bx = chipCX - chipW / 2 - 58; // REVIEW-PANEL: the lockup closes to a 26px gap
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.beginPath();
       ctx.moveTo(bx - 26, by);
@@ -1425,7 +1604,6 @@ export function exposureMapScene(g: SceneCtx): void {
       ctx.lineTo(bx - 26, by + 44);
       ctx.closePath();
       ctx.fill();
-      qChip(ctx, 'SAVE THIS MAP — AND THE FOUR QUESTIONS', W * 0.52, 696, { tone: 'gold', align: 'center', maxW: 760 });
       ctx.restore();
       sparkles(ctx, W * 0.58, 716, t, 600, { count: 8, radius: 170, gold: true });
     }

@@ -46,6 +46,34 @@ export interface SceneCtx {
   /** P2 U14: the active sentence's total duration — the long-hold
    *  interrupt's key (sentences >= 3.2s in chapters 1-3 fire the take). */
   sentenceDurMs?: number;
+  /** U2 (market review S1 — END THE 8-SECOND REPLAY): ms since the start
+   *  of the SCENE RUN — every consecutive beat sharing this sceneKey, from
+   *  its first beat. This is the ENTRANCE clock: core staging builds ONCE
+   *  per run and never re-plays at beat boundaries or mid-beat cap splits.
+   *  `t` (the beat clock) remains the clock for per-beat content arrivals
+   *  and emphasis cycles; `sceneT` stays for the legacy re-split-local
+   *  callers. */
+  runT: number;
+  /** U2: the scene run's total duration (ms). */
+  runDur: number;
+  /** U2 (staging refinement): ms since the start of the current STAGING —
+ *  the maximal consecutive span of beats sharing this sceneKey whose
+ *  `opening` flag matches the current beat's. This is the clock scene
+ *  drawers gate CORE-staging entrances on: a staging builds once (the
+ *  face shot → wide hard cut is two stagings of one run, each with its
+ *  own build), then holds across its beats and mid-beat cap re-splits
+ *  without ever replaying. Per-beat content (props that arrive on later
+ *  beats) keeps the beat clock `t` so each new arrival still animates in. */
+  stageT: number;
+  /** U3/U4 (market review — a visible event for every sentence): the
+   *  0-based index of the sentence being spoken inside the CURRENT BEAT
+   *  (count of sentence onsets <= t, minus 1). Scenes rotate datum
+   *  targeting and walk-accent highlights on this index. */
+  sentenceIndex: number;
+  /** U3/U4: ms since the current sentence's onset, on the BEAT clock (the
+   *  same clock `t` runs on). The sentenceAccent walker fires in the first
+   *  240-320ms of this window. */
+  sentenceOnsetT: number;
   channelName: string;
   nextVideoTitle: string;
   /** v8: this chapter's ambient wash tone (the chapter color journey).
@@ -172,7 +200,20 @@ export const REACTIONS: Record<string, ReactionSpec> = {
   // camera's bound push keeps both frame edges clean at every window.
   'c3-at1': { atFrac: 0.42, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox * 0.30, px: 1612, py: 500 },
   'c5-ltv': { atFrac: 0.62, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund * 0.18, px: 1651, py: 500 },
-  'c6-close': { atFrac: 0.4, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.three, px: 500, py: 560 },
+  // U1.2 companion (market review B1 — the c6-close lean-in projected the
+  // THESIS COLUMN 160px past the frame edge): the push pivots ON THE TYPE
+  // COLUMN (px 1400) instead of the host — the lean-in reads as the camera
+  // moving toward the thesis (this beat's hero object), the column stays
+  // inside the frame at every window state, and the host slides toward
+  // frame-left, still fully visible. Verified by the B1 pixel scans.
+  // REVIEW ITERATION (independent panel): at amp 0.32 the pivot translate
+  // (960-1400)*0.32 = -141px threw the host to ~13px of the LEFT frame edge
+  // mid-window (before: 356px clearance). The amp comes down to 0.18 by the
+  // same margin law that bounded c5-ltv (the pivot term is linear in amp):
+  // the host keeps ≥95px of left clearance at the window's peak, the column
+  // budget (PUSH_MAX 1.22) still clears the right bound, and the lean-in
+  // reads through the face close-up + the 1.09x residual push.
+  'c6-close': { atFrac: 0.4, durMs: AMP.reactionWindowMs, amp: 0.18, px: 1400, py: 500 },
 };
 
 /**

@@ -1421,6 +1421,63 @@ export function strikeScale(
  *  ring reads as a slam; a slower, thinner ring reads as a ripple.
  *  100-JUDGE DOSSIER (P3 — hero register): optional `scale` multiplier —
  *  hero slams pass HERO.ringScale (radius ×1.7, stroke ×1.4, echo ring). */
+// ── U3 (market review C1.1/S10 — A VISIBLE EVENT FOR EVERY SENTENCE) ─────────
+// The sentenceAccent walker: exactly one visible accent per SENTENCE ONSET,
+// fired by the scene on the element the sentence is about. Pure f(elapsed)
+// so it stays scrub-deterministic; the SceneCtx carries the onset window
+// (sentenceOnsetT), so no scene keeps its own sentence clock.
+export type AccentKind = 'ring' | 'chip' | 'walk';
+export function sentenceAccent(
+  ctx: CanvasRenderingContext2D,
+  sinceOnsetMs: number,
+  rect: { x: number; y: number; w: number; h: number },
+  kind: AccentKind
+): void {
+  if (sinceOnsetMs < 0) return;
+  if (kind === 'ring') {
+    // an impact ring off the element's center, 380ms decay
+    if (sinceOnsetMs > 380) return;
+    impactRing(ctx, rect.x + rect.w / 2, rect.y + rect.h / 2, sinceOnsetMs, 0, Math.max(70, Math.min(150, rect.w * 0.3)), 1.35);
+    return;
+  }
+  if (kind === 'chip') {
+    // a 6% scalePunch about the rect center + a gold hairline re-strike
+    if (sinceOnsetMs > 460) return;
+    const p = clamp01(sinceOnsetMs / 240);
+    if (p >= 1) return;
+    const k = 1 + 0.06 * Math.sin(p * Math.PI);
+    ctx.save();
+    ctx.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
+    ctx.scale(k, k);
+    ctx.translate(-(rect.x + rect.w / 2), -(rect.y + rect.h / 2));
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.9 * (1 - p);
+    const e = easeOutCubic(p);
+    // the hairline re-strikes along the rect's top edge, left → right
+    ctx.beginPath();
+    ctx.moveTo(rect.x, rect.y - 6);
+    ctx.lineTo(rect.x + rect.w * e, rect.y - 6);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  // 'walk' — a champagne underline sweeps the rect's top edge over 320ms
+  if (sinceOnsetMs > 640) return;
+  const p = clamp01(sinceOnsetMs / 320);
+  if (p <= 0 || p >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = 0.95 * (1 - p * 0.25);
+  ctx.strokeStyle = PALETTE.goldDisplay;
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(rect.x, rect.y - 7);
+  ctx.lineTo(rect.x + rect.w * easeOutCubic(p), rect.y - 7);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function impactRing(
   ctx: CanvasRenderingContext2D,
   cx: number,

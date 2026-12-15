@@ -153,7 +153,11 @@ export function hash01(n: number): number {
  * existing entrance machinery, just later.
  */
 export function seamArrival(sceneKey: string, groupDur: number, demoteMs: number): number {
-  if (!(groupDur >= 9500)) return demoteMs;
+  // U3 (market review — a visible event for every sentence): the gate
+  // drops 9500 -> 6000ms — the S10 dead-tail law. Any group held 6s+ now
+  // earns one late content arrival; shorter groups keep their certified
+  // timing. The interrupt sweep stays the referee for the 3-5s cadence.
+  if (!(groupDur >= 6000)) return demoteMs;
   let h = 0;
   for (let i = 0; i < sceneKey.length; i++) h += sceneKey.charCodeAt(i) * (i + 7);
   return (0.5 + 0.06 * hash01(h)) * groupDur;

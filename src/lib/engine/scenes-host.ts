@@ -9,8 +9,8 @@ import { bokehField, drawK3D, drawK, softBloom, kMotifs, lightRays, slideUp, sub
 import { Stickman, POSES, blendPose, walkIn, nodPulse, accentPulse, launchPulse, walkSmear, take, heroTake } from './stickman';
 import { camState } from './effects';
 import { drawStickmanV2, talkAt } from './stickman-v2';
-import { HERO } from './perception';
-import { SceneCtx, declareOnScreenHeadline } from './scene-context';
+import { HERO, RIG, AMP } from './perception';
+import { SceneCtx, declareOnScreenHeadline, REACTIONS } from './scene-context';
 import { pivotTakeStart, stageMoves, stageRestIdx, stageStartIdx } from './pivots';
 import { CARD_TEXT_PAD_BOTTOM } from './collision';
 import { reactionAt, reactionStart } from './scene-context';
@@ -156,7 +156,13 @@ const HOST_GROUND = (H: number): number => H * 0.652;
 // 2.65 — the audit's real presence gain ships on the flagged side-host
 // scenes (splitNumbers 1.35→1.55, barsCompare 1.25→1.45, the hostSmall
 // default 1.45→1.7) and on the Shorts figure (2.3→2.9), all re-certified.
-export const HOST_SCALE = 2.65;
+export const HOST_SCALE = RIG.PRESENTER_WIDE;
+// U5 (market review S3 — ONE CHARACTER, TWO SCALES, ONE BRAND): the
+// editorial host joins the rig registry at PRESENTER_WIDE 2.05 (was 2.65 —
+// the ~70%-frame-height figure whose head crossed the top safety band on
+// c6-close and whose size drifted ~2x against the side hosts between
+// adjacent beats). Two registered on-camera scales + the face window now
+// cover every presenter staging in the film.
 
 const HOST_X = (W: number, side: 'center' | 'left' | 'right'): number =>
   side === 'left' ? W * 0.305 : side === 'right' ? W * 0.73 : W * 0.5; // fix 6.1: left stage 0.27 -> 0.305 (arms-out envelope + the -115px hero camera drift)
@@ -958,14 +964,40 @@ export function hostSceneV2(g: SceneCtx): void {
     'Markets near record highs — and a country that feels like it’s\nfalling behind. Both are true.'));
 
   // kicker chip
-  const kick = (g.s.kicker as string) ?? 'THE DATA DESK · THE K-SHAPED ECONOMY';
-  setFont(ctx, 34, 600); // v9 (D-07): floor
-  const kw = ctx.measureText(kick).width;
-  // FLAW FIX (render-time edge graze — the long kicker's registered rect
-  // crossed the frame bound under the exit camera by 11px): the
-  // registration caps at the camera-safe right bound; the drawn ink
-  // itself (ends ≤1680 design px) stays inside at every camera state.
-  registerRect('hostV2:kicker', hx2, 168, Math.min(kw + 48, 1720 - hx2), 52);
+  const kick = (g.s.kicker as string) ?? 'THE ARCHITECT · WEALTH RESILIENCE';
+  // U1.2/B6 (market review — the kicker registered clamped but DRAWN at the
+  // full unclamped width): measure, shrink, and CLAMP THE DRAW to the same
+  // camera-safe bound the registration claims. The drawn ink and the
+  // registered rect can no longer disagree.
+  // U5: the fallback kicker carries the film's one brand name.
+  // The bound: the worst-case camera this beat runs (ambient scene push,
+  // hero punch, or this sceneKey's reaction lean-in — whichever is largest),
+  // applied to the safe right bound (W - 48).
+  const PUSH_MAX_KICK = 1 + Math.max(
+    AMP.scenePush ?? 0.22, HERO.punch ?? 0.075,
+    (REACTIONS[g.s.sceneKey as string]?.amp ?? 0)
+  );
+  const kickSafe = Math.max(420, (W - 48 - hx2) / PUSH_MAX_KICK - 48);
+  let kSize = 34;
+  setFont(ctx, kSize, 600);
+  let kw = ctx.measureText(kick).width;
+  while (kw + 48 > kickSafe && kSize > 28) {
+    kSize -= 2;
+    setFont(ctx, kSize, 600);
+    kw = ctx.measureText(kick).width;
+  }
+  // REVIEW ITERATION (independent panel: the kicker text overhung its clamped
+  // plate): a kicker that still cannot fit at the floor truncates at a word
+  // boundary — the drawn ink and the plate can never disagree again.
+  let kickTxt = kick;
+  if (kw + 48 > kickSafe) {
+    const words = kick.split(' ');
+    while (words.length > 1 && ctx.measureText(words.join(' ') + '…').width + 48 > kickSafe) words.pop();
+    kickTxt = words.join(' ') + '…';
+    kw = ctx.measureText(kickTxt).width;
+  }
+  const kickW = Math.min(kw + 48, kickSafe);
+  registerRect('hostV2:kicker', hx2, 168, kickW, 52);
   // V5 FIX (market review §2.2 — NO STACKED BRAND BANDS): the kicker chip
   // and the chapter label pill are the same message in two fonts — drawn
   // together on chapter-entry frames they stacked in the top band
@@ -978,15 +1010,15 @@ export function hostSceneV2(g: SceneCtx): void {
     ctx.save();
     ctx.globalAlpha = ap;
     ctx.fillStyle = PALETTE.goldWash;
-    roundRect(ctx, hx2, 168, kw + 48, 52, 26);
+    roundRect(ctx, hx2, 168, kickW, 52, 26);
     ctx.fill();
     ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
     ctx.lineWidth = 2;
-    roundRect(ctx, hx2, 168, kw + 48, 52, 26);
+    roundRect(ctx, hx2, 168, kickW, 52, 26);
     ctx.stroke();
     ctx.fillStyle = PALETTE.goldDeep;
     ctx.textAlign = 'left';
-    ctx.fillText(kick, hx2 + 24, 202);
+    ctx.fillText(kickTxt, hx2 + 24, 202);
     ctx.restore();
   }
 
@@ -1012,17 +1044,28 @@ export function hostSceneV2(g: SceneCtx): void {
     declareOnScreenHeadline(lines.join(' '));
     ctx.save();
     ctx.globalAlpha = hp;
-    // SWEEP (c5-percent breathing peak 1.157/+70 — the headline column's
-    // tail crossed the right edge by 22px): the wrap column reserves 150px
-    // of camera headroom; the registration covers the fitted column + 20px,
-    // not the full remaining width's empty air.
-    const headColW = W - 96 - hx2 - 150;
-    registerRect('hostV2:headline', hx2, 240, headColW + 20, 320);
+    // U1.2 (market review B1 — THE FILM'S CLOSING BEAT CLIPS ITS OWN
+    // THESIS): the column now BUDGETS for the worst camera this beat runs
+    // — ambient scene push, hero punch, or this sceneKey's reaction
+    // lean-in, whichever is largest — against the safe right bound
+    // (W - 48). The old bound (W - hx2 - 200) let the c6-close column ride
+    // 160px past the frame edge under the reaction push while the guard
+    // reported clean. A ~730px column at the 54px Fraunces floor still
+    // reads as a full thesis; reading text is never croppable.
+    const PUSH_MAX = 1 + Math.max(
+      AMP.scenePush ?? 0.22, HERO.punch ?? 0.075,
+      (REACTIONS[g.s.sceneKey as string]?.amp ?? 0)
+    );
+    const maxHeadW = Math.min(W - hx2 - 200, (W - 48 - hx2) / PUSH_MAX);
+    registerRect('hostV2:headline', hx2, 240, maxHeadW + 20, 320);
     // PHASE 2 item 2: the headline joins the READING-TEXT registry — the
     // guard's hand-vs-text pass verifies the clearance rule (the host's
     // pointAt above enforces it) on every frame; the text-vs-text pass
     // skips same-family ids, so the pair never self-collides.
-    registerText('hostV2:headlineTxt', hx2, 240, headColW + 20, 320);
+    // U1.2: the registration covers the true PUSH-BUDGETED column, and
+    // the drawn ink below is measured + wrapped to the SAME bound — the
+    // registered rect and the drawn words can no longer disagree.
+    registerText('hostV2:headlineTxt', hx2, 240, maxHeadW + 20, 320);
     // HARNESS-REPAIR companion (the band over-claim at the root-step): the
     // dense sweep — live for the first time since the tool's missing-helper
     // crash was repaired — caught the c6-close 55% state: the P2 ROOT-STEP
@@ -1036,22 +1079,36 @@ export function hostSceneV2(g: SceneCtx): void {
     declareHostContact('hostV2:headline', 'hostV2:headlineTxt');
     let hSize = 88;
     setFont(ctx, hSize, 700, FONT_SERIF);
-    const maxHeadW = W - hx2 - 200; // guard sweep: survives the exit camera
     while (Math.max(...lines.map((l) => ctx.measureText(l).width)) > maxHeadW && hSize > 54) {
       hSize -= 3;
       setFont(ctx, hSize, 700, FONT_SERIF);
     }
     setFont(ctx, hSize, 700, FONT_SERIF);
+    // U1.2: at the 54px floor a line can STILL exceed the push-budgeted
+    // column (the c6-close thesis lines measured ~750px at 54px). The old
+    // code drew it anyway — ink at x 1720+ riding off-frame under the
+    // push. Lines that cannot fit at the floor now WRAP inside the bound
+    // instead of overflowing: the thesis is never cropped, and the stack
+    // grows downward exactly like the wrapped sub copy does.
+    const linesFit: string[] = [];
+    for (const l of lines) {
+      if (ctx.measureText(l).width <= maxHeadW) {
+        linesFit.push(l);
+      } else {
+        linesFit.push(...wrapText(ctx, l, maxHeadW, hSize, 700));
+      }
+    }
+    const drawLines = linesFit.slice(0, 3);
     // D9 companion: up to THREE headline lines (ink / gold / ink) — the
     // VO-derived pull-quotes wrap wider than the two-line props; the
     // hairline and sub copy anchor below the LAST line.
     const lineCols = [PALETTE.ink, PALETTE.goldDeep, PALETTE.ink];
-    lines.slice(0, 3).forEach((l, i) => {
+    drawLines.slice(0, 3).forEach((l, i) => {
       ctx.fillStyle = lineCols[Math.min(i, lineCols.length - 1)];
       ctx.fillText(l, hx2, 330 + i * hSize * 1.11);
     });
     // hairline + sub copy — anchored to the (possibly shrunk) headline
-    const hairY = 330 + (Math.min(lines.length, 3) - 1) * hSize * 1.11 + 40;
+    const hairY = 330 + (Math.min(drawLines.length, 3) - 1) * hSize * 1.11 + 40;
     ctx.fillStyle = PALETTE.gold;
     roundRect(ctx, hx2, hairY, 96, 6, 3);
     ctx.fill();
@@ -1061,9 +1118,9 @@ export function hostSceneV2(g: SceneCtx): void {
     // right frame edge, clipped mid-word, no wrap. Each explicit line now
     // WRAPS to the text column (the same wrapText the cards use); the
     // yield-to-K-fig-panel budget applies to the wrapped lines.
-    // SWEEP (the headline block crossed the right frame edge under the
-    // hero push): the wrap column reserves 110px of camera headroom.
-    const colW = headColW;
+    // U1.2: the sub wraps to the same push-budgeted column the headline
+    // uses (headColW retired — one bound for the whole type column).
+    const colW = maxHeadW;
     // U2a (Part 3 F-02 — STOP SLICING AWAY SUB LINES): the old budget math
     // amputated the sub copy whenever the headline stack left it little
     // room — on the audited beat (2-line headline at 88px) maxSub computed

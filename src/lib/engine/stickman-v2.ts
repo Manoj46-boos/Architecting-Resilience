@@ -478,8 +478,23 @@ let boilFast = false;
  *  per-joint at smaller rigs — alive ink, never a shiver. */
 let boilRigScale = 1;
 const BOIL_CAP_PX = 4.0;
+// U6/S9 (market review — LINE BOIL + CAMERA SHIMMER): the previous frame's
+// camera state, so the boil can freeze while the camera MOVES (a sustained
+// push over simmering ink read as encoding noise at 10Hz — premium 2-D
+// freezes the boil when the camera moves and lets it breathe on holds).
+let boilPrevCam = { dx: NaN, dy: NaN, scale: NaN };
 function boilReset(t: number, fast = false, rigScale = 1): void {
-  boilT = t;
+  const camVel = Number.isFinite(boilPrevCam.scale)
+    ? Math.abs(camState.scale - boilPrevCam.scale) > 0.0006
+      || Math.abs(camState.dx - boilPrevCam.dx) > 0.5
+      || Math.abs(camState.dy - boilPrevCam.dy) > 0.5
+    : false;
+  boilPrevCam = { dx: camState.dx, dy: camState.dy, scale: camState.scale };
+  // U6: while the camera is in motion the phase HOLDS at its last quantized
+  // step — one clean drawing moving across the field, never a simmering one.
+  // The ambient living-frame drift (±8px on a 9s lissajous) stays under the
+  // velocity gate, so still holds keep their alive-ink register.
+  boilT = camVel ? Math.floor((boilT < 0 ? t : boilT) / BOIL_MS) * BOIL_MS : t;
   boilJoint = 0;
   boilFast = fast;
   boilRigScale = Math.max(0.5, rigScale);
@@ -2085,6 +2100,43 @@ export function drawStickmanV2(
   // BLUEPRINT Phase 2 (INK): near leg 15/12/10 -> 21/16/12 — the support
   // leg is the figure's anchor mass.
   const nearFoot = limb2(ctx, hipRX, hipRY, pose.rLU, pose.rLL, U_LEG, L_LEG, IKr.legNear[0], IKr.legNear[1], IKr.legNear[2], ink, pose.rLift ?? 0, 1.14); // iter-3: knee mass
+  // S7/U5 (market review — “designed above the waist, stock below”: the
+  // OUTFIT.trouser constant finally DRAWS): at companion scale and up, each
+  // leg wears a filled TROUSER PANEL from hip to knee — steel-navy cloth
+  // with a porcelain outline, a champagne side-seam and a hemline break —
+  // while the shin keeps its drawn-ink ribbon (a sharp trouser break) and
+  // the two-tone shoe stays the anchor. Below 1.4 the certified bare-ink
+  // silhouette register stays. The panel ends 6% short of the knee so the
+  // joint's own ink reads through.
+  if (scale >= 1.4 && !worker && !prof) {
+    const trouserPanel = (hx: number, hy: number, aU: number, fill: string): void => {
+      const kx = hx + Math.sin(aU * D2R) * U_LEG * 0.94;
+      const ky = hy + Math.cos(aU * D2R) * U_LEG * 0.94;
+      const twP = Math.max(IKr.legNear[0] * 0.62, 8.2);
+      ctx.save();
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(hx - twP, hy + 2);
+      ctx.quadraticCurveTo((hx + kx) / 2 - twP * 1.08, (hy + ky) / 2, kx - twP * 0.72, ky);
+      ctx.lineTo(kx + twP * 0.72, ky);
+      ctx.quadraticCurveTo((hx + kx) / 2 + twP * 1.08, (hy + ky) / 2, hx + twP, hy + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // the champagne side-seam — the tailored tell that reads at the feed
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(hx - twP * 0.5, hy + 4);
+      ctx.quadraticCurveTo((hx + kx) / 2 - twP * 0.56, (hy + ky) / 2, kx - twP * 0.4, ky - 3);
+      ctx.stroke();
+      ctx.restore();
+    };
+    trouserPanel(hipLX, hipLY, pose.lLU ?? 0, rgba(OUTFIT.trouser, 0.9));
+    trouserPanel(hipRX, hipRY, pose.rLU ?? 0, OUTFIT.trouser);
+  }
   bbTouch(nearFoot.ex, nearFoot.ey, 24); // PHASE 3 bbox: near shoe
   shoeWedge(nearFoot, ink, pose.rToe ?? 0);
 
@@ -2300,7 +2352,9 @@ export function drawStickmanV2(
       ctx.lineCap = 'round';
       // U6 (Part 3 — the pin must READ at rig >= 1.4): 6 -> 8.5 units with a
       // deeper under-stroke — the champagne R survives the feed downsample.
-      const ps = 8.5;
+      // S7/U5: the pin keeps a unit FLOOR (8.5) and a screen-px floor
+      // (5.4/scale·0.56) — the monogram reads at every on-camera rig.
+      const ps = Math.max(8.5, 5.4 / Math.max(0.3, scale * 0.56));
       const pinPath = () => {
         // WR: the lapel pin is the R monogram — stem, bowl, leg
         ctx.beginPath();
@@ -2413,7 +2467,12 @@ export function drawStickmanV2(
           + (r.smear ?? 0) * 1.2
           + (((r.pose as { headYaw?: number })?.headYaw ?? 0) / 14) * 0.8));
         const tieTop = 0.965, tieBot = 0.46;
-        const tw0 = 1.9, tw1 = 3.1;
+        // S7/U5 (market review — THE COSTUME DIES AT SIDE-HOST SCALE): the
+        // tie ribbon carries a SCREEN-PIXEL floor — never thinner than 2.2
+        // device px at any rig (at 1.45 the old 1.9-unit top width read as
+        // part of the gold smudge, not a tie).
+        const tieFloor = Math.max(2.2 / Math.max(0.5, scale), 1.9);
+        const tw0 = Math.max(1.9, tieFloor), tw1 = Math.max(3.1, tieFloor * 1.63);
         ctx.fillStyle = PALETTE.gold;
         ctx.beginPath();
         ctx.moveTo(rX(tieTop, -tw0), rY(tieTop, -tw0));

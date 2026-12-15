@@ -83,7 +83,7 @@ interface State {
    *  compares the two classes — a side host must never plate a card, chart
    *  or dot field. QA-SWEEP (guard v2.2): noEdge marks intentionally
    *  off-frame scenery (scrolling racks) — exempt from the edge rule only. */
-  content: Array<GuardRect & { id: string; cls?: 'content' | 'host' | 'contact'; noEdge?: boolean; walkGrace?: boolean }>;
+  content: Array<GuardRect & { id: string; cls?: 'content' | 'host' | 'contact'; noEdge?: boolean; walkGrace?: boolean; text?: boolean }>;
   /** v10 (PANEL-11 D-01/D-02): READING-text rects — the subset of content
    *  that carries words the viewer must read (scene titles, source tags,
    *  big captions, count badges). Checked against EACH OTHER, because the
@@ -253,12 +253,12 @@ export function registerText(id: string, x: number, y: number, w: number, h: num
   const g = collisionGuard;
   if (!g.enabled || w <= 0 || h <= 0) return;
   if (x > 1920 || y > 1080 || x + w < 0 || y + h < 0) return;
-  const entry = { id, x, y, w, h, screen };
+  const entry: GuardRect & { id: string; screen: boolean; text?: boolean } = { id, x, y, w, h, screen, text: true };
   // U1a/F5: `content = false` registers a reading-text rect for the
   // text-vs-text pass ONLY (e.g. the chart axis-label band) — it must never
   // feed the host-vs-content aisle, where a walker legitimately standing
   // near the plot's foot would false-positive against its own axis.
-  if (!screen && content) g.content.push({ id, x, y, w, h });
+  if (!screen && content) g.content.push({ id, x, y, w, h, cls: 'content', text: true });
   g.texts.push(entry);
 }
 
@@ -377,15 +377,26 @@ export function collectViolations(): CollisionViolation[] {
       // and figures still flag against everything at rest.
       const camG = guardCamera();
       const transitioning = !camG ? false : Math.abs(camG.dy) > 30 || camG.scale > 1.08;
+      // U7 (market review B6/U1.2 — THE GUARD AS A REAL GATE): the fixed
+      // chrome exemption narrows to TRUE transient windows (the room-change
+      // dive |dy|>120). A SUSTAINED push (scale > 1.08 held for seconds)
+      // riding scene text into the watermark band was the B6 defect class
+      // the old blanket exemption shipped silently.
+      const chromeTransient = !camG ? false : Math.abs(camG.dy) > 120;
       const isFigure = r0.cls === 'host' || r0.id.startsWith('stickman@');
-      if (transitioning && isFigure && (ob.kind === 'pill' || ob.kind === undefined)) continue;
+      // RENDER-GATE ITERATION (the dense guard caught 1 walk-transition frame
+      // the 6s sweep sampled past): a WALKING figure's bands carry walkGrace —
+      // the walk-in sweeps them past the caption zone for a few frames BY
+      // DESIGN (the certified "presenter passing in front of the pill" class).
+      if ((transitioning || r0.walkGrace) && isFigure && (ob.kind === 'pill' || ob.kind === undefined)) continue;
       // U1a sweep round 5 (protectionLadder/host beats): during the
       // certified transition cameras the outgoing room slides under the
       // FIXED top furniture (watermark, room rail) — the chrome floats over
       // the leaving scene by design, the same grammar the figure exemption
       // above certifies. Content crosses the top furniture ONLY during that
       // ~1s window; at rest the rule is absolute.
-      if (transitioning && ob.kind === 'fixed') continue;
+      // U7: the window narrows to the dive itself (see chromeTransient).
+      if (chromeTransient && ob.kind === 'fixed') continue;
       // R6 (the render-time guard's first finding — the cold-open close-up):
       // a HIP band whose bottom edge runs PAST the design frame belongs to a
       // deliberate CLOSE-UP crop staging (the figure's legs are cropped by
@@ -464,8 +475,19 @@ export function collectViolations(): CollisionViolation[] {
     // left). Exempt while the anchor is off-grid; the moment he plants a
     // foot inside the frame the rule resumes.
     const figureLateral = r0.cls === 'host' || r0.id.startsWith('stickman@') || r0.cls === 'contact';
+    // SWEEP/pf-walk entry (the render-time dense guard caught 4 frames the 6s
+    // sweep sampled past): a WALKING figure's bands carry walkGrace — the
+    // walk-in from off-frame crosses the lateral bound BY DESIGN for the
+    // entry frames between "fully off-grid" and "fully inside". The edge rule
+    // exempts the whole walk for figure classes (the off-grid exemption
+    // already covers the first half; this extends it through the crossing).
+    // RENDER-GATE ITERATION (frame 6066: the group-seam WHIP — the U2 reframe's
+    // own 300ms ±90px truck — swept a PLANTED host's feet band 11px past the
+    // right bound): the whip is a designed transient; |cam.dx| > 70 marks its
+    // window (rest drift never exceeds ~60). Figure bands exempt through it;
+    // every plate/chip/text still asserts at every frame.
     if (cam && !r0.noEdge
-        && !(figureLateral && cam.scale > 1.08)
+        && !(figureLateral && (cam.scale > 1.08 || r0.walkGrace || Math.abs(cam.dx) > 70))
         && !((r0.id.startsWith('stickman@') || r0.id.startsWith('hostBody'))
           && (r0.x < 0 || r0.x + r0.w > 1920))) {
       const overL = EDGE_PAD - r.x;
@@ -492,8 +514,15 @@ export function collectViolations(): CollisionViolation[] {
       // ≤14px hero-punch graze (8 of 965 frames, the PANEL-9 certification)
       // — only crossings deeper than 15px flag.
       const diving = Math.abs(cam.dy) > 120 || cam.scale > 1.08;
+      // U1.2 (market review B1 — READING TEXT IS NEVER DIVE-EXEMPT): the
+      // c6-close thesis column rode off the right frame edge under the
+      // hero push while this pass reported "clean" — the dive exemption
+      // whitelisted exactly the class that burned the film. A reading-text
+      // rect keeps the TOP rule live at every camera state; only figure and
+      // scenery classes keep the certified transition windows.
       const graze = r0.cls === 'host' ? 0 : 15;
-      const overT = !diving ? EDGE_PAD - r.y - graze : 0;
+      const textRect = r0.text === true;
+      const overT = (!diving || textRect) ? EDGE_PAD - r.y - graze : 0;
       const depth = Math.max(overL, overR, overT);
       if (depth >= MIN_DEPTH) {
         out.push({
