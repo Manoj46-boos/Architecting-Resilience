@@ -198,7 +198,11 @@ export const REACTIONS: Record<string, ReactionSpec> = {
   // (green/ivory/copper all 0), so it keeps the stronger lean-in. The
   // lean-in's readable weight is the host's own faceScale 1.4 close-up; the
   // camera's bound push keeps both frame edges clean at every window.
-  'c3-at1': { atFrac: 0.42, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.paradox * 0.30, px: 1612, py: 500 },
+  // VFX-ROUND-5 / U-NEXT-1a: the twist close-up (veil + lean-in + the
+  // face window) moves onto the SPOKEN word 'overturned' — 0.69 of the
+  // beat (beat clock ~13.1s) with a longer 2600ms hold so the shock take
+  // reads as held, not flicked.
+  'c3-at1': { atFrac: 0.69, durMs: 2600, amp: AMP.reactionAmp.paradox * 0.30, px: 1612, py: 500 },
   'c5-ltv': { atFrac: 0.62, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund * 0.18, px: 1651, py: 500 },
   // U-3 (VFX review — "one reaction take per chapter on the payoff line;
   // only 3 scenes use it"): chapters 1, 2 and 4 had no take. Three windows
@@ -212,11 +216,15 @@ export const REACTIONS: Record<string, ReactionSpec> = {
   'c1-control': { atFrac: 0.42, durMs: AMP.reactionWindowMs, amp: 0.16, px: 1200, py: 500 },
   'c2-balance': { atFrac: 0.50, durMs: AMP.reactionWindowMs, amp: 0.16, px: 1200, py: 500 },
   'c4-control': { atFrac: 0.45, durMs: AMP.reactionWindowMs, amp: 0.16, px: 1200, py: 500 },
-  // U-5 companion (the stress test is the review's second named key beat):
-  // the reaction window fires at the combined scenario's landing (~55% in)
-  // — the face close-up + the scarf-grab shock take read on the rig-1.70
-  // presenter, same bounded amp class.
-  'c6-stress': { atFrac: 0.55, durMs: AMP.reactionWindowMs, amp: 0.16, px: 1200, py: 500 },
+  // VFX-ROUND-5 / F-06b (the c6-stress reaction window is RETIRED): the
+  // 22s beat re-splits into ~6-8s groups, and the close-up veil fired at
+  // ~55% of EVERY re-split — the dofPass + white veil repeatedly
+  // smeared the incident grid and its wires for a third of the runtime
+  // (pixel-probed: the left column's plates read at 20-25% lighter than
+  // their own ink through the window). The scene now carries its own
+  // drama — four sentence-keyed incidents, copper stressed slabs and
+  // dashed wires into the hub — and the rig-1.70 presenter keeps the
+  // U-5 presence band without the re-running veil.
   // U1.2 companion (market review B1 — the c6-close lean-in projected the
   // THESIS COLUMN 160px past the frame edge): the push pivots ON THE TYPE
   // COLUMN (px 1400) instead of the host — the lean-in reads as the camera

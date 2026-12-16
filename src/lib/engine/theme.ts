@@ -138,8 +138,14 @@ export const TYPE_FLOOR = 40;
 /** AUDIT-ROUND-2 (fix 1): the LABEL floor — legends, axis tags, kickers,
  *  source tags and chip text. One step under the READ floor: labels are
  *  glanceable identifiers, not body copy, and 34px survives the 320px
- *  gate (≈5.7px) where 28px (4.7px) did not. */
-export const LABEL_FLOOR = 34;
+ *  gate (≈5.7px) where 28px (4.7px) did not.
+ *  VFX-ROUND-4 / U-NEXT-3 (THE PHONE-LEGIBILITY FLOOR): 34 → 38 — the
+ *  round-3 phone-gate twins measured the film's smallest reading labels
+ *  (masthead chips, map rows, chart legends) at ~5.7px after the 320px
+ *  downsample, under the 6px readable band premium finance channels ship.
+ *  38px ≈ 6.3px at the gate. Auto-fit wrap loops keep their own (lower)
+ *  emergency floors; this floor is the STARTING size. */
+export const LABEL_FLOOR = 38;
 
 /** Dev-mode warning sink for floor violations (the studio can surface it). */
 export function typeFloorWarn(site: string, size: number): void {

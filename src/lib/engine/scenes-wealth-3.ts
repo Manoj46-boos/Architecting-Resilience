@@ -487,29 +487,39 @@ export function ltvMathScene(g: SceneCtx): void {
 
   // the two masses: collateral vs debt
   const cy = H * 0.24;
-  // UPGRADE-G (narrative continuity): phase2 keyed to the GROUP clock —
-  // the 8s cap re-splits this 37.6s beat into ~5 groups whose gt resets —
-  // so the $10M -> $7M fall REPLAYED at every split (pixel-probed: the
-  // green bar regrew 46k -> 67k px twice across the beat; on screen the
-  // counter climbed back to $10M mid-sentence five times). Narrative data
-  // keys to the RUN clock (sceneT — once per sceneKey run); entrance
-  // decor (the bars' fades) keeps the group clock, so each split re-fades
-  // the bars in AT THEIR CURRENT height instead of regrowing the data.
-  // U5 (Part 3 — "phase-2 doesn't begin until sceneT 2900ms — the scene's
-  // first ~3s are its least interesting"): the fall now starts at 1600 —
-  // the two bars settle for a beat, then the drop lands with the second
-  // sentence instead of three seconds of static masses.
-  const phase2 = clamp01(((g.sceneT as number) - 1600) / 900); // the collateral falls — once per run
-  // F6 (Part 2 — the bars re-faded mid-scene): the entrance alphas below
-  // keyed to the GROUP clock, so every 8s cap re-split re-faded the bars in
-  // AT their current height — collateral dipped to alpha 0 for 260ms, the
-  // gauge for 1600ms, five times across the 37.6s beat. Entrances key to the
-  // RUN clock (sceneT) like the data does: a character arrives once per scene.
-  const rt = g.sceneT as number;
-  const ltv = 0.30 + 0.129 * easeInOutCubic(phase2); // the ratio the gauge + gesture track (run clock)
+  // VFX-ROUND-3 / UP-A (THE NARRATION OWNS THE DATA): the whole sequence
+  // used to fire on sceneT constants — every animated event (the fall, the
+  // crossing, the chip, the footnote) completed inside the beat's first
+  // ~3s, then ~34s of a fully static chart while the narration walked the
+  // math for eight sentences (motion-probed: mean inter-frame delta 1.75
+  // with zero chart change at t+13s; the fall the viewer HEARD at sentence
+  // 3 had already HAPPENED at 1.6s). Every datum now keys to ITS OWN
+  // SENTENCE — the exact grammar premium data-explainers run (the number
+  // lands as the narrator names it):
+  //   s1 "ten million… supports a three-million-dollar loan" → both bars
+  //   s2 "ratio is 30 percent"                  → the gauge + marker at 30%
+  //   s3 "collateral falls 30 percent… seven million" → THE FALL
+  //   s4 "the debt is still three million"      → the debt bar re-lights
+  //   s5 "rises to approximately 42.9 percent" → the marker crosses 40%
+  //      (+ punch + strike + ring at the spoken number)
+  //   s6 "a collateral problem"                  → the verdict chip
+  //   s7 "an illustration"                       → the footnote
+  // Scrub-safe pure functions of (sentenceIndex, sentenceOnsetT).
+  const SI = g.sentenceIndex;
+  const SO = g.sentenceOnsetT;
+  /** 1 once sentence n has fully arrived, else its eased onset 0..1. */
+  const onsetP = (n: number, rise = 700, lead = 120): number =>
+    SI > n ? 1 : SI === n ? clamp01((SO - lead) / rise) : 0;
+  const rt = g.sceneT as number; // entrances + legacy decor keep the run clock
+  const colP = onsetP(1, 640, 100);
+  const dbP = onsetP(1, 640, 460);
+  const rp = onsetP(2, 600, 140);
+  const phase2 = onsetP(3, 900, 150);            // the collateral falls — once, ON ITS SENTENCE
+  const ltvPhase = onsetP(5, 1200, 150);        // the ratio rises — on sentence 5
+  const ltv = 0.30 + 0.129 * easeInOutCubic(ltvPhase); // gauge + gesture + readout track s5
+  const debtRelit = SI === 4 ? Math.sin(clamp01(SO / 500) * Math.PI) : 0; // s4 re-lights the unchanged loan
 
   // COLLATERAL bar (left)
-  const colP = clamp01((rt - 260) / 760);
   if (colP > 0) {
     const bx = W * 0.10, bw = W * 0.27;
     const bh0 = H * 0.27;
@@ -558,21 +568,27 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.fillText('COLLATERAL', bx + bw / 2, by - 106);
     // F6 (the 3.5Hz blink): the tag now LANDS ONCE at the fall's start and
     // holds — a strobing minus tag reads as a render flicker, not an event.
-    // FLAW FIX ("the −30% tag sits outside the registered bar rect"): the
-    // tag now registers its own rect (the guard can see it) and pulls
-    // inside the inter-bar channel's left bank — clear of the LTV readout.
+    // VFX-ROUND-3 / UP-A (the −30% tag overlapped the LTV readout's band):
+    // the tag moves INSIDE the bar's top-right corner — a navy chip with
+    // copper text pinned to the vessel it names, structurally clear of the
+    // inter-bar channel the readout owns at every marker state.
     const tagP = clamp01((phase2 - 0.04) / 0.12);
-    // B8 FIX (market review — the tag ERASED ITSELF the moment the fall
-    // completed): the `phase2 < 1` guard removed the one number that
-    // explains the crossing exactly at the moment of maximum attention.
-    // The tag lands once and STAYS — premium data staging keeps causal
-    // annotations resident while the viewer processes the consequence.
-    if (tagP > 0) {
+    if (tagP > 0 && bh > 128) {
       ctx.globalAlpha = colP * tagP;
-      ctx.fillStyle = PALETTE.down;
+      const tx = bx + bw - 148, ty = by + 14;
+      registerRect('ltv:minusTag', tx, ty, 132, 46);
+      ctx.fillStyle = rgba('#0B1526', 0.88);
+      roundRect(ctx, tx, ty, 132, 46, 10);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.downVivid, 0.85);
+      ctx.lineWidth = 2;
+      roundRect(ctx, tx, ty, 132, 46, 10);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.downVivid;
       ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
-      registerRect('ltv:minusTag', bx + bw + 30, by + 2, 116, 44);
-      ctx.fillText('\u221230%', bx + bw + 34, by + 26);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('\u221230%', tx + 66, ty + 24);
       ctx.globalAlpha = colP;
     }
     ctx.restore();
@@ -580,7 +596,6 @@ export function ltvMathScene(g: SceneCtx): void {
   }
 
   // DEBT bar (right) — unchanged
-  const dbP = clamp01((rt - 800) / 760);
   if (dbP > 0) {
     const dx = W * 0.52, dw = W * 0.27;
     const dh2 = H * 0.27 * 0.3; // proportional: $3M of $10M
@@ -597,6 +612,22 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.lineWidth = 3;
     roundRect(ctx, dx, dy, dw, dh2, 12);
     ctx.stroke();
+    // VFX-ROUND-3 / UP-A (s4 "the debt is still three million" re-lights
+    // the unchanged loan): a 500ms gold edge pulse + 3% settle-scale on the
+    // debt vessel — the sentence's ONLY event is a re-assertion, and the
+    // frame now answers it (the eye is walked back to the constant).
+    if (debtRelit > 0.01) {
+      ctx.save();
+      const k = 1 + 0.03 * debtRelit;
+      ctx.translate(dx + dw / 2, dy + dh2 / 2);
+      ctx.scale(k, k);
+      ctx.translate(-dx - dw / 2, -dy - dh2 / 2);
+      ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.6 + 0.4 * debtRelit);
+      ctx.lineWidth = 3 + 4 * debtRelit;
+      roundRect(ctx, dx, dy, dw, dh2, 12);
+      ctx.stroke();
+      ctx.restore();
+    }
     // S5 fix + F-17 (VFX review — same duplication on the debt bar): the
     // value rides INSIDE the vessel only (pure white 700); the header band
     // above the bar carries the 'THE LOAN · UNCHANGED' label alone.
@@ -616,7 +647,6 @@ export function ltvMathScene(g: SceneCtx): void {
   }
 
   // the LTV readout + the 40% line
-  const rp = clamp01((rt - 1600) / 700);
   if (rp > 0) {
     const rx = W * 0.5, ry = H * 0.575;
     // the gauge track — S5 fix ("barely-visible dark strip"): the track
@@ -644,12 +674,25 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.lineTo(limX, ry + 56);
     ctx.stroke();
     ctx.setLineDash([]);
+    // VFX-ROUND-4 / F-14 (THE GAUGE READS AS A SCALE): the limit label
+    // moves ABOVE the rail (next to its own dashed line, clear of the tick
+    // band) and the rail gains numeric tick labels underneath —
+    // 0/10/20/30/50% (the 40% position IS the dashed limit itself). The
+    // gauge now reads as the number line it claims to be, at the 30px tier.
     ctx.fillStyle = PALETTE.goldDisplay;
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('A LENDER\u2019S 40% LIMIT', limX, ry + 78); // F-17: the 'AN ILLUSTRATION' tail retired — the footnote carries that disclaimer once, not twice
-    // the LTV marker travels 30% → 42.9% (driven by the run-clock phase2)
+    ctx.fillText('A LENDER\u2019S 40% LIMIT', limX, ry - 48);
+    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+    ctx.font = `600 30px ${FONT_UI}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (const tick of [0, 10, 20, 30, 50]) {
+      const tx = W * 0.10 + W * 0.70 * (tick / 100);
+      ctx.fillText(`${tick}%`, tx, ry + 38);
+    }
+    // the LTV marker travels 30% → 42.9% (driven by the sentence-keyed ltvPhase)
     const mx = W * 0.10 + W * 0.70 * ltv;
     ctx.fillStyle = ltv > 0.4 ? PALETTE.downVivid : PALETTE.upVivid;
     ctx.beginPath();
@@ -681,10 +724,12 @@ export function ltvMathScene(g: SceneCtx): void {
     // 380ms) and the safe zone takes a copper STRIKE through it, on the
     // same clock the impact ring runs on. The biggest visual event in the
     // scene now belongs to the number.
-    const crossT = 1600 + 900;
-    const crossAge = rt - crossT;
+    // VFX-ROUND-3 / UP-A: the punch keys to SENTENCE 5 ("rises to
+    // approximately 42.9 percent") — the viewer hears the number and sees
+    // it strike in the same breath, ~15s later than the old fixed 2.5s.
+    const crossAge = SI === 5 ? SO - 150 : SI > 5 ? 9999 : -1;
     let rdK = 1;
-    if (crossAge >= 0 && crossAge < 380 && phase2 >= 1) {
+    if (crossAge >= 0 && crossAge < 380) {
       rdK = 1 + 0.35 * Math.sin((crossAge / 380) * Math.PI);
     }
     if (rdK !== 1) {
@@ -700,7 +745,7 @@ export function ltvMathScene(g: SceneCtx): void {
     }
     // the strike through the (breached) safe zone — a copper rule draws
     // across 0→40% over 300ms at the crossing
-    if (phase2 >= 1 && crossAge >= 0 && crossAge < 620) {
+    if (crossAge >= 0 && crossAge < 620) {
       const strikeP = easeOutCubic(clamp01(crossAge / 300));
       ctx.strokeStyle = rgba(PALETTE.downVivid, 0.9);
       ctx.lineWidth = 6;
@@ -715,20 +760,21 @@ export function ltvMathScene(g: SceneCtx): void {
     // registration covers the OCCUPIED band — safe zone, limit line, marker
     // and readout — not the full rail out to 1536.
     registerRect('ltv:gauge', W * 0.10, ry - 104, W * 0.70 * 0.52, 184);
-    // the crossing event — on the RUN clock (fires once, at the fall)
-    if (phase2 >= 1) {
-      const t0 = 1600 + 900;
-      if (g.sceneT > t0 && g.sceneT < t0 + 700) {
-        impactRing(ctx, mx, ry + 15, g.sceneT, t0, 190, 1.7, PALETTE.down);
-      }
-      const ap = clamp01((g.sceneT - t0 - 200) / 520);
+    // the crossing event — VFX-ROUND-3 / UP-A: on SENTENCE 5's clock (the
+    // impact ring rides the spoken 42.9; the verdict chip lands on
+    // sentence 6, the line that names "a collateral problem").
+    if (SI === 5 && SO > 150 && SO < 850) {
+      impactRing(ctx, mx, ry + 15, SO, 150, 190, 1.7, PALETTE.down);
+    }
+    {
+      const ap = onsetP(6, 520, 200);
       if (ap > 0) {
         ctx.save();
         ctx.globalAlpha = ap;
         // SWEEP FIX (right-edge crossing + the room-rail band): centers like
         // every verdict chip and drops to y 150 — clear of the top
         // architecture band under every camera state.
-        qChip(ctx, 'A COLLATERAL PROBLEM', W * 0.42, 150, { tone: 'down', align: 'center', land: { t0: t0 + 200, t } });
+        qChip(ctx, 'A COLLATERAL PROBLEM', W * 0.42, 150, { tone: 'down', align: 'center', land: { t0: 0, t } });
         ctx.restore();
       }
     }
@@ -738,8 +784,10 @@ export function ltvMathScene(g: SceneCtx): void {
   // (S3 fix: was 32px inkSoft floating over the collateral counter's band —
   // now 34px/600 at the gauge's foot, clear of every other element)
   // F6: run clock — the footnote never re-fades at a group split.
+  // VFX-ROUND-3 / UP-A: the disclaimer lands on ITS OWN sentence (7,
+  // "Forty percent is an illustration…"), not a fixed 2.4s.
   {
-    const fp = phase2 >= 1 ? 0.95 : clamp01((rt - 2400) / 560);
+    const fp = onsetP(7, 560, 120) * 0.95;
     if (fp > 0) {
       ctx.save();
       ctx.globalAlpha = fp;
@@ -762,8 +810,20 @@ export function ltvMathScene(g: SceneCtx): void {
   // + the foreground parallax + the full 0.22 push stacked the feet band
   // 11px past the right bound): the station comes in 0.86W -> 0.835W — 34px
   // of margin at the worst stack; the marker-chase gesture is untouched.
+  // VFX-ROUND-5 / U-NEXT-1b (THE WINCE ON THE SPOKEN '42.9'): the word
+  // lands at s5-local ~2.16s (the true word onset under the render's own
+  // estimate model) — the presenter squints, knots his brows, dips his
+  // head and sets his weight back for ~700ms through 'percent', decaying
+  // over the next 500ms. Pure f(sentenceIndex, sentenceOnsetT).
+  const WINCE_AT = 2161;
+  const wince = g.sentenceIndex === 5 && g.sentenceOnsetT > WINCE_AT - 120
+    ? (g.sentenceOnsetT < WINCE_AT + 80 ? clamp01((g.sentenceOnsetT - (WINCE_AT - 120)) / 200)
+       : g.sentenceOnsetT < WINCE_AT + 700 ? 1
+       : Math.max(0, 1 - (g.sentenceOnsetT - WINCE_AT - 700) / 500))
+    : 0;
   sideHost(g, W * 0.835, {
     gesture: 'heroExplain', seed: 57, rig: 1.45, faceDir: 'left',
+    reaction: wince, reactionPose: 'wince',
     // UPGRADE-D (character interacts with the data): the pointAt rect used
     // to be the WHOLE gauge — the fingertip aimed at a fixed point in empty
     // air near the track's right end while the actual datum (the LTV
@@ -773,14 +833,11 @@ export function ltvMathScene(g: SceneCtx): void {
     // arm, head yaw and contact shadow chase the datum frame by frame.
     pointAt: { x: (W * 0.10 + W * 0.70 * ltv) - 28, y: H * 0.575 - 24, w: 56, h: 96, hand: 'point' },
     // UPGRADE-D completion — the head-yaw/gaze half of the same report line
-    // (the aim rect alone moved the IK target, but a 173px datum shift at
-    // ~900px from the presenter is sub-perceptual in the arm alone). The
-    // head yaw sweeps -7.7° -> -2.1° and the pupils lead it -0.62 -> -0.32
-    // as the marker travels 30% -> 42.9% — the gaze chases the datum on
-    // the same eased clock the marker itself moves on. Pure functions of
-    // phase2 (scrub-safe); opt-in sideHost params, so no other scene moves.
-    headYawChase: -0.55 + 0.40 * easeInOutCubic(phase2),
-    lookChase: -0.62 + 0.30 * easeInOutCubic(phase2),
+    // VFX-ROUND-3 / UP-A: the gaze now chases the marker when it actually
+    // TRAVELS (sentence 5 — the 30%→ 42.9% crossing), not the collateral
+    // fall two sentences earlier.
+    headYawChase: -0.55 + 0.40 * easeInOutCubic(ltvPhase),
+    lookChase: -0.62 + 0.30 * easeInOutCubic(ltvPhase),
   });
   registerHeroObject(g.s.sceneKey, 'ltv-math', W * 0.77, H * 0.62, W, H);
 }
@@ -1160,12 +1217,28 @@ export function stressTestScene(g: SceneCtx): void {
   const hx = W * 0.38, hy = H * 0.42;
   const hubP = clamp01((t - 150) / 640);
   const layers = ['JURISDICTION', 'CUSTODY', 'PROTECTION', 'LIQUIDITY'];
+  // VFX-ROUND-4 / F-06b + U-NEXT-2 (THE INCIDENTS RIDE THE NARRATION): the
+  // shocks used to fire on fixed stage cues (1.4s/2.4s/3.4s/4.4s) — the
+  // whole test resolved in the beat's first five seconds, then ~15s of a
+  // static diagram while four more sentences walked the incidents. Each
+  // incident now lands ON ITS OWN SENTENCE (s0 custodian, s1 expense
+  // currency, s2 markets, s3 coordinator), and 'SPENDING CURRENCY RISES'
+  // joins the VO's own words as 'EXPENSE CURRENCY RISES' ("the currency of
+  // your major future expenses appreciates"). The copper slab each
+  // incident stresses: CUSTODY / LIQUIDITY / JURISDICTION / the hub
+  // itself for the coordinator (the late-frame state the review verified:
+  // three stressed slabs + the hub under its own failure).
   const shockDefs = [
-    { label: 'CUSTODIAN OUT — 30 DAYS', at: 1400, ang: -0.6 },
-    { label: 'SPENDING CURRENCY RISES', at: 2400, ang: 0.5 },
-    { label: 'MARKETS FALL \u00b7 CALLS ARRIVE', at: 3400, ang: 2.2 },
-    { label: 'THE COORDINATOR IS OUT', at: 4400, ang: 2.9 },
+    { label: 'CUSTODIAN OUT — 30 DAYS', at: 0, ang: -0.6, slab: 1 },
+    { label: 'EXPENSE CURRENCY RISES', at: 1400, ang: 0.5, slab: 3 },
+    { label: 'MARKETS FALL \u00b7 CALLS ARRIVE', at: 2400, ang: 2.2, slab: 0 },
+    { label: 'THE COORDINATOR IS OUT', at: 3400, ang: 2.9, slab: -1 },
   ];
+  // sentence-keyed: incident i is LIVE from sentence i's onset
+  const shockLive = (i: number): number =>
+    g.sentenceIndex > i ? 1 : g.sentenceIndex === i ? clamp01((g.sentenceOnsetT - 80) / 480) : 0;
+  const shockAge = (i: number): number =>
+    g.sentenceIndex === i ? g.sentenceOnsetT : g.sentenceIndex > i ? 99999 : -1;
   // F-06 FLAW FIX ("the shock chips repeat the caption's words — 'markets
   // fall' appears twice"): the chips ARE the scene's on-screen list; the
   // karaoke pill now stands down for windows whose words they already
@@ -1238,12 +1311,17 @@ export function stressTestScene(g: SceneCtx): void {
         ctx.arc(tip[0], tip[1], 6, 0, Math.PI * 2);
         ctx.fill();
       }
-      // the slab
+      // the slab — VFX-ROUND-4 / F-06b: once an incident's sentence has
+      // landed, the slab it stresses carries a COPPER outline (risk
+      // register, per the film's own C1.5 law) instead of the resting
+      // champagne border
+      const stressedI = shockDefs.findIndex((S3) => S3.slab === i);
+      const copper = stressedI >= 0 ? shockLive(stressedI) : 0;
       ctx.fillStyle = rgba('#1B2A45', 0.92);
       roundRect(ctx, lx - 120, ly - 44, 240, 88, 12);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = copper > 0.5 ? rgba(PALETTE.downVivid, 0.9) : rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = copper > 0.5 ? 4 : 2.5;
       roundRect(ctx, lx - 120, ly - 44, 240, 88, 12);
       ctx.stroke();
       ctx.fillStyle = PALETTE.ink;
@@ -1258,11 +1336,11 @@ export function stressTestScene(g: SceneCtx): void {
     registerRect('stress:hub', hx - 140, hy - 140, 280, 280);
   }
 
-  // the shocks land — one at a time, copper rings + chips
+  // the shocks land — one per sentence, copper rings + chips + wires
   shockDefs.forEach((S2, i) => {
-    const age = t - S2.at;
+    const age = shockAge(i);
     if (age < 0) return;
-    const sp = clamp01(age / 620);
+    const sp = shockLive(i);
     const a = S2.ang;
     const sx = hx + Math.cos(a) * 300;
     const sy = hy + Math.sin(a) * 190;
@@ -1306,15 +1384,44 @@ export function stressTestScene(g: SceneCtx): void {
     // 'RISES' and 'DAYS' were clipped by the plate below). The pitch widens
     // to 114px: row1 513-609, row2 627-723 — 16px under the right slab,
     // 13px above the 736 register, no plate ever touches another.
-    const chipX = i % 2 === 0 ? 880 : 130;
-    const chipY = 513 + Math.floor(i / 2) * 114;
+    // VFX-ROUND-4 / F-06b (NO ORPHANS — EVERY INCIDENT WIRED INTO THE
+    // DIAGRAM): the 2×2 grid moves under the hub's flanks (rows 585/730)
+    // and each chip draws a dashed copper WIRE from its top edge into the
+    // GOVERNANCE hub's rim, terminal dot at the chip end — four incidents,
+    // four visible wires, the "all boxes wired, no orphans" clause the
+    // round-4 market panel demanded. The row-2 plates end at ~778 — under
+    // the caption band at rest and clear of the 1-row pill top (~864) under
+    // the breathing zoom's 1.15 end state.
+    const chipX = i % 2 === 0 ? 860 : 130;
+    const chipY = 585 + Math.floor(i / 2) * 145;
     ctx.save();
     ctx.globalAlpha = sp;
+    // the wire: hub rim -> chip top edge (dashed copper, terminal dot)
+    if (sp > 0.15) {
+      const wireEndX = i % 2 === 0
+        ? Math.max(chipX + 120, hx + 250)
+        : Math.min(chipX + 336, hx - 250);
+      const wireEndY = chipY - 42;
+      const dxw = wireEndX - hx, dyw = wireEndY - hy;
+      const len = Math.hypot(dxw, dyw) || 1;
+      const hubEdgeX = hx + (dxw / len) * 152;
+      const hubEdgeY = hy + (dyw / len) * 152;
+      ctx.strokeStyle = rgba(PALETTE.downVivid, 0.75);
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([9, 8]);
+      ctx.beginPath();
+      ctx.moveTo(hubEdgeX, hubEdgeY);
+      ctx.lineTo(wireEndX, wireEndY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = PALETTE.downVivid;
+      ctx.beginPath();
+      ctx.arc(wireEndX, wireEndY, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // C6.1/U7 FIX (market review — the shock chips were 26px on dim plates,
     // the chapter's smallest text): the synthesis diagram's annotations join
     // the 30px tier — the intellectual climax's labels read at the feed.
-    // SWEEP: the right column's maxW tightens 520 → 460 so the plates clear
-    // the presenter's hip band at the drift peak.
     qChip(ctx, S2.label, chipX, chipY, { tone: 'down', size: 30, maxW: i % 2 === 0 ? 520 : 456 });
     ctx.restore();
   });
@@ -1382,8 +1489,12 @@ export function exposureMapScene(g: SceneCtx): void {
   if (s.questions) {
     // ── THE FOUR QUESTIONS — held on screen, no decorative animation ──
     wrKicker(ctx, 'NOW ANSWER FOUR QUESTIONS', t);
+    // VFX-ROUND-4 / U-NEXT-2 (THE QUESTIONS WALK THE NARRATION): the four
+    // rows used to land in the beat's first 2.5s on fixed stage cues while
     FOUR_QUESTIONS.forEach((Q, i) => {
-      const qp = clamp01((t - 300 - i * 620) / 700);
+      const qp = g.sentenceIndex > i
+        ? 1
+        : g.sentenceIndex === i ? clamp01((g.sentenceOnsetT - 60) / 480) : 0;
       if (qp <= 0) return;
       // UP-4: the pitch tightens 0.145H → 0.128H and the stack starts higher
       // (0.185H → 0.165H). The old layout put Q4's wrapped second line at
@@ -1444,7 +1555,13 @@ export function exposureMapScene(g: SceneCtx): void {
       { text: 'A LIQUIDITY RESERVE — if it is pledged against the same portfolio that has fallen', strike: 'A LIQUIDITY RESERVE' },
     ];
     lines.forEach((L, i) => {
-      const lp = clamp01((t - 300 - i * 560) / 640);
+      // VFX-ROUND-5 / U-NEXT-2: card i lands ON its own strike sentence
+      // (s0 foreign account / s1 trust / s2 liquidity reserve) — the
+      // cascade builds as the narrator names each failure, not in the
+      // beat's first 1.5s
+      const lp = g.sentenceIndex > i
+        ? 1
+        : g.sentenceIndex === i ? clamp01((g.sentenceOnsetT - 80) / 520) : 0;
       if (lp <= 0) return;
       const ly = H * 0.20 + i * H * 0.165;
       ctx.save();
@@ -1479,9 +1596,19 @@ export function exposureMapScene(g: SceneCtx): void {
     // narration order (one per sentence) — the hand walks the cascade the
     // VO walks, the cards are the declared contact surface.
     const nuRects = lines.map((_, i) => ({ x: W * 0.09, y: H * 0.20 + i * H * 0.165, w: W * 0.66, h: H * 0.13, hand: 'point' as const }));
+    // VFX-ROUND-5 / U-NEXT-1c (THE HEAD-SHAKE ON EVERY STRIKE): each
+    // strike sentence opens with a 760ms NO-shake — the head sweeps
+    // ±12° at ~2.5Hz (inter-frame head displacement verified on a
+    // 12-frame strip at the strike onset), the presenter physically
+    // rejecting each 'not useful' arrangement as the narrator names it.
+    // Pure f(sentenceIndex, sentenceOnsetT, t) — scrub-safe.
+    const shakeW = g.sentenceOnsetT >= 60 && g.sentenceOnsetT <= 820
+      ? Math.sin(clamp01((g.sentenceOnsetT - 60) / 760) * Math.PI)
+      : 0;
     sideHost(g, W * 0.86, {
       gesture: 'serious', seed: 75, rig: 1.50, faceDir: 'left',
       datumList: nuRects,
+      headShake: shakeW,
     });
     registerHeroObject(g.s.sceneKey, 'not-useful', W * 0.66, H * 0.5, W, H);
     return;
@@ -1497,7 +1624,27 @@ export function exposureMapScene(g: SceneCtx): void {
   // the sheet compacts 0.545H -> 0.47H (rows re-pitch 62 -> 46) so the SAVE
   // band can move UP under 708 — the old band (792) sat inside the caption
   // pill's camera envelope (plated 35-48px deep on wide-caption frames).
-  const mx = W * 0.075, my = H * 0.165, mw = W * 0.53, mh = H * 0.47; // B-w4: sheet 0.175H → 0.165H — re-opens the save band under it (see the ribbon note)
+  // VFX-ROUND-3 / UP-B (THE SAVE MOMENT GROWS THE MAP): the save beat's
+  // phone-gate twin measured the checklist body at ~10px and the film's
+  // whole takeaway unreadable at feed scale — and the beat had NO visual
+  // event after 0.6s. At sentence 1 ("If you share it…") the sheet GROWS:
+  // width 0.53W → 0.66W, row type 34 → 40px, tick boxes 30 → 34 — the one
+  // object the narration tells the viewer to save becomes the frame's
+  // largest, most readable object at the exact moment it is named. Pure
+  // lerp of one eased k; every layout coordinate derives from it.
+  const growK = s.saveCard ? 0 : (() => {
+    const SI2 = g.sentenceIndex, SO2 = g.sentenceOnsetT;
+    return SI2 > 1 ? 1 : SI2 === 1 ? easeInOutSine(clamp01((SO2 - 150) / 700)) : 0;
+  })();
+  const mx = W * 0.075, my = H * 0.165;
+  const mw = W * (0.53 + 0.13 * growK), mh = H * 0.47;
+  const rowFont = Math.round(LABEL_FLOOR + 6 * growK);
+  // the row band lifts slightly as it grows so the (bottom-anchored, up to
+  // 3-row) combined-stress footer keeps its air: rows end 546 → ~567 vs
+  // the footer's worst top line at 570 at the grown register.
+  const rowStart = my + 118 - 8 * growK;
+  const rowPitch = 46 + 5 * growK;
+  const boxSize = 30 + 4 * growK;
   const mp = clamp01((t - 220) / 760);
   if (mp > 0) {
     ctx.save();
@@ -1532,24 +1679,32 @@ export function exposureMapScene(g: SceneCtx): void {
     MAP_ROWS.forEach((R, i) => {
       const rp = clamp01((t - 500 - i * 165) / 560);
       if (rp <= 0) return;
-      const ry = my + 118 + i * 46;
+      const ry = rowStart + i * rowPitch;
       ctx.globalAlpha = mp * rp;
       // the checkbox
       ctx.strokeStyle = '#3E4E70';
       ctx.lineWidth = 2.5;
-      roundRect(ctx, mx + 38, ry - 14, 30, 30, 6);
+      roundRect(ctx, mx + 38, ry - boxSize / 2, boxSize, boxSize, 6);
       ctx.stroke();
       // the row text
       // UP-4: the repeated 'List:' prefix read as a typo on every row
       // ('List:custodians…'). The worksheet intent survives in the title;
       // rows are clean.
       ctx.fillStyle = '#26324B';
-      // review fix: rows at the LABEL floor — at 38px the longest row
-      // ('unfunded commitments and expected distributions') clipped at
-      // the paper edge
-      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+      // VFX-ROUND-5 / F-18 + U-NEXT-3 (THE ROWS STAY ON THE PAPER): the
+      // 38px label floor made the longest row ('unfunded commitments and
+      // expected distributions') run ~57px PAST the paper's right edge
+      // — into the mini column's air. Each row now shrink-fits the
+      // sheet's own interior (floor 30, the chip tier) before it draws,
+      // so no row can leave the paper and none can touch the column.
+      let rowF = rowFont;
+      ctx.font = `600 ${rowF}px ${FONT_UI}`;
+      while (ctx.measureText(R).width > mw - 130 && rowF > 30) {
+        rowF -= 2;
+        ctx.font = `600 ${rowF}px ${FONT_UI}`;
+      }
       ctx.textAlign = 'left';
-      ctx.fillText(R, mx + 88, ry + 1);
+      ctx.fillText(R, mx + 38 + boxSize + 20, ry + 1);
       registerText(`map:row${i}`, mx + 30, ry - 22, mw - 60, 44);
     });
     // the combined scenario footer on the sheet — anchored to the sheet's
@@ -1600,7 +1755,14 @@ export function exposureMapScene(g: SceneCtx): void {
   // non-save stagings where the VO builds the framework.
   const miniP = s.saveCard ? 0 : clamp01((t - 1000) / 760);
   if (miniP > 0) {
-    const dx = W * 0.615, dy = H * 0.15, dw = W * 0.155; // review fix 3: the column rides higher — the approach arm passes under with clearance
+    // VFX-ROUND-5 / F-18 (THE FINAL LAYOUT REFINEMENT, part 1): the column
+    // shifts right and narrows (0.615W/0.155W — 0.63W/0.145W) — measured
+    // air: the sheet's last row and the COMBINED STRESS footer both keep
+    // 46px+ of clear space to the column at every camera state (the old
+    // column left the footer 10px {EMD} the panel read the GOVERNANCE plate
+    // clipping 'MOVES'), and the column's right edge keeps 48px+ clear of
+    // the presenter's hip band.
+    const dx = W * 0.63, dy = H * 0.15, dw = W * 0.145;
     ctx.save();
     ctx.globalAlpha = miniP;
     const minis = ['JURISDICTION & CURRENCY', 'CUSTODY & COUNTERPARTIES', 'LEGAL PROTECTION', 'LIQUIDITY'];
@@ -1725,8 +1887,8 @@ export function exposureMapScene(g: SceneCtx): void {
   sideHost(g, W * 0.84, {
     gesture: s.saveCard ? 'pointL' : 'present', seed: 78, rig: 1.45, faceDir: 'left', // UP-7: 0.86 cropped the figure at the frame edge under the exit camera
     contact: s.saveCard
-      ? { x: W * 0.075 + W * 0.53 + 14, y: H * 0.165 + H * 0.24, hand: 'point' }
-      : { x: W * 0.615 + W * 0.155 + 12, y: H * 0.15 + 88 + 41, hand: 'point' },
+      ? { x: mx + mw + 14, y: H * 0.165 + H * 0.24, hand: 'point' } // UP-B: tracks the GROWN sheet edge
+      : undefined, // VFX-ROUND-5 / F-18: on the map staging the column sits directly between the host and the sheet — every reach crossed a pill (the round-4 panel: the fingertip ON the LIQUIDITY pill). The presenter PRESENTS from clear air instead; only the save variant keeps its sheet-edge touch.
   });
   registerHeroObject(g.s.sceneKey, 'exposure-map', mw, mh, W, H);
 }

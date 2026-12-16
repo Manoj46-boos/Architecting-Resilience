@@ -449,7 +449,16 @@ function cameraV2(
     // UP-8: the release keys to the RUN clock — one continuous push across
     // the 12s-cap re-splits (the group clock re-ran the dolly inside one
     // beat: 0.94 → 1.21 → snap 0.98 → 1.15, the whipsaw on the payoff).
-    const rel = easeInOutSine(clamp01((runT - 500) / Math.max(1, runDur - 500)));
+    // VFX-ROUND-3 / UP-C (THE HOOK'S DOLLY LANDS IN THE FIRST 4s): the
+    // cold-open statement released its push across the whole 16s run —
+    // sub-pixel per frame, probed as "slow drift", and the hook read as a
+    // static title card after ~2s (the frame-for-frame strip: samples 4-6
+    // near-identical). The opening beat's dolly now completes inside 3.7s —
+    // the same certified end amplitude, a readable arrival. Same max
+    // scale, so every guard envelope holds.
+    const isHook = sceneKey === 'c1-distinction';
+    const relWindow = isHook ? 3200 : Math.max(1, runDur - 500);
+    const rel = easeInOutSine(clamp01((runT - 500) / relWindow));
     camScale = 0.94 + (AMP.bigTextDolly + 0.04) * rel;
   } else {
     const target = sceneType === 'bigText' ? AMP.bigTextDolly : isComparison ? -0.036 : AMP.scenePush;

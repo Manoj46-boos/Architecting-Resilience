@@ -225,6 +225,10 @@ export const POSES: Record<string, Pose> = {
   // the far dilates to 1.3, and the slouch drops the full 8px: the
   // silhouette emotion must survive compression, and these are the terms
   // that do.
+  // VFX-ROUND-5 / U-NEXT-1b: the wince — eyes pinched (squint), brows
+  // knotted, head dipped, weight back: the pain face for numbers that
+  // hurt. The crossing's own expression, blended by the scene's envelope.
+  wince: { ...base(), lean: -7, headTilt: 9, rootY: 3, lAU: -30, lAL: -44, rAU: 22, rAL: -14, browAngle: 24, browRaise: 0, smile: 0.02, eyeL: 0.18, eyeR: 0.18, pelvisTilt: -4, shoulderDrop: 6 },
   wry: { ...base(), lean: 5, headTilt: 7, lAU: -16, lAL: -12, rAU: 38, rAL: 96, lLU: -8, rLU: 9, rLL: 5, browRaise: 0.62, browAngle: -10, smile: 0.45, pelvisTilt: 3.2, shoulderTilt: -2.6, eyeL: 0.3, eyeR: 1.3, shoulderDrop: 8 },
   // ── 100-JUDGE PANEL / Phase 2 item 3 — A SIT-AND-RISE FOR THE MOOD
   // CHAPTERS (report §6 Phase 2, p.14): "One new pose pair (sitBack on

@@ -240,29 +240,50 @@ export function productLayersScene(g: SceneCtx): void {
     registerRect('prod:balance', bx, by, bw, bh);
   }
 
-  // the legal layers fan out — U8: the stagger tightens 520/700 -> 260/350
-  // so all three layers are live by ~1.7s (the beat's question is the hook)
+  // the legal layers fan out — VFX-ROUND-4 / U-NEXT-2 (THE NARRATION OWNS
+  // THE FAN): all three cards used to land inside the beat's first 1.7s on
+  // fixed stage cues, then ~14s of static while three more sentences walked
+  // the products. Each card now lands ON ITS OWN SENTENCE (s1 "a structured
+  // note…" / s2 "a derivative…" / s3 "a securities-based loan…") —
+  // the fan builds as the narrator names each product (the premium
+  // data-explainer grammar: the number lands as the narrator names it).
   const layers = [
     { name: 'STRUCTURED NOTE', body: 'can contain a claim on its issuer', tone: 'down', dy: 0 },
     { name: 'DERIVATIVE', body: 'contractual and collateral exposures', tone: 'gold', dy: 1 },
     { name: 'SECURITIES-BASED LOAN', body: 'pledged collateral can be used under its terms', tone: 'down', dy: 2 },
   ];
   layers.forEach((L, i) => {
-    const lp = clamp01((t - 1100 - i * 260) / 350);
+    // F-17 / NEXT-2: sentence-keyed — card i lands on sentence i+1, a fast
+    // 380ms pop AT the onset (the evidence frame at the onset+0.45s must
+    // already read the card + its wire + the terminal dot)
+    const lp = g.sentenceIndex > i + 1
+      ? 1
+      : g.sentenceIndex === i + 1 ? clamp01((g.sentenceOnsetT - 40) / 380) : 0;
     if (lp <= 0) return;
     const lx = W * 0.415, ly = H * 0.175 + i * H * 0.165, lw = W * 0.39, lh = H * 0.135;
     ctx.save();
     ctx.globalAlpha = lp;
     ctx.translate((1 - easeOutBack(lp)) * 70, 0);
-    // connector from the balance card
-    ctx.strokeStyle = rgba(PALETTE.downVivid, 0.5);
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([7, 9]);
+    // connector from the balance card — F-17 (ALL THREE CARDS WIRED, no
+    // orphans): the dashed copper wire draws AHEAD of its card (a 160ms
+    // lead on the same eased clock) and ends in a solid copper TERMINAL
+    // DOT just left of the card's edge — every product visibly hangs off
+    // the one balance the narration opened with.
+    const wp = clamp01(lp + 0.22);
+    ctx.strokeStyle = rgba(PALETTE.downVivid, 0.62);
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 8]);
     ctx.beginPath();
     ctx.moveTo(bx + bw, by + bh / 2);
-    ctx.bezierCurveTo(lx - 130, by + bh / 2, lx - 130, ly + lh / 2, lx, ly + lh / 2);
+    ctx.bezierCurveTo(lx - 130, by + bh / 2, lx - 130, ly + lh / 2, lx - 14, ly + lh / 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (wp >= 1) {
+      ctx.fillStyle = PALETTE.downVivid;
+      ctx.beginPath();
+      ctx.arc(lx - 14, ly + lh / 2, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     card(ctx, lx, ly, lw, lh, { r: 16, tint: L.tone === 'down' ? PALETTE.down : PALETTE.gold });
     ctx.fillStyle = L.tone === 'down' ? PALETTE.down : PALETTE.goldDeep;
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
@@ -311,13 +332,20 @@ export function productLayersScene(g: SceneCtx): void {
   // viewer already reads the account, and the caption band never sees it.
   qChip(ctx, 'ONE BALANCE — SEVERAL DIFFERENT LEGAL RISKS', W * 0.075 + 56, 500, { tone: 'down', maxW: 560, land: { t0: 1000, t } });
 
+  // VFX-ROUND-5 / F-17: the station widens 0.875W -> 0.90W — at 0.875W the
+  // honest point's 95%-span target (station − 163px = 1517) still fell
+  // 29px INSIDE the DERIVATIVE card's right edge (1546); at 0.90W the
+  // fingertip stops at 1565, ~19px of clear air right of the fan.
+  // VFX-ROUND-5 / F-17 (THE EDGE LAW RESTORED): the 0.90W station + the
+  // 90px-shrunk datums pushed the degraded honest point DEEPER into the
+  // fan (the measured fingertip ~100px INSIDE the DERIVATIVE card's
+  // edge). The round-5 evidence state is the U1c edge law itself:
+  // full-width datum rects at the 0.875W station — the fingertip LANDS
+  // ON the datum's near border (the card's right edge +10px, the
+  // certified contact grammar; the touched plates are declared contacts)
+  // and never inside any card's body text.
   sideHost(g, W * 0.875, {
     gesture: 'pointL', seed: 27, rig: 1.45, faceDir: 'left',
-    // U4: the balance card + the three legal layers in narration order —
-    // the hand walks the fan as the sentences name the risks (the old
-    // single pointAt parked the hand on the fan's near edge all beat).
-    // SWEEP: the station widens 0.855 → 0.875W so the hip band clears the
-    // layer cards' right edge; the touched plates are declared contacts.
     datumList: [
       { x: W * 0.075, y: H * 0.21, w: W * 0.30, h: H * 0.42, hand: 'point' },
       { x: W * 0.415, y: H * 0.175 + 0 * H * 0.165, w: W * 0.39, h: H * 0.135, hand: 'point' },
@@ -325,8 +353,7 @@ export function productLayersScene(g: SceneCtx): void {
       { x: W * 0.415, y: H * 0.175 + 2 * H * 0.165, w: W * 0.39, h: H * 0.135, hand: 'point' },
     ],
   });
-  declareHostContact('prod:balance', 'prod:layer0', 'prod:layer1', 'prod:layer2',
-    'card@144,227', 'card@797,189', 'card@797,367', 'card@797,545');
+  declareHostContact('prod:balance', 'prod:layer0', 'prod:layer1', 'prod:layer2');
   registerHeroObject(g.s.sceneKey, 'product-layers', W * 0.46, H * 0.5, W, H);
 }
 
@@ -396,22 +423,28 @@ export function at1TimelineScene(g: SceneCtx): void {
     }
     ctx.restore();
   }
+  // VFX-ROUND-4/5 / F-13 + U-NEXT-2 (THE CARDS RIDE THE SPOKEN DATES): all
+  // three cards used to pop inside the beat's first 2.7s on fixed stage
+  // cues while the narration walked the timeline for 19s. Each card now
+  // lands ON ITS OWN SPOKEN WORD (the true word onsets under the render's
+  // own estimate model, beat clock): the March card on 'March' (4.66s),
+  // the October card on 'October' (11.11s) and the appeal card on 'appeal'
+  // (17.63s). The overturn itself lands at 'overturned' (13.11s) with the
+  // held shock take + the October node's event ring (U-NEXT-1a below).
   const events = [
     {
       x: 0.18, when: 'MARCH 2023', what: 'FINMA orders the write-down',
-      note: 'contractual provisions \u00b7 emergency legislation', tone: 'down', t0: 1100,
+      note: 'contractual provisions \u00b7 emergency legislation', tone: 'down', t0: 4659,
     },
     {
       x: 0.52, when: 'OCTOBER 2025', what: 'Swiss court overturns the order',
-      note: 'a partial decision \u2014 not a final outcome', tone: 'up', t0: 1800,
+      note: 'a partial decision \u2014 not a final outcome', tone: 'up', t0: 11107,
     },
     {
-      // U1.4 (market review B3 — CHRONOLOGY): the appeal popped at t0 1800,
-      // 300ms BEFORE the overturn it follows (t0 2100) — the timeline read
-      // back-to-front in the beat that teaches the sequence. Pop order now
-      // equals chronology: write-down -> overturn -> appeal.
+      // U1.4 (market review B3 — CHRONOLOGY): pop order equals the
+      // spoken chronology: write-down -> overturn -> appeal.
       x: 0.80, when: 'THE APPEAL', what: 'FINMA says it will appeal',
-      note: 'the legal dispute continued', tone: 'gold', t0: 2100, pending: true,
+      note: 'the legal dispute continued', tone: 'gold', t0: 17633, pending: true,
     },
   ];
   events.forEach((E, i) => {
@@ -442,6 +475,18 @@ export function at1TimelineScene(g: SceneCtx): void {
       ctx.beginPath();
       ctx.arc(ex, tlY, 6 * pop, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // VFX-ROUND-4 / F-13 (COMPACT DATE TAGS on the axis): the node carries
+    // its own date under the spine so the chronology reads on the axis
+    // itself, not only on the cards
+    // node 0's tag rides BELOW the spine (nothing under it); node 1's tag
+    // rides ABOVE (the October below-card owns the band under the spine)
+    if (i === 0 || i === 1) {
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      ctx.font = `700 30px ${FONT_UI}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(i === 0 ? 'MAR 2023' : 'OCT 2025', ex, tlY + (i === 0 ? 26 : -58));
     }
     // the stem + card (alternating above/below) — review fix 2: cards grow
     // to 480 wide / 240 (above) & 180 (below); the WHAT and NOTE each own
@@ -483,6 +528,18 @@ export function at1TimelineScene(g: SceneCtx): void {
     registerRect(`at1:ev${i}`, cx2, cardY, cw, chh);
     if (i === 1 && t > E.t0 && t < E.t0 + 300) impactRing(ctx, ex, tlY, t, E.t0, 140, 1.6, tn);
   });
+  // VFX-ROUND-5 / U-NEXT-1a (THE OVERTURN'S OWN EVENT): at the spoken word
+  // 'overturned' (beat clock 13106 — the true word onset), the October
+  // node takes a SECOND, bigger impact ring — the timeline's one
+  // cross-out moment gets the film's impact grammar, on the same clock the
+  // held shock take below fires on.
+  {
+    const OVERTURN_AT = 13106;
+    if (t > OVERTURN_AT && t < OVERTURN_AT + 760) {
+      const exOct = tlX0 + (tlX1 - tlX0) * events[1].x;
+      impactRing(ctx, exOct, tlY, t, OVERTURN_AT, 200, 1.9, PALETTE.downVivid);
+    }
+  }
 
   // the standing caveat — U8: 3600 -> 1600. SWEEP (the rail band): the
   // shortened 2-row form owns the free top-LEFT band beside the certificate
@@ -530,8 +587,21 @@ export function at1TimelineScene(g: SceneCtx): void {
   // bound and the appeal card at every camera state; the REACTIONS twist
   // window (face close-up + lean-in + the scarf-grab take) rides the same
   // staging.
+  // VFX-ROUND-5 / U-NEXT-1a (THE HELD SHOCK TAKE ON 'OVERTURNED'): the
+  // presenter receives the twist ON the spoken word — a 320ms rise into
+  // the POSES.shock recoil (brows up, eyes wide, weight back), HELD through
+  // the sentence's remainder (the market panel's ask: 'a held shock take
+  // fires ON the overturn word as the ring fires'), decaying 800ms after.
+  // Pure f(beat clock) — scrub-safe.
+  const OVERTURN_AT = 13106;
+  const shockTake = t < OVERTURN_AT
+    ? 0
+    : t < OVERTURN_AT + 320 ? clamp01((t - OVERTURN_AT) / 320)
+    : t < OVERTURN_AT + 2400 ? 1
+    : Math.max(0, 1 - (t - OVERTURN_AT - 2400) / 800);
   sideHost(g, W * 0.85, {
     gesture: 'pointL', seed: 30, rig: 1.70, faceDir: 'left',
+    reaction: shockTake, reactionPose: 'shock',
     pointAt: { x: tlX0, y: tlY - 90, w: tlX1 - tlX0, h: 180, hand: 'point', touch: true },
   });
   registerHeroObject(g.s.sceneKey, 'at1-timeline', tlX1 - tlX0, H * 0.5, W, H);
@@ -542,19 +612,27 @@ export function at1TimelineScene(g: SceneCtx): void {
 const CONTROLS = [
   {
     n: '01', head: 'MAP CONCENTRATIONS',
-    body: 'by legal institution — not by brand. Two accounts may still depend on the same custodian or banking group.',
+    // VFX-ROUND-3 / UP-A2: card bodies tightened to fit the plate without
+    // the ellipsis amputation the full-frame read caught on cards 01/04
+    // ("depend on the same custodian…" / "execute during a…"). The VO
+    // carries the full sentence; the card is the label.
+    body: 'by legal institution, not brand — two accounts can share one banking group.',
+    sent: 1,
   },
   {
     n: '02', head: 'DISTINGUISH THE CLAIMS',
-    body: 'deposits \u00b7 custodied securities \u00b7 fund interests \u00b7 unsecured contractual claims.',
+    body: 'deposits · custodied securities · fund interests · unsecured contractual claims.',
+    sent: 3,
   },
   {
     n: '03', head: 'READ THE PROVISIONS',
-    body: 'collateral \u00b7 rehypothecation \u00b7 settlement \u00b7 withdrawal — before you need them.',
+    body: 'collateral · rehypothecation · settlement · withdrawal — before you need them.',
+    sent: 4,
   },
   {
     n: '04', head: 'MAKE THE BACKUP REAL',
-    body: 'a second custodian that cannot receive assets, authenticate people or execute during a disruption is not a backup.',
+    body: 'cannot receive assets, authenticate people or execute during a disruption — not a backup.',
+    sent: 5,
   },
 ];
 
@@ -585,9 +663,19 @@ export function controlChecklistScene(g: SceneCtx): void {
   // bounds at the worst certified camera stack.
   const cw = W * 0.32, chh = Math.round(H * 0.2222); // 240
   const ctrlRects: Array<{ x: number; y: number; w: number; h: number }> = [];
+  // VFX-ROUND-3 / UP-A2 (THE NARRATION OWNS THE CHECKLIST): all four cards
+  // and their checks used to land inside the beat's first 1.7s — then ~38s
+  // of a fully static grid while eight sentences walked the controls (the
+  // repo's own novelty audit passed because the karaoke pill moved). Each
+  // card now lands ON the sentence that introduces it ("First, map…",
+  // "Second, distinguish…", "Third, understand…", "And fourth, make…") and
+  // its check stamps ~1.1s later — a checklist that visibly TICKS as the
+  // narrator completes each item.
+  const SI = g.sentenceIndex;
+  const SO = g.sentenceOnsetT;
   CONTROLS.forEach((C, i) => {
     const col = i % 2, row = Math.floor(i / 2);
-    const cp = clamp01((t - 120 - i * 210) / 560);
+    const cp = SI > C.sent ? 1 : SI === C.sent ? clamp01((SO - 60) / 560) : 0;
     if (cp <= 0) return;
     const cx = W * 0.095 + col * (cw + W * 0.03);
     const cy = H * 0.145 + row * (chh + H * 0.03);
@@ -603,15 +691,41 @@ export function controlChecklistScene(g: SceneCtx): void {
     ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
     ctx.lineWidth = 2.5;
     ctx.stroke();
+    // the checkmark — VFX-ROUND-3 / UP-A2: the green check used to stamp the
+    // card's top-right corner ON the title glyphs ("PROVISIONS✓", "RE|AL"
+    // — the full-frame read caught it on cards 03/04). It now stamps OVER
+    // THE MEDALLION: the number fades, the check replaces it — "item
+    // completed" with zero contact risk by construction, and the title
+    // band owns its whole width.
+    const kp = SI > C.sent ? 1 : SI === C.sent ? clamp01((SO - 1100) / 360) : 0;
     ctx.fillStyle = PALETTE.goldDisplay;
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_DISPLAY}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.save();
+    ctx.globalAlpha = cp * (1 - 0.72 * kp);
     ctx.fillText(C.n, cx + 62, cy + 63);
+    ctx.restore();
+    if (kp > 0) {
+      ctx.globalAlpha = cp * kp;
+      const pop = easeOutBack(kp);
+      ctx.strokeStyle = PALETTE.upVivid;
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const kx = cx + 62, ky = cy + 62;
+      ctx.beginPath();
+      ctx.moveTo(kx - 17 * pop, ky + 3);
+      ctx.lineTo(kx - 5 * pop, ky + 14 * pop);
+      ctx.lineTo(kx + 19 * pop, ky - 13 * pop);
+      ctx.stroke();
+      ctx.globalAlpha = cp;
+    }
     // the head
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
     ctx.fillText(C.head, cx + 124, cy + 46);
     // the body — F-08 FIX (VFX review: card 04's five wrapped rows ran
     // past the 240px plate — 'is not a backup.' spilled below the border):
@@ -623,38 +737,24 @@ export function controlChecklistScene(g: SceneCtx): void {
     // weight, shrink floor 30 (never 28), same auto-fit law.
     ctx.fillStyle = PALETTE.ink;
     const body2 = C.body.charAt(0).toUpperCase() + C.body.slice(1);
+    // VFX-ROUND-3 / UP-A2: the body band widens to the plate's full width
+    // (the medallion owns only the head row now) — more characters per row
+    // before any shrink, so the ellipsis amputation retires for every card.
     let bodySize = LABEL_FLOOR;
     let bodyPitch = 38;
-    let bl = wrapText(ctx, body2, cw - 140, bodySize, 600);
-    while ((bl.length * (bodySize + 4) > chh - 96 - 22) && bodySize > 30) {
+    let bl = wrapText(ctx, body2, cw - 84, bodySize, 600);
+    while ((bl.length * (bodySize + 4) > chh - 104 - 16) && bodySize > 30) {
       bodySize -= 2;
-      bl = wrapText(ctx, body2, cw - 140, bodySize, 600);
+      bl = wrapText(ctx, body2, cw - 84, bodySize, 600);
     }
     bodyPitch = bodySize + 4;
-    const maxRows = Math.max(2, Math.floor((chh - 96 - 22) / bodyPitch));
+    const maxRows = Math.max(2, Math.floor((chh - 104 - 16) / bodyPitch));
     if (bl.length > maxRows) {
       bl = bl.slice(0, maxRows);
       bl[bl.length - 1] = bl[bl.length - 1].replace(/[.,;:—-]*\s*$/, '…');
     }
     ctx.font = `600 ${bodySize}px ${FONT_UI}`;
-    bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 124, cy + 96 + li * bodyPitch));
-    // the checkmark lands — C3.4 (market review — the checkmark sat inside
-    // the body-wrap band and could plate the last wrapped line): it stamps
-    // the card's TOP-RIGHT corner beside the head, where no body copy wraps.
-    const kp = clamp01((t - 1200 - i * 160) / 360);
-    if (kp > 0) {
-      ctx.globalAlpha = cp * kp;
-      const kx = cx + cw - 52, ky = cy + 44;
-      const pop = easeOutBack(kp);
-      ctx.strokeStyle = PALETTE.upVivid;
-      ctx.lineWidth = 7;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(kx - 16 * pop, ky);
-      ctx.lineTo(kx - 5 * pop, ky + 12 * pop);
-      ctx.lineTo(kx + 18 * pop, ky - 14 * pop);
-      ctx.stroke();
-    }
+    bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 42, cy + 104 + li * bodyPitch));
     ctx.restore();
     registerRect(`ctrl:${i}`, cx, cy, cw, chh);
     ctrlRects.push({ x: cx, y: cy, w: cw, h: chh });

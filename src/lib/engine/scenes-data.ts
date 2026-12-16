@@ -3994,11 +3994,13 @@ export function statCardsScene(g: SceneCtx): void {
     if (cp2 <= 0) return;
     const ct = TONE(c.tone || 'up');
     const cx2 = 200 + i * (hw / 2 + 20); // S5 fix: the pair stops crowding
-    // RENDER-GATE ITERATION (the real-TTS dense guard caught a 0.8px hair-graze
-    // of the chip row against the pill envelope on 370 wide-caption frames):
-    // the row lifts 14px into the hero card's own shadow band — ≥104px of air
-    // under the 1-row caption band at every certified camera state.
-    const cy2 = hy0 + hh - 8;
+    // VFX-ROUND-4 / F-12 (THE BADGES OWN THEIR OWN BAND): the row rode at
+    // hy0+hh-8 — its top 8px INSIDE the hero plate, the read the
+    // round-4 panel caught ('badges straddling the hero card's bottom
+    // border'). The row now drops 18px BELOW the hero's bottom edge —
+    // a visible 15-20px gap at rest, ≥104px of air under the 1-row caption
+    // band at every certified camera state.
+    const cy2 = hy0 + hh + 18;
     ctx.save();
     ctx.globalAlpha = cp2;
     registerRect(`statCards:chip${i}`, cx2, cy2, hw / 2 - 40, 78);
@@ -4043,10 +4045,13 @@ export function statCardsScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.fillStyle =
       valuePlane === 'room' ? PALETTE.ink : ct.main;
-    // U4: the demoted numerals count on the chip's own landing clock
+    // U4 + VFX-ROUND-4 / F-23: the demoted numerals count ONLY once the
+    // pill itself is fully opaque (the count window opens at cp2's end) {EMD}
+    // a half-transparent pill mid-count read as a rendering artifact on
+    // the held frames
     const parsedChip = parseNumericLabel(String(c.big));
     const chipTxt = parsedChip
-      ? countUp(1500 + i * 550, 700, t, 0, parsedChip.value, (v) => formatNumericLabel(parsedChip, v))
+      ? countUp(1500 + i * 550 + 700, 900, t, 0, parsedChip.value, (v) => formatNumericLabel(parsedChip, v))
       : String(c.big);
     const bw = ctx.measureText(chipTxt).width;
     ctx.fillText(chipTxt, cx2 + 34, cy2 + 58);

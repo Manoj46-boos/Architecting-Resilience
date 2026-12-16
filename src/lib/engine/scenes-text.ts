@@ -30,8 +30,123 @@ function bg(g: SceneCtx, strength = 0.72, furniture = true): void {
 }
 
 // ── bigText: the hard cut ────────────────────────────────────────────────────
+// VFX-ROUND-4 / U-NEXT-4 — THE VAULT DOOR PROP (the cold open's 0-2s motion
+// beat): the hook opened on a static title card that decayed after ~2s (the
+// round-3 frame-for-frame strip: samples 4-6 near-identical). The cold-open
+// window now carries the film's own thesis as a MOTION BEAT — a reserve
+// vault door (navy plate, gold riveted border, four-spoke wheel, keyhole
+// escutcheon) that the presenter CRANKS open before the statement lands.
+// Benchmark: Ray Dalio's "How The Economic Machine Works" cold-open — a
+// physical mechanism the narrator operates, not a card he stands beside.
+function drawVaultDoor(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  wDoor: number,
+  hDoor: number,
+  wheelAngle: number,
+  alpha: number,
+): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // the wall recess the door sits in — one hairline frame + a whisper fill
+  ctx.fillStyle = 'rgba(20, 32, 52, 0.42)';
+  roundRect(ctx, cx - wDoor / 2 - 46, cy - hDoor / 2 - 40, wDoor + 92, hDoor + 80, 26);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(148, 170, 196, 0.22)';
+  ctx.lineWidth = 3;
+  roundRect(ctx, cx - wDoor / 2 - 46, cy - hDoor / 2 - 40, wDoor + 92, hDoor + 80, 26);
+  ctx.stroke();
+  // the door plate
+  ctx.fillStyle = '#16233B';
+  roundRect(ctx, cx - wDoor / 2, cy - hDoor / 2, wDoor, hDoor, 22);
+  ctx.fill();
+  // the gold riveted border
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 11;
+  roundRect(ctx, cx - wDoor / 2, cy - hDoor / 2, wDoor, hDoor, 22);
+  ctx.stroke();
+  // eight rivets — corners + edge midpoints
+  ctx.fillStyle = PALETTE.goldDisplay;
+  for (const [rx, ry] of [
+    [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1],
+  ]) {
+    const px = cx + rx * (wDoor / 2 - 26) + (rx === 0 ? 0 : 0);
+    const py = cy + ry * (hDoor / 2 - 26);
+    ctx.beginPath();
+    ctx.arc(px, py, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // the four-spoke wheel (rotates with wheelAngle)
+  const wy = cy - hDoor * 0.14;
+  const r = wDoor * 0.185;
+  ctx.save();
+  ctx.translate(cx, wy);
+  ctx.rotate(wheelAngle);
+  ctx.strokeStyle = '#93A9BD';
+  ctx.lineWidth = 13;
+  ctx.lineCap = 'round';
+  // the ring
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+  // four spokes
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * -r * 0.82, Math.sin(a) * -r * 0.82);
+    ctx.lineTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82);
+    ctx.stroke();
+  }
+  // the hub
+  ctx.fillStyle = '#B8C9D8';
+  ctx.beginPath();
+  ctx.arc(0, 0, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 15, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  // the keyhole escutcheon below the wheel
+  const ky = cy + hDoor * 0.24;
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 6;
+  roundRect(ctx, cx - 58, ky - 78, 116, 156, 16);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(10, 16, 28, 0.85)';
+  roundRect(ctx, cx - 58, ky - 78, 116, 156, 16);
+  ctx.fill();
+  ctx.fillStyle = '#0A101C';
+  // the teardrop keyhole
+  ctx.beginPath();
+  ctx.arc(cx, ky - 22, 20, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(cx - 11, ky - 8);
+  ctx.lineTo(cx + 11, ky - 8);
+  ctx.lineTo(cx + 5, ky + 44);
+  ctx.lineTo(cx - 5, ky + 44);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 export function bigTextScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
+  // VFX-ROUND-4 / U-NEXT-4 — THE COLD OPEN RUNS A VAULT PRE-ROLL: the hook
+  // (c1-distinction staging) now spends its first ~2.05s on the reserve
+  // vault — the door lands, the presenter cranks the wheel, and the vault
+  // dissolves INTO the OWNED ≠ ACCESSIBLE slam (statement lands ~2.05s,
+  // complete by ~2.4s). The film's length is untouched: the vault lives
+  // INSIDE the existing cold-open window (beat #0, 0-6s) and every later
+  // statement beat keeps its own timing (sT === g.stageT when not the
+  // hook). Pure (sceneKey, stageT) — scrub-safe.
+  const hookSk = String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? '');
+  const isHook = hookSk === 'c1-distinction';
+  const HOOK_STMT_AT = 2050; // the statement's new landing (ms, staging clock)
+  const sT = isHook ? g.stageT - HOOK_STMT_AT : g.stageT;
   paintBg(ctx, W, H, t, g.chapterTone);
   // P1-2 (report §12.2): the hard cut lands in a ROOM, not on a lightbox —
   // the 118px statement reads louder against a tinted field than against
@@ -64,10 +179,72 @@ export function bigTextScene(g: SceneCtx): void {
   // HERO.shakePx — 2.3x the ambient 6px reveal tick. Quiet scenes boil at
   // 0.8px; the slam flinches at 14px. Contrast, by measurement.
   {
-    const shake = microShake(t, 340, HERO.shakePx);
+    // VFX-ROUND-4 / U-NEXT-4: on the hook the slam's micro-shake fires at
+    // the VAULT-RELEASED statement (sT 340 = stageT 2390); every other
+    // statement beat keeps the original beat-340 shake.
+    const shake = microShake(isHook ? sT : t, 340, HERO.shakePx);
     if (shake.dx !== 0 || shake.dy !== 0) ctx.translate(shake.dx, shake.dy);
   }
   const lines = (s.lines as string[]) || [];
+  // VFX-ROUND-4 / U-NEXT-4 — THE VAULT PRE-ROLL ITSELF (hook only, staging
+  // clock 0..~2.4s): the door fades in on the recess panel (0-420ms), the
+  // wheel CRANKS a 3/4 turn (400-1850ms) while the presenter works it from
+  // the right (reach pose + contact on the wheel rim + crank arcs + floor
+  // skid lines), and the whole assembly dissolves up-and-out (1850-2350ms)
+  // as the statement takes the frame. After it dissolves nothing remains —
+  // later beats of the staging are the normal statement scene.
+  if (isHook && g.stageT < 2400) {
+    const vp = clamp01(g.stageT / 420);
+    const outP = clamp01((g.stageT - 1850) / 500);
+    const vAlpha = vp * (1 - easeInOutSine(outP));
+    if (vAlpha > 0.01) {
+      const vCx = W * 0.40;
+      const vCy = H * 0.47 - outP * 60;
+      const vScale = 1 + outP * 0.14;
+      ctx.save();
+      ctx.translate(vCx, vCy);
+      ctx.scale(vScale, vScale);
+      drawVaultDoor(ctx, 0, 0, 400, 460, easeInOutSine(clamp01((g.stageT - 400) / 1450)) * Math.PI * 1.5, vAlpha);
+      ctx.restore();
+      // the crank presenter — right of the door, reaching the wheel rim
+      if (g.stageT > 420 && g.stageT < 2150) {
+        const crankPose = { ...POSES.pointL, lAU: -96, lAL: -118, rAU: 14, rAL: 22 };
+        drawStickmanV2(ctx, W * 0.60, H * 0.645, 1.3, g.stageT, {
+          pose: crankPose,
+          alpha: vAlpha,
+          look: -0.7,
+          parallax: true,
+          contact: { x: vCx + 74 * vScale, y: vCy - 460 * vScale * 0.14 - 62, hand: 'palm' },
+        }, 41);
+        // the crank's motion language: trailing arcs on the wheel + skid
+        // lines on the floor behind the presenter (the one-light smear the
+        // count host's landings already speak)
+        ctx.save();
+        ctx.globalAlpha = vAlpha * 0.5;
+        ctx.strokeStyle = '#93A9BD';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        const wy = vCy - 460 * vScale * 0.14;
+        for (let k = 0; k < 3; k++) {
+          const a0 = (g.stageT / 180 + k * 0.7) % (Math.PI * 2);
+          ctx.beginPath();
+          ctx.arc(vCx, wy, 84 * vScale, a0, a0 + 0.5);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = rgba(PALETTE.inkSoft, 0.5);
+        ctx.lineWidth = 4;
+        for (let k = 0; k < 3; k++) {
+          const lx = W * 0.60 + 60 + k * 26;
+          const ly = H * 0.645 + 26 + (k % 2) * 8;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx + 44, ly);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+  }
   // F-24 (VFX review — the recurring dead bottom-left floor): statement
   // beats are top-heavy by design (cap top 0.21H, underline 0.62H, host at
   // right) — the whole bottom-left band read as ~95% bare floor on four
@@ -84,10 +261,19 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = gnAlpha;
       ctx.fillStyle = PALETTE.goldDeep;
-      ctx.font = `700 330px ${FONT_DISPLAY}`;
+      // VFX-ROUND-5 / F-26 (THE FINAL LAYOUT REFINEMENT, part 2 — the
+      // numeral fully above the caption band): the 330px glyph rode its
+      // baseline at H-96, so the band (design ~750-984) sat its lower half
+      // INSIDE the pill zone under every camera state (the round-4 panel
+      // read the ghost '01' sliced by the caption band and grazed by the
+      // '2 in 3' stat card at the worst drift stack). The numeral shrinks
+      // to 240px with its baseline at 750 — the rendered band tops out
+      // at ~800 under the dolly's 1.22 end state, fully above the 2-row
+      // pill, and keeps 87px+ of design air under the stat card.
+      ctx.font = `700 240px ${FONT_DISPLAY}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillText(String(g.chapterIdx + 1).padStart(2, '0'), 64, H - 96);
+      ctx.fillText(String(g.chapterIdx + 1).padStart(2, '0'), 64, 750);
       ctx.restore();
     }
   }
@@ -194,10 +380,24 @@ export function bigTextScene(g: SceneCtx): void {
   {
     // U2: the rail is CORE staging — the STAGING clock gates it, so the
     // cold open's second beat never re-lands the masthead.
-    const stg = g.stageT;
+    // VFX-ROUND-4 / U-NEXT-4: on the hook the rail also waits for the
+    // statement — the vault owns the first two seconds alone.
+    const stg = isHook ? Math.max(0, g.stageT - HOOK_STMT_AT) : g.stageT;
     const LAYERS = ['JURISDICTION', 'CUSTODY', 'PROTECTION', 'LIQUIDITY'];
-    const lit = g.chapterIdx === 1 ? 0 : g.chapterIdx === 2 ? 1
-      : g.chapterIdx === 3 ? 2 : g.chapterIdx === 4 ? 3 : -1;
+    // VFX-ROUND-3 / UP-F: the old map keyed on g.chapterIdx === 1..4 — the
+    // FULL script's chapter order. The FIRST_UPLOAD_CUT re-orders chapters
+    // (custody is cut-chapter 1, liquidity cut-chapter 2), so every
+    // statement beat in the default render lit the WRONG layer tab (the
+    // custody chapter lit 01 JURISDICTION; liquidity lit 02 CUSTODY;
+    // stress-test lit 03 PROTECTION — full-frame verified). The map now
+    // derives from the beat's OWN sceneKey prefix (c1..c6 — stable across
+    // cuts because keys travel with their beats): c2 jurisdiction, c3
+    // custody, c4 protection, c5 liquidity; the cold open and the
+    // synthesis light all four.
+    const sk = String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? '');
+    const skm = /^c(\d)/.exec(sk);
+    const fullCh = skm ? Number(skm[1]) : 0;
+    const lit = fullCh === 2 ? 0 : fullCh === 3 ? 1 : fullCh === 4 ? 2 : fullCh === 5 ? 3 : -1;
     const chipW = 360, chipH = 56, gap = 40;
     const x0 = (W - (4 * chipW + 3 * gap)) / 2;
     // B6 FIX (market review — the four-layer rail rides into the watermark
@@ -225,7 +425,9 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.strokeStyle = on ? rgba(PALETTE.gold, 0.85) : rgba(PALETTE.gold, 0.3);
       roundRect(ctx, cx, y0, chipW, chipH, 12);
       ctx.stroke();
-      setFont(ctx, 34, 700);
+      // VFX-ROUND-4 / F-25: the masthead chips join the 38px label floor
+      // (the phone-gate read: 34px chips measured 5.7px at the 320px feed).
+      setFont(ctx, 38, 700);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = on ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.55);
@@ -256,9 +458,9 @@ export function bigTextScene(g: SceneCtx): void {
     // fade. Keyed to the same STAGING clock the ring/shake/flash/glow agree
     // on (U2: a multi-beat statement run slams ONCE; later beats of the
     // same staging hold the words instead of re-slamming them).
-    const strike = strikeScale(g.stageT, 340);
+    const strike = strikeScale(isHook ? sT : g.stageT, 340);
     lines.forEach((ln, i) => {
-      const ap = clamp01((g.stageT - 80) / 260);
+      const ap = clamp01(((isHook ? sT : g.stageT) - 80) / 260);
       if (ap <= 0 || alphaMul <= 0) return;
       ctx.save();
       ctx.globalAlpha = ap * alphaMul;
@@ -385,14 +587,14 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.restore();
     });
   };
-  const SMEAR = g.stageT >= 340 && g.stageT < 380; // the frame the block lands (ap completes at 340)
+  const SMEAR = (isHook ? sT : g.stageT) >= 340 && (isHook ? sT : g.stageT) < 380; // the frame the block lands (ap completes at 340)
   drawBlock(SMEAR ? W * 0.015 : 0, SMEAR ? 0.35 : 0); // the motion-blur ghost, UNDER
   drawBlock(0, 1); // the solid block
   // AUDIT-2 / §10.4: the impact triple's visible members — ring + glow
   // (the micro-shake was applied at the top of the scene).
   // PHASE-0 (Fix 2): ring + glow pivot to the new statement center (0.40H).
-  impactRing(ctx, W / 2, H * 0.36, g.stageT, 340, 210, HERO.ringScale);
-  if (g.stageT >= 340 && g.stageT < 340 + 66) {
+  impactRing(ctx, W / 2, H * 0.36, isHook ? sT : g.stageT, 340, 210, HERO.ringScale);
+  if ((isHook ? sT : g.stageT) >= 340 && (isHook ? sT : g.stageT) < 340 + 66) {
     // the double-radius glow frame — one beat of the number's own light
     glowBlob(ctx, W / 2, H * 0.32, 640, '#F7F0DC', 0.30);
   }
@@ -403,7 +605,7 @@ export function bigTextScene(g: SceneCtx): void {
   // hugs the statement line as a true underline (58px under line 2's
   // baseline), wipes under the words, and its end-cap stays the palm's
   // contact target (the B4-certified bracket).
-  const up2 = clamp01((g.stageT - 1500) / 700);
+  const up2 = clamp01(((isHook ? sT : g.stageT) - 1500) / 700);
   if (up2 > 0) {
     ctx.save();
     ctx.globalAlpha = up2;
@@ -454,7 +656,7 @@ export function bigTextScene(g: SceneCtx): void {
   // white accent at 8% alpha right after the slam (the block is solid at
   // t=340). Whisper-loud, not a strobe — 2 frames @30fps sits far below
   // the 3-per-second flash threshold by construction.
-  if (t >= 340 && t < 340 + 66) {
+  if ((isHook ? sT : t) >= 340 && (isHook ? sT : t) < 340 + 66) {
     ctx.save();
     ctx.globalAlpha = 0.12; // P3 hero register: 0.08 -> 0.12 — the impact frame is FELT
     ctx.fillStyle = '#FFFFFF';
@@ -480,7 +682,10 @@ export function bigTextScene(g: SceneCtx): void {
   // recoil (POSES.shock, previously unused here), blending back into the
   // count2 presentation as the settle completes — he RECEIVES the hit
   // instead of missing it.
-  const hp = g.stageT < 600 ? 0 : 0.85 + 0.15 * clamp01((g.stageT - 600) / 180);
+  // VFX-ROUND-4 / U-NEXT-4: on the hook the count host arrives WITH the
+  // vault-released statement (0.6s after it lands), not during the crank.
+  const hp0 = isHook ? HOOK_STMT_AT + 350 : 600;
+  const hp = g.stageT < hp0 ? 0 : 0.85 + 0.15 * clamp01((g.stageT - hp0) / 180);
   if (hp > 0) {
     const pose0 = Stickman.poseAt(g.stageT, { gesture: 'count2', speaking: false });
     // U7 (Part 3 — the wry signature beat): once the strike settles, the
@@ -1506,9 +1711,13 @@ export function commentPromptScene(g: SceneCtx): void {
   // the comment field. "Real comment UI has a sender identity" was the
   // panel's read; tag-chip → comment. The trailing ellipsis text is gone
   // (read as a truncation bug).
+  // VFX-ROUND-4 / F-22 (THE REGISTER LAW): 'gas prices got me' was a
+  // meme-voice chip on an UHNW-wealth channel {EMD} the bubbles now speak
+  // the film's own register (benchmark: Money & Macro's comment-culture
+  // framing {EMD} informed retail, not slang).
   const comments = [
     'the market side, honestly', 'a bit of both, honestly', 'sentiment side 100%',
-    'gas prices got me', 'my portfolio disagrees with my mood',
+    'energy costs, mostly', 'my portfolio disagrees with my mood',
   ];
   // B2 (market review — BUBBLES PACK, NOT COLLIDE): each row packs
   // LEFT-ALIGNED from measured widths. S5 fix ("stray prompt chips at
@@ -1623,7 +1832,18 @@ export function endScreenScene(g: SceneCtx): void {
   // rises to the top band; and a subscribe strip occupies the below-pill
   // gap so every vertical band of the frame carries a job.
   const ap = clamp01(t / 800);
-  const nx = W * 0.06;
+  // VFX-ROUND-4 / F-11 (THE END SCREEN USES BOTH HALVES): the card
+  // parked top-LEFT with the presenter pressed against its right edge —
+  // the right half of the frame was dead void and the pointing hand
+  // crossed the headline ("Companies" covered, full-frame verified).
+  // The card now owns the RIGHT half (x 0.515W, same 700×470 plate, same
+  // certified interior) and the presenter owns the LEFT — the standard
+  // premium end-screen split (card right, presenter left presenting).
+  // Every interior offset derives from nx, so the whole interior travels
+  // with the plate; the +22% badge keeps its ≥38px register (34→38 with
+  // the label floor). Benchmark: How Money Works / Economics Explained
+  // end plates — card on the strong (right) half, host clear of text.
+  const nx = W * 0.515;
   // A-10/UP-6.3: ny 270 -> 250 — the card grows 420 -> 470 to hold the
   // 64px hook INSIDE the plate (bottom 720, inside the 64px clearance law),
   // with the WATCH NEXT chip riding INSIDE the card below the hook (24px
@@ -1641,10 +1861,12 @@ export function endScreenScene(g: SceneCtx): void {
   card(ctx, nx, ny, 700, 470, { r: 30 });
   // v8: card interior upSoft (teal wash) — the vision panel read the old
   // cream interior as the last big 'aged paper' wash in the film
-  // A-10/UP-6.3: the wash compresses 250 -> 150 so the 64px hook block +
-  // the WATCH NEXT chip fit inside the card below it.
+  // VFX-ROUND-4 / F-25: the wash compresses 150 -> 132 and lifts 24 -> 16
+  // so the NEXT WEEK label clears BOTH its neighbours — the 64px K above
+  // (which rides s 50 now) and the 3-row hook below (verified bands:
+  // K ink ~255-385, NEXT WEEK ~416-452, headline top 462, chip 636).
   ctx.fillStyle = PALETTE.upSoft;
-  roundRect(ctx, nx + 24, ny + 24, 612, 150, 20);
+  roundRect(ctx, nx + 24, ny + 16, 612, 132, 20);
   ctx.fill();
   // PLAYBOOK T4 (report §8.5): the teaser thumbnail's K re-becomes MASS —
   // RETIRED (PHASE-5, D-08 follow-up): the turn param swept the extrusion
@@ -1654,7 +1876,7 @@ export function endScreenScene(g: SceneCtx): void {
   // PAINTED flat-gold mark (turn = 0): two-tone face + one-light depth
   // wall, the same ink language as everything else on screen. The card's
   // chart carries the motion instead — it's the real one (below).
-  drawK3D(ctx, nx + 150, ny + 96, 64, clamp01((t - 300) / 900), t, false, 0);
+  drawK3D(ctx, nx + 150, ny + 88, 50, clamp01((t - 300) / 900), t, false, 0);
   // PHASE-5 (feed board: "thumbnail-in-thumbnail with an unreadable chart
   // at 320px"): the decorative 4-point squiggle is GONE — the teaser now
   // carries a REAL labeled mini-chart of the film's own Nasdaq series:
@@ -1669,7 +1891,7 @@ export function endScreenScene(g: SceneCtx): void {
         [28, 119.5], [31, 121.5], [34, 123], [37, 124.5], [40, 122],
       ];
       const px0 = nx + 306, px1 = nx + 612;
-      const py0 = ny + 58, py1 = ny + 142;
+      const py0 = ny + 58, py1 = ny + 130;
       const vmin = 95, vmax = 127;
       const mx = 40;
       const fx = (u: number): number => px0 + (u / mx) * (px1 - px0);
@@ -1718,13 +1940,14 @@ export function endScreenScene(g: SceneCtx): void {
       const bp3 = clamp01((t - 900) / 400);
       if (bp3 > 0) {
         ctx.globalAlpha *= bp3;
-        // R9: label floor (24 -> 34) — the badge plate grows with the text
-        // and still parks clear of the plot's top boundary
-        setFont(ctx, 34, 700);
+        // VFX-ROUND-4 / F-11 (badge >= 38px on the end card): the +22%
+        // payoff is the one number the viewer must read on the money
+        // frame; it rides the 38px label floor (R9's 34 retired).
+        setFont(ctx, 38, 700);
         const bt2 = '+22% · 12 mo';
         const bw2 = ctx.measureText(bt2).width;
         ctx.fillStyle = PALETTE.up;
-        roundRect(ctx, px1 - bw2 - 30, py0 - 54, bw2 + 34, 50, 17);
+        roundRect(ctx, px1 - bw2 - 30, py0 - 58, bw2 + 34, 54, 17);
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'left';
@@ -1733,10 +1956,15 @@ export function endScreenScene(g: SceneCtx): void {
       }
     }
   }
-  setFont(ctx, 34, 700); // v9 (D-07): floor
+  // VFX-ROUND-4 / F-25 (label floor 38) — the NEXT WEEK label rides the
+  // same 38px register as every other end-card reading label.
+  setFont(ctx, 38, 700);
   ctx.fillStyle = PALETTE.goldDeep;
   ctx.textAlign = 'left';
-  ctx.fillText('NEXT WEEK', nx + 24, ny + 212);
+  // VFX-ROUND-4 / F-25: baseline ny+212 -> ny+194 — the label keeps
+  // measured air from the K above (K ink ends ~385, label caps top ~416)
+  // and from the hook rows below (top ~462 at the 3-row hy0 ny+258).
+  ctx.fillText('NEXT WEEK', nx + 24, ny + 194);
   // A-8/A-10/UP-6.3 — THE HOOK AT DISPLAY SCALE: the next-video title was
   // the card's whole job and rendered at 34px ≤3 rows — invisible at the
   // 320px feed (the payoff of the end card). It now renders at the 64px
@@ -1784,8 +2012,12 @@ export function endScreenScene(g: SceneCtx): void {
     // F-05 round 2 (guard sweep convicted the hook rect vs the WATCH NEXT
     // chip at 1236s/1242s): the 3-row case rides a tighter pitch and drops
     // 20px — row 3's glyph band ends 632, 8px clear of the chip's 640 top.
-    const hy0 = ny + (hookRows.length > 2 ? 252 : 272);
-    const hp3 = hookRows.length > 2 ? Math.min(hp, 56) : hp;
+    // VFX-ROUND-4 / F-25: the 3-row case re-times to hy0 ny+258 with a
+    // 50px pitch so the label above keeps its air AND row 3's ink (ends
+    // ~620) clears the WATCH NEXT chip (top 636) by 16px; the 2-row case
+    // rides ny+278 (25px clear of the label band).
+    const hy0 = ny + (hookRows.length > 2 ? 258 : 278);
+    const hp3 = hookRows.length > 2 ? Math.min(hp, 50) : hp;
     hookRows.slice(0, 3).forEach((ln, i) => {
       ctx.fillText(ln, nx + 24, hy0 + i * hp3);
     });
@@ -1803,40 +2035,28 @@ export function endScreenScene(g: SceneCtx): void {
   // frame belongs to the card, the host and the subscribe, and the brand
   // rides the card's own K. Nothing else.
 
-  // host waving, presenting the card from its right (inside safe zone) ──
-  // v3 (P0-3): v2 renderer. v4 (vision panel, flagged twice): the host stood
-  // at W*0.30 — directly UNDER the teaser card, and his head + waving arm
-  // crossed the NEXT WEEK title text near “Concentration”. He now stands
-  // clear to the card's right (body x≈795–895 vs text right edge ≈739),
-  // still inside the left-55% YouTube-safe zone, waving toward the card.
-  // v8: he PRESENTS — points at the WATCH NEXT arrow below (the scene's
-  // click mechanism) instead of waving at nothing.
-  // dossier follow-up (vision-verified): the host pointed screen-RIGHT —
-  // into YouTube's reserved (rendered-empty) end-screen zone — while the
-  // WATCH NEXT chip sits BELOW-LEFT of him under the card. The pose flips
-  // to pointL so the gesture sells the actual click target.
+  // VFX-ROUND-4 / F-11 — THE PRESENTER TAKES THE LEFT HALF: the card moved
+  // right (nx 0.515W), so the presenter moves to the card's old side of the
+  // frame — W*0.26, clear of the card's left edge (0.515W) by a full 0.25W
+  // of air. The old pointL + palm-on-card-edge contact is RETIRED: the hand
+  // that crossed the headline ("Companies" covered) now presents from clear
+  // air — the standard premium farewell stance (host left presenting, card
+  // right). The designed contact exemption goes with it: there is no
+  // designed touch on this beat any more, so the render-time contact assert
+  // guards the whole frame again.
   const pose = {
-    ...POSES.pointL,
-    lAU: POSES.pointL.lAU + Math.sin(t / 900) * 4,
+    ...POSES.present,
+    rAU: POSES.present.rAU + Math.sin(t / 900) * 4,
   };
-  // U3: the palm-on-card-edge contact is the DESIGNED verb ("the near hand
-  // palms the card's right edge") — declared so the render-time contact
-  // assert knows it (the audit's coverage law exempts exactly the declared
-  // touch; every other card stays governed).
-  declareHostContact('card@115,250'); // SWEEP: the id re-anchors to the card's true plate (ny 250) — the old 270 never matched, so the designed palm exemption was dead
   // v9 (report D-02): H*0.70 → H*0.675 — the guard caught this centered
   // figure's shadow grazing the 2-row pill envelope by 16px at the widest
   // captions; a touch more headroom settles it.
   // P1-1 (report): +30% (1.0 → 1.3); ground → H*0.645 (envelope bottom
   // 697+47 = 744 — the widest-caption worst case clears by 32px).
-  // ── 100-JUDGE PANEL / PHASE 1 item 1 — CONTACT IS MANDATORY (report
-  // §6 Phase 1): the farewell host's hand ON the WATCH NEXT card. The
-  // card rides the MID plane (camState 0.45×); the host joins the SAME
-  // plane (parallax 0.45) so palm and card travel together under the
-  // camera — the near hand palms the card's right edge at (820, 505)
-  // every frame, contact shadow where hand meets card (reach check:
-  // shoulder (849, 460) → edge 52px, lands).
-  drawStickmanV2(ctx, W * 0.44, H * 0.655, 1.45, t, { pose, alpha: clamp01((t - 800) / 600), look: -0.5, parallax: true, parallaxAmt: 0.45, contact: { x: 820, y: 505, hand: 'palm' } }, 37);
+  // VFX-ROUND-4: parallax kept (he rides the mid plane with the card so
+  // the two halves drift together), but NO contact point — look flips to
+  // +0.5 (he faces the card, which is now to his right).
+  drawStickmanV2(ctx, W * 0.26, H * 0.655, 1.45, t, { pose, alpha: clamp01((t - 800) / 600), look: 0.5, parallax: true, parallaxAmt: 0.45 }, 37);
 
   // ── v8: the WATCH NEXT arrow — the end screen's click mechanism ────────
   // The panel's verdict: "no thumbnail target = the most commercially

@@ -137,7 +137,27 @@ async function buildManifest(SCRIPT) {
         // length/cadence — the certified layouts and the 20.7-min runtime
         // hold exactly.
         const { words, durMs } = sents[si] ? estWords(sents[si]) : { words: [], durMs: 600 };
-        manifest.lines[key] = { key, durationMs: durMs, words };
+        // VFX-ROUND-3 / UP-E (KARAOKE RIDES THE REAL WORDS): the pill's
+        // word highlights used the ESTIMATE onsets while the audio plays the
+        // TTS stretched into the same slot — on sentences whose estimate ran
+        // >±20% off (13 of 101 in the audit) the highlight visibly drifted
+        // from the spoken word. When Edge's cached word-boundary sidecar
+        // exists, its onsets are RESCALED into the estimated slot (the same
+        // uniform scaling atempo applies) — the highlight lands on the
+        // AUDIBLE word at every stretch ratio, and the timeline's length,
+        // beat cadence and every certified layout are untouched.
+        let scaled = words;
+        const side = path.join(VOICE_DIR, `${key}.json`);
+        if (fs.existsSync(side)) {
+          try {
+            const j = JSON.parse(fs.readFileSync(side, 'utf8'));
+            if (j && Array.isArray(j.words) && j.words.length && j.durationMs > 0) {
+              const k = durMs / j.durationMs;
+              scaled = j.words.map((w) => ({ t: Math.round(w.t * k), d: Math.round(w.d * k), w: w.w }));
+            }
+          } catch { /* estimate stands on any malformed sidecar */ }
+        }
+        manifest.lines[key] = { key, durationMs: durMs, words: scaled };
       }
     }
   }

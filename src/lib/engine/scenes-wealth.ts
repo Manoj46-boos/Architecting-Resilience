@@ -101,6 +101,11 @@ interface SideHostOpts {
   /** UPGRADE-D completion: a datum-tracking pupil look, −1..1 (the eyes
    * lead the head — the same look channel the idle wander rides). */
   lookChase?: number;
+  /** VFX-ROUND-5 / U-NEXT-1c (THE HEAD-SHAKE): a 0..1 envelope that drives a
+   * lateral NO-shake on the presenter's head — the head sweeps ±12° at
+   * ~2.5Hz on the scene's own clock. The 'not useful' cascade shakes its
+   * head at every strike sentence. */
+  headShake?: number;
 }
 
 /**
@@ -113,7 +118,7 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     gesture = 'present', seed = 3, groundY: groundYIn = H * 0.66,
     rig: rigIn = 1.55, faceDir = 'left', reaction = 0, reactionPose = 'aha', faceTarget = 1.4,
     prop, propData, contact, pointAt, datum, walk: walkOpt, walkFor = 'group', briefcase,
-    headYawChase, lookChase,
+    headYawChase, lookChase, headShake = 0,
   } = opts;
   // ── UP-5: THE ARRIVAL LADDER — variety inside the certified corridor ────
   // Market review: 24 companion stagings drew the SAME figure at the SAME
@@ -334,6 +339,12 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   // that wants the banker case adds one sceneKey to PROP_LEDGER — one
   // line, one law, no more silent bypasses.
   const caseReq = briefcase ?? (walk || undefined);
+  // VFX-ROUND-5 / U-NEXT-1c: the lateral NO-shake rides the pose's own
+  // headYaw channel (the oscillation keys to the beat clock t so every
+  // frame samples a different phase — inter-frame displacement is the read)
+  if (headShake > 0.02) {
+    pose = { ...pose, headYaw: (pose.headYaw ?? 0) + Math.sin(g.t / 64) * 12 * headShake };
+  }
   drawStickmanV2(ctx, px, groundY, rig, g.t, {
     pose, alpha, look,
     scarf: true, hostBody: true, parallax: true,
@@ -909,7 +920,12 @@ const LAYERS = [
   // title fits ONE row per line inside the plate ('COUNTERPARTIES'
   // overflowed the 297px interior and broke the row rhythm at II).
   { n: 'II', name: 'CUSTODY &\nCOUNTERPARTY', note: 'who holds it\n· owes you', tone: 'up' },
-  { n: 'III', name: 'LEGAL\nPROTECTION', note: 'what it does\n· does not', tone: 'gold' },
+  // VFX-ROUND-3 / UP-F: pillar III kept the one-off gold register after its
+  // sibling II was normalized (C1.5) — the run read as three emerald pillars
+  // and one grey outlier ("a hover state frozen mid-animation" on the
+  // full-frame pass). LEGAL PROTECTION joins the emerald family; gold stays
+  // reserved for risk callouts, per the film's own C1.5 law.
+  { n: 'III', name: 'LEGAL\nPROTECTION', note: 'what it does\n· does not', tone: 'up' },
   { n: 'IV', name: 'LIQUIDITY', note: 'whether you\ncan wait', tone: 'up' },
 ];
 
@@ -924,69 +940,109 @@ export function fourLayersScene(g: SceneCtx): void {
   // plates 0.17 -> 0.165) so the leftmost glass plate clears the frame
   // bound at every camera state AND the run's right end keeps its gutter
   // off the presenter's corridor.
-  const pw = W * 0.165, gap = W * 0.018, x0 = W * 0.083, py = H * 0.22, ph = H * 0.46;
-  // U2: the pillars are CORE staging — the staging clock gates them (the
-  // run's second beat re-landing all four plates was the S1 replay).
+  // VFX-ROUND-4 / F-06a (THE FOUR LAYERS READ AS ONE STRUCTURE): the four
+  // glass pillars in a horizontal row read as four SEPARATE columns — but
+  // the film's own argument is a STACK (jurisdiction under custody under
+  // protection under liquidity — one exposure built from four layers).
+  // Benchmark: Ray Dalio's "How The Economic Machine Works" stacked
+  // transaction layers; Kurzgesagt's single-tower infographics. The run
+  // becomes ONE tower: a navy plate of four horizontal strata separated by
+  // dashed hairlines, each stratum FILLING as its name is SPOKEN in the
+  // staging sentence (“…jurisdiction and currency; custody and
+  // counterparties; legal protection; and liquidity”) — the fill onsets
+  // are the sentence's own word onsets under the estimate model
+  // (jurisdiction 2.52s / custody 4.07s / protection 6.01s / liquidity
+  // 6.96s on the staging clock), so the structure builds IN the narration's
+  // cadence, not on a 320ms-per-pillar stage cue.
+  const x0 = W * 0.09, tw = W * 0.545, ty = H * 0.185, th = H * 0.49;
+  const sh = th / 4;
+  // U2: the strata are CORE staging — the staging clock gates them (the
+  // run's second beat never re-lands the tower).
   const st = g.stageT;
   const pillarRects: Array<{ x: number; y: number; w: number; h: number }> = [];
-  // SWEEP/U4: the presenter's fingertip lands ON each pillar's border as the
-  // sentences rotate through them — the touched plates + their card()
-  // registrations are the DECLARED contact surface.
-  declareHostContact('layers:pillar0', 'layers:pillar1', 'layers:pillar2', 'layers:pillar3',
-    'card@159,238', 'card@511,238', 'card@862,238', 'card@1213,238');
-  LAYERS.forEach((L, i) => {
-    const lp = clamp01((st - 260 - i * 320) / 760);
-    if (lp <= 0) return;
-    const lx = x0 + i * (pw + gap);
+  // SWEEP/U4: the presenter's fingertip taps each stratum's edge as the
+  // narration names it — the touched strata + their registrations are the
+  // DECLARED contact surface.
+  declareHostContact('layers:pillar0', 'layers:pillar1', 'layers:pillar2', 'layers:pillar3');
+  const LAYER_FILL_AT = [2522, 4071, 6011, 6955]; // word onsets, staging clock
+  const towerP = clamp01((st - 260) / 760);
+  if (towerP > 0) {
     ctx.save();
-    ctx.globalAlpha = lp;
-    ctx.translate(0, (1 - easeOutBack(lp)) * 60);
-    // the glass pillar
-    card(ctx, lx, py, pw, ph, { r: 18 });
-    // the rising champagne light inside
-    const fill = clamp01((st - 700 - i * 320) / 1400);
-    const tn = L.tone === 'up' ? PALETTE.upVivid : L.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay;
-    const fh = (ph - 96) * easeInOutSine(fill);
-    ctx.save();
-    ctx.beginPath();
-    roundRect(ctx, lx + 10, py + 10, pw - 20, ph - 20, 12);
-    ctx.clip();
-    const lg = ctx.createLinearGradient(0, py + ph - 86 - fh, 0, py + ph - 86);
-    lg.addColorStop(0, rgba(tn, 0.34));
-    lg.addColorStop(1, rgba(tn, 0.10));
-    ctx.fillStyle = lg;
-    ctx.fillRect(lx + 10, py + ph - 86 - fh, pw - 20, fh);
-    ctx.restore();
-    // the roman numeral
-    ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.9);
-    ctx.font = `700 74px ${FONT_DISPLAY}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(L.n, lx + pw / 2, py + 78);
-    // the name
-    ctx.fillStyle = PALETTE.ink;
-    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
-    L.name.split('\n').forEach((ln, li) => {
-      ctx.fillText(ln, lx + pw / 2, py + 156 + li * 46);
+    ctx.globalAlpha = towerP;
+    ctx.translate(0, (1 - easeOutBack(towerP)) * 60);
+    // the tower plate
+    card(ctx, x0, ty, tw, th, { r: 18 });
+    // the dashed strata dividers
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.30);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    for (let i = 1; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x0 + 14, ty + i * sh);
+      ctx.lineTo(x0 + tw - 14, ty + i * sh);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    LAYERS.forEach((L, i) => {
+      const sy = ty + i * sh;
+      const onScreenName = L.name.split('\n').join(' ');
+      const onScreenNote = L.note.split('\n').join(' ');
+      // the WORD-KEYED fill — each stratum washes emerald as its own name
+      // is spoken (grows in from the right, a page filling toward its
+      // numeral; the unfilled strata stay dashed compartments)
+      const fill = clamp01((st - LAYER_FILL_AT[i]) / 650);
+      const inset = { x: x0 + 18, y: sy + 12, w: tw - 36, h: sh - 24 };
+      if (fill > 0) {
+        ctx.save();
+        ctx.beginPath();
+        roundRect(ctx, inset.x, inset.y, inset.w, inset.h, 10);
+        ctx.clip();
+        // the emerald wash — F-09: the emerald family only, gold stays on
+        // the chrome (numerals + border); no outlier stratum
+        const fw = inset.w * easeInOutSine(fill);
+        ctx.fillStyle = rgba(PALETTE.up, 0.20);
+        ctx.fillRect(inset.x + inset.w - fw, inset.y, fw, inset.h);
+        // the left accent bar
+        ctx.fillStyle = rgba(PALETTE.upVivid, 0.85);
+        ctx.fillRect(inset.x, inset.y, 7, inset.h);
+        ctx.restore();
+      }
+      // the stratum's outline — dashed while empty, solid emerald once
+      // its fill completes
+      ctx.strokeStyle = fill >= 1 ? rgba(PALETTE.upVivid, 0.55) : rgba(PALETTE.gold, 0.28);
+      ctx.lineWidth = 2;
+      ctx.setLineDash(fill >= 1 ? [] : [9, 7]);
+      roundRect(ctx, inset.x, inset.y, inset.w, inset.h, 10);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // the roman numeral + the editorial dash (the target read:
+      // "I — JURISDICTION & CURRENCY" on one line)
+      ctx.fillStyle = rgba(PALETTE.goldDisplay, fill >= 1 ? 1 : 0.62);
+      ctx.font = `700 52px ${FONT_DISPLAY}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(L.n, inset.x + 24, sy + sh / 2 - 12);
+      ctx.fillText('—', inset.x + 100, sy + sh / 2 - 12);
+      // the name — teal once the stratum is filled (the emerald family the
+      // review asked for), ink while pending
+      ctx.fillStyle = fill >= 1 ? PALETTE.upVivid : rgba(PALETTE.ink, 0.66);
+      ctx.font = `700 40px ${FONT_UI}`;
+      ctx.fillText(onScreenName, inset.x + 132, sy + sh / 2 - 12);
+      // the note
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      ctx.font = `600 34px ${FONT_UI}`;
+      ctx.fillText(onScreenNote, inset.x + 74, sy + sh / 2 + 25);
+      registerRect(`layers:pillar${i}`, x0, sy, tw, sh);
+      pillarRects.push({ x: x0, y: sy, w: tw, h: sh });
     });
-    // the note
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`; // S3/R4: 30px sub-floor → label floor
-    L.note.split('\n').forEach((ln, li) => {
-      ctx.fillText(ln, lx + pw / 2, py + ph - 148 + li * 40);
-    });
     ctx.restore();
-    registerRect(`layers:pillar${i}`, lx, py, pw, ph);
-    pillarRects.push({ x: lx, y: py, w: pw, h: ph });
-  });
-  // C1.4 + U3 (market review — the infinite glow sweep is a screensaver): the
-  // 900ms-forever pulse that washed over the pillar text is RETIRED. In its
-  // place, the report's own highlight grammar: exactly ONE pillar carries a
-  // champagne walk-underline per SENTENCE onset (the report's fourLayers
-  // example, verbatim) — the rail reads as a guided tour, not a loop.
+  }
+  // C1.4 + U3: the sentence-accent walk retargets the stratum the
+  // narration is CURRENTLY filling (its word-keyed onset window) — the
+  // tower reads as a guided build, not a loop.
   if (pillarRects.length === 4) {
-    const hl = g.sentenceIndex % 4;
-    sentenceAccent(ctx, g.sentenceOnsetT, pillarRects[hl], 'walk');
+    const hl = LAYER_FILL_AT.findIndex((at) => st >= at && st < at + 650);
+    if (hl >= 0) sentenceAccent(ctx, g.sentenceOnsetT, pillarRects[hl], 'walk');
   }
 
   // the stress pulse — the tease
@@ -1001,40 +1057,38 @@ export function fourLayersScene(g: SceneCtx): void {
       // breathing zoom's 1.15 end state the connector's bottom maps to
       // ~816 — clear of the 1-row clearance band (824-864) at every camera
       // state. It reads as the base the pillars stand on.
-      const by = py + ph - 44;
-      const bh = 44;
+      // VFX-ROUND-4 / F-06a: the plinth is the TOWER's base — the full
+      // stack's width, flush under its foot line, clear of the caption
+      // band at every camera state (bottom 775 → ~806 under the breathing
+      // zoom's 1.15 end state, above the 1-row clearance band 824+).
+      const by = ty + th + 10;
+      const bh = 36;
       ctx.save();
       ctx.globalAlpha = tp;
       // the governance connector
       ctx.fillStyle = rgba(PALETTE.gold, 0.22);
-      roundRect(ctx, x0, by, pw * 4 + gap * 3, bh, 14);
+      roundRect(ctx, x0, by, tw, bh, 14);
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
       ctx.lineWidth = 2;
-      roundRect(ctx, x0, by, pw * 4 + gap * 3, bh, 14);
+      roundRect(ctx, x0, by, tw, bh, 14);
       ctx.stroke();
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('GOVERNANCE — THE FIFTH CONNECTOR', x0 + (pw * 4 + gap * 3) / 2, by + bh / 2);
+      ctx.fillText('GOVERNANCE — THE FIFTH CONNECTOR', x0 + tw / 2, by + bh / 2);
       ctx.restore();
       // C1.4: the travelling glowBlob pulse (r=130 gold every 900ms, forever)
       // is DELETED — it repeatedly washed over the pillar names and notes
       // and read as a screensaver; the per-sentence walk above isolates one
       // pillar at a time instead.
-      // the teaser chip — top band, clear of the pill envelope
-      const cp = clamp01((t - 1300) / 560);
-      if (cp > 0) {
-        ctx.save();
-        ctx.globalAlpha = cp;
-        // SWEEP FIX (corridor + frame edge + the top architecture band): the
-        // chip centers in the content band and drops to y 164 — clear of the
-        // room rail AND the watermark lockup at the worst camera lift, clear
-        // of the pillar heads (237).
-        qChip(ctx, 'ONE COMBINED STRESS TEST — LATER IN THIS VIDEO', W * 0.36, 164, { tone: 'gold', align: 'center', maxW: 760 });
-        ctx.restore();
-      }
+      // VFX-ROUND-4 / F-06a: the ONE COMBINED STRESS TEST teaser chip is
+      // RETIRED — the caption already speaks the line ("them through one
+      // combined stress test"), and under the breathing zoom's 1.15 end
+      // state the chip's plate overlapped the tower's first stratum (the
+      // chip duplicated the caption AND collided; the plinth below carries
+      // the tease on its own).
     }
   }
 
@@ -1046,15 +1100,15 @@ export function fourLayersScene(g: SceneCtx): void {
     // layers as the sentence names them (one pillar per sentence, with the
     // glance-lead and the tap accent), instead of parking on the run's
     // near edge for both beats.
-    datumList: [
-      { x: x0 + 0 * (pw + gap), y: py, w: pw, h: ph, hand: 'point' },
-      { x: x0 + 1 * (pw + gap), y: py, w: pw, h: ph, hand: 'point' },
-      { x: x0 + 2 * (pw + gap), y: py, w: pw, h: ph, hand: 'point' },
-      { x: x0 + 3 * (pw + gap), y: py, w: pw, h: ph, hand: 'point' },
-    ],
+    // VFX-ROUND-4 / F-06a: the datum list walks the four STRATA (top to
+    // bottom) as the narration names them — the hand tours ONE tower now,
+    // not four pillars.
+    datumList: [0, 1, 2, 3].map((i) => ({
+      x: x0, y: ty + i * sh, w: tw, h: sh, hand: 'point',
+    })),
     walk: true, groundY: H * 0.64,
   });
-  registerHeroObject(g.s.sceneKey, 'four-pillars', pw * 4 + gap * 3, ph, W, H);
+  registerHeroObject(g.s.sceneKey, 'four-pillars', tw, th, W, H);
 }
 
 // ── the three columns: LEGAL SYSTEM / CUSTODY LOCATION / CURRENCY ────────────
