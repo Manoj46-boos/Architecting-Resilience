@@ -46,6 +46,14 @@ import { frameContext, type FrameFamily } from './composition';
 // edge carried ~half the band's weight. Every alpha rises ~1.8x, CAPPED at
 // the band's 12% top so the architecture stays structure, never a
 // competing mass. Same geometry, same counts — the room finally reads.
+// F-2.5 / F-8.1 (WR-1 report — THE DEPTH SYSTEM READS AS MUD OR VOID): the
+// U9 ceiling still left the wall bands at the edge of perception — 1080p
+// read "modest depth… verges on muddy", the 320px twin a dark void, and
+// the mullion breathe stayed sub-perceptual after the platform transcode.
+// The bands rise one more register (~1.45×: wall 0.145-0.175, floor
+// 0.115-0.14) and the breathe doubles to 0.09 — the stage reads as
+// ARCHITECTURE at the feed gate (band-vs-field gap ≥ 6/255 measured on the
+// 320 twins) while staying background-grade behind every content mass.
 const STAGE_TABLE: Record<FrameFamily, {
   horizonY: number;      // fraction of H where the desk begins
   mullions: number;      // how many wall verticals
@@ -53,9 +61,9 @@ const STAGE_TABLE: Record<FrameFamily, {
   floorAlpha: number;    // the desk surface's darkening
   floorLines: number;    // perspective lines on the desk surface
 }> = {
-  host:      { horizonY: 0.70, mullions: 4, mullionAlpha: 0.12, floorAlpha: 0.099, floorLines: 4 },
-  data:      { horizonY: 0.72, mullions: 3, mullionAlpha: 0.108, floorAlpha: 0.081, floorLines: 3 },
-  statement: { horizonY: 0.74, mullions: 2, mullionAlpha: 0.099, floorAlpha: 0.09, floorLines: 3 },
+  host:      { horizonY: 0.70, mullions: 4, mullionAlpha: 0.175, floorAlpha: 0.14, floorLines: 4 },
+  data:      { horizonY: 0.72, mullions: 3, mullionAlpha: 0.155, floorAlpha: 0.115, floorLines: 3 },
+  statement: { horizonY: 0.74, mullions: 2, mullionAlpha: 0.145, floorAlpha: 0.13, floorLines: 3 },
 };
 
 /**
@@ -186,7 +194,10 @@ export function drawStageWorld(
     // calls the stage 'effectively frozen' — it feeds the static-poster read
     // on long holds). 0.045 keeps the term ≤ 35% of the band's 12% alpha
     // ceiling — structure breathing, never a competing mass.
-    const breathe = Math.sin(t / 7000 + i * 2.1) * 0.045;   // slow, cinematic, now VISIBLE
+    // on long holds). F-2.5 (WR-1): 0.045 doubled to 0.09 — the breathe term
+    // rides ≤ 51% of the raised band ceiling and now survives the platform
+    // transcode (the review measured the old term sub-perceptual).
+    const breathe = Math.sin(t / 7000 + i * 2.1) * 0.09;   // slow, cinematic, now VISIBLE
     g = ctx.createLinearGradient(0, bandTop, 0, bandBottom);
     g.addColorStop(0, rgba(ink, 0));
     g.addColorStop(0.35, rgba(ink, Math.max(0, a + breathe)));

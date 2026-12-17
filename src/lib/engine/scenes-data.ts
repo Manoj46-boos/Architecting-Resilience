@@ -3809,6 +3809,45 @@ export function statCardsScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g, 181, 0.55);
   sceneTitle(ctx, 'The numbers, plainly', 180, 220, clamp01(t / 600));
+  // F-2.6 (WR-1 report — THE SEMANTIC TONES READ AS INCONSISTENCY): cold
+  // viewers read the emerald/copper stat accents as "two different accent
+  // colors = no system". The report's own remedy — a persistent gold-vs-
+  // semantic legend — rides the title band, right-aligned clear of the
+  // host corridor: the gold dot = the headline number, emerald = secured,
+  // copper = exposed. The semantics stay; the clash read goes.
+  {
+    const lp = clamp01((t - 1200) / 600);
+    if (lp > 0) {
+      ctx.save();
+      ctx.globalAlpha = lp;
+      setFont(ctx, 30, 600);
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      const items: Array<[string, string]> = [
+        ['headline', PALETTE.gold],
+        ['secured', PALETTE.upVivid],
+        ['exposed', PALETTE.down],
+      ];
+      // F-2.6 placement (guard-verified): the key LEFT-anchors after the
+      // scene title (x 660) — the right-aligned variant plated the side
+      // host's body band (44px deep, sweep-caught). The title band ends
+      // well before the host corridor and the hero card top (238).
+      const gapW = 34, dotW = 26;
+      let x = 780;
+      const widths = items.map(([label]) => ctx.measureText(label).width);
+      items.forEach(([label, color], i) => {
+        ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+        ctx.fillText(label, x + dotW, 218);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x + dotW / 2, 214, 9, 0, Math.PI * 2);
+        ctx.fill();
+        x += dotW + widths[i] + gapW;
+      });
+      ctx.restore();
+      registerText("statCards:toneLegend", 780, 194, x - 780 - gapW, 40);
+    }
+  }
   // AUDIT-ROUND-2 (fix 2 — ONE HERO PER FRAME): the three equal cards read
   // at the phone gate as "crowded at phone width; cards read clip-arty" —
   // three competing masses, none dominant. The panel's rule: one dominant

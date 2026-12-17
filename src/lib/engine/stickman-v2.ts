@@ -2109,9 +2109,18 @@ export function drawStickmanV2(
   // silhouette register stays. The panel ends 6% short of the knee so the
   // joint's own ink reads through.
   if (scale >= 1.4 && !worker && !prof) {
-    const trouserPanel = (hx: number, hy: number, aU: number, fill: string): void => {
+    // F-5.2 (WR-1 report — THE "JACKET + SHORTS" READ): the panel ended 6%
+    // short of the KNEE — navy hip-to-knee blocks over bare shins read as
+    // shorts on formal tailoring. The report's alternative ships: the
+    // trousers fill TO MID-CALF (the panel now runs hip → knee → mid-calf
+    // along the shin's own angle, tapering like cloth), the sharp break
+    // moves to the lower shin and the shoe stays the anchor.
+    const trouserPanel = (hx: number, hy: number, aU: number, aL: number, fill: string): void => {
       const kx = hx + Math.sin(aU * D2R) * U_LEG * 0.94;
       const ky = hy + Math.cos(aU * D2R) * U_LEG * 0.94;
+      // mid-calf: 45% down the shin along the lower-leg angle
+      const cx2 = kx + Math.sin(aL * D2R) * L_LEG * 0.45;
+      const cy2 = ky + Math.cos(aL * D2R) * L_LEG * 0.45;
       const twP = Math.max(IKr.legNear[0] * 0.62, 8.2);
       ctx.save();
       ctx.fillStyle = fill;
@@ -2120,7 +2129,10 @@ export function drawStickmanV2(
       ctx.beginPath();
       ctx.moveTo(hx - twP, hy + 2);
       ctx.quadraticCurveTo((hx + kx) / 2 - twP * 1.08, (hy + ky) / 2, kx - twP * 0.72, ky);
-      ctx.lineTo(kx + twP * 0.72, ky);
+      // the shin run: knee → mid-calf, tapered like trouser cloth
+      ctx.quadraticCurveTo((kx + cx2) / 2 - twP * 0.62, (ky + cy2) / 2, cx2 - twP * 0.5, cy2);
+      ctx.lineTo(cx2 + twP * 0.5, cy2);
+      ctx.quadraticCurveTo((kx + cx2) / 2 + twP * 0.62, (ky + cy2) / 2, kx + twP * 0.72, ky);
       ctx.quadraticCurveTo((hx + kx) / 2 + twP * 1.08, (hy + ky) / 2, hx + twP, hy + 2);
       ctx.closePath();
       ctx.fill();
@@ -2134,8 +2146,8 @@ export function drawStickmanV2(
       ctx.stroke();
       ctx.restore();
     };
-    trouserPanel(hipLX, hipLY, pose.lLU ?? 0, rgba(OUTFIT.trouser, 0.9));
-    trouserPanel(hipRX, hipRY, pose.rLU ?? 0, OUTFIT.trouser);
+    trouserPanel(hipLX, hipLY, pose.lLU ?? 0, pose.lLL ?? 0, rgba(OUTFIT.trouser, 0.9));
+    trouserPanel(hipRX, hipRY, pose.rLU ?? 0, pose.rLL ?? 0, OUTFIT.trouser);
   }
   bbTouch(nearFoot.ex, nearFoot.ey, 24); // PHASE 3 bbox: near shoe
   shoeWedge(nearFoot, ink, pose.rToe ?? 0);
@@ -2318,6 +2330,25 @@ export function drawStickmanV2(
     ctx.strokeStyle = ink;
     ctx.lineWidth = 3.5;
     ctx.stroke();
+    // F-5.2 (WR-1 report — THE SUIT READ AS "JACKET + SHORTS"): the torso
+    // mass ended exactly at the hip crease, so the bare stick thighs under
+    // it read as shorts on formal tailoring (reviewer frames 0:54–1:12,
+    // 2:16–2:38, 9:36–9:48). The jacket gains a tailored hem: a 0.12-unit
+    // extension below the hip line (≈20px at the host rig), tapered like a
+    // jacket tail, in the torso's own mass with the ink outline carrying
+    // around it. The silhouette reads as a suit jacket again — no bare-leg
+    // gap under the hem.
+    ctx.fillStyle = torsoMass;
+    ctx.beginPath();
+    ctx.moveTo(lX(0, wH * 0.98), lY(0, wH * 0.98));
+    ctx.quadraticCurveTo(lX(-0.05, wH * 1.02), lY(-0.05, wH * 1.02), lX(-0.12, wH * 0.9), lY(-0.12, wH * 0.9));
+    ctx.lineTo(rX(-0.12, wH * 0.9), rY(-0.12, wH * 0.9));
+    ctx.quadraticCurveTo(rX(-0.05, wH * 1.02), rY(-0.05, wH * 1.02), rX(0, wH * 0.98), rY(0, wH * 0.98));
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
     // P1 — THE GOLD VEST PANEL: same torso rail, FP0 two-tone split at the
     // 50% torso line (vest owns the chest band 0.50..0.98, the tee owns the
     // belly), inset ~12% so the tee's ink outline still frames it. Filled +
@@ -2354,7 +2385,10 @@ export function drawStickmanV2(
       // deeper under-stroke — the champagne R survives the feed downsample.
       // S7/U5: the pin keeps a unit FLOOR (8.5) and a screen-px floor
       // (5.4/scale·0.56) — the monogram reads at every on-camera rig.
-      const ps = Math.max(8.5, 5.4 / Math.max(0.3, scale * 0.56));
+      // UP-7/F-5.1 (WR-1 — the pin was still read as "not visibly delivered
+      // at 1080p"): floors rise one register (units 10, under-stroke 6.4,
+      // stroke 2.8) so the R reads on the 1080p frame, not only in code.
+      const ps = Math.max(10, 6 / Math.max(0.3, scale * 0.56));
       const pinPath = () => {
         // WR: the lapel pin is the R monogram — stem, bowl, leg
         ctx.beginPath();
@@ -2368,11 +2402,11 @@ export function drawStickmanV2(
       };
       // deep under-stroke: the champagne pin reads ON the navy waistcoat
       ctx.strokeStyle = rgba('#0E1728', 0.9);
-      ctx.lineWidth = 5.4;
+      ctx.lineWidth = 6.4;
       pinPath();
       ctx.stroke();
       ctx.strokeStyle = '#E9CB82';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.8;
       pinPath();
       ctx.stroke();
       if (pinK > 0.05) {
@@ -2440,15 +2474,24 @@ export function drawStickmanV2(
       // cream-on-cream read dissolved into the shirt notch at every scale —
       // it now carries its own champagne hairline edge so the bespoke tell
       // survives the 320px feed twin.
+      // UP-7 (WR-1 report — THE TELL MUST SURVIVE THE 320px GATE): the
+      // triangle grows 0.52/0.78 → 0.62/0.92 of the chest width and the
+      // hairline 1.4 → 2.2px — the report's own certification numbers (the
+      // tell must register on the feed twin, not only in code).
+      // F-5.1 companion (panel-verified): the triangle drew on the rX side
+      // — the pointing arm's sweep crosses exactly that zone and covered
+      // the tell at every on-camera staging. The report's own words place
+      // it on "the jacket's right chest (SCREEN-LEFT)" = the lX side, clear
+      // of the arm — the tell now sits where the report put it.
       ctx.fillStyle = SHIRT;
       ctx.beginPath();
-      ctx.moveTo(rX(0.80, wC * 0.52), rY(0.80, wC * 0.52));
-      ctx.lineTo(rX(0.80, wC * 0.78), rY(0.80, wC * 0.78));
-      ctx.lineTo(rX(0.68, wC * 0.62), rY(0.68, wC * 0.62));
+      ctx.moveTo(lX(0.80, wC * 0.62), lY(0.80, wC * 0.62));
+      ctx.lineTo(lX(0.80, wC * 0.92), lY(0.80, wC * 0.92));
+      ctx.lineTo(lX(0.66, wC * 0.74), lY(0.66, wC * 0.74));
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+      ctx.lineWidth = 2.2;
       ctx.stroke();
       // R6 — THE TIE: a champagne ribbon from the collar knot down the
       // vest's center to the waistband (the old "tie" was only the scarf

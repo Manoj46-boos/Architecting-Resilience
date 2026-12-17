@@ -425,7 +425,7 @@ export function drawCaptions(
   renderCaptionLine(active, true, 1);
 }
 
-/** Chapter card — the 0.9s premium transition between sections. */
+/** Chapter card — the 2.0s premium reset between sections. */
 export function drawChapterCard(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -438,8 +438,14 @@ export function drawChapterCard(
   totalChapters = 10, // v2 (PATCH 8): dots match the real chapter count
   tone: 'up' | 'down' | 'gold' | 'neutral' = 'up' // P1-2: the incoming chapter's room
 ): void {
-  const p = clamp01(t / Math.min(dur, 500));
-  const out = clamp01((t - (dur - 380)) / 380);
+  // UP-6b (WR-1 report — THE OPAQUE RESET): the old curve faded in over
+  // 500ms and out over 380ms of a 900ms life, so 73% of the card sat
+  // translucent over the incoming scene — the dim mid-fade state the feed
+  // review read as a rendering error. The reset curve: a fast 280ms fade-in
+  // (opaque by ~200ms), a long fully-opaque plateau, and the fade budget
+  // spent at the card's END. At dur 2000 the plateau is ≥1.3s.
+  const p = clamp01(t / 280);
+  const out = clamp01((t - (dur - 420)) / 420);
   const a = Math.min(1, p * 1.4) * (1 - easeInOutSine(out));
   ctx.save();
   ctx.globalAlpha = a;

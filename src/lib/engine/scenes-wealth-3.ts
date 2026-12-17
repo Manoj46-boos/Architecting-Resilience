@@ -684,8 +684,12 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('A LENDER\u2019S 40% LIMIT', limX, ry - 48);
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-    ctx.font = `600 30px ${FONT_UI}`;
+    // F-9.2 (WR-1 report — THE PHONE GATE FAILS ON THE SMALLEST READING
+    // LAYER): the gauge's numeric ticks were 30px inkSoft-on-navy — at the
+    // 320px twin they measured sub-5px glyphs at low contrast. The ticks
+    // join the 34px tier in full ink.
+    ctx.fillStyle = PALETTE.ink;
+    ctx.font = `600 34px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     for (const tick of [0, 10, 20, 30, 50]) {
@@ -1393,15 +1397,25 @@ export function stressTestScene(g: SceneCtx): void {
     // the caption band at rest and clear of the 1-row pill top (~864) under
     // the breathing zoom's 1.15 end state.
     const chipX = i % 2 === 0 ? 860 : 130;
-    const chipY = 585 + Math.floor(i / 2) * 145;
+    // guard-verified: rows ride 585/648 (row 2 was 730, then 668 — the
+    // twist reaction's lean-in camera pushed both to 754, 18px into the
+    // clearance law). Rows: 585..~633 and 648..~696 — 6px of margin under
+    // the reaction camera, 15px between rows, clear of the bottom slab
+    // (591..679) at both columns and of the host bands.
+    const chipY = 585 + Math.floor(i / 2) * 63;
     ctx.save();
     ctx.globalAlpha = sp;
     // the wire: hub rim -> chip top edge (dashed copper, terminal dot)
+    // F-3.2 (WR-1 report — THE CALLOUT ENDED IN AN EMPTY ORANGE DOT): the
+    // wire stopped 42px ABOVE its chip — the terminal dot floated in empty
+    // air and the incident looked unwired. The dot now lands ON the chip's
+    // top edge (the plate is the wire's termination, the incident visibly
+    // plugged into the hub it stresses).
     if (sp > 0.15) {
       const wireEndX = i % 2 === 0
         ? Math.max(chipX + 120, hx + 250)
         : Math.min(chipX + 336, hx - 250);
-      const wireEndY = chipY - 42;
+      const wireEndY = chipY - 4;
       const dxw = wireEndX - hx, dyw = wireEndY - hy;
       const len = Math.hypot(dxw, dyw) || 1;
       const hubEdgeX = hx + (dxw / len) * 152;
@@ -1488,7 +1502,12 @@ export function exposureMapScene(g: SceneCtx): void {
 
   if (s.questions) {
     // ── THE FOUR QUESTIONS — held on screen, no decorative animation ──
-    wrKicker(ctx, 'NOW ANSWER FOUR QUESTIONS', t);
+    // F-3.2 (WR-1 report — THE HEADER MUST NOT CONTRADICT THE FRAME): the
+    // static "NOW ANSWER FOUR QUESTIONS" kicker sat over a frame showing
+    // two questions for ~13s (the rows arrive one per sentence). The header
+    // now COUNTS: "QUESTION n OF 4" while the rows build, and only claims
+    // FOUR once the fourth row is on screen.
+    wrKicker(ctx, g.sentenceIndex >= 3 ? 'NOW ANSWER FOUR QUESTIONS' : `QUESTION ${Math.min(4, g.sentenceIndex + 1)} OF 4`, t);
     // VFX-ROUND-4 / U-NEXT-2 (THE QUESTIONS WALK THE NARRATION): the four
     // rows used to land in the beat's first 2.5s on fixed stage cues while
     FOUR_QUESTIONS.forEach((Q, i) => {
@@ -1632,18 +1651,32 @@ export function exposureMapScene(g: SceneCtx): void {
   // object the narration tells the viewer to save becomes the frame's
   // largest, most readable object at the exact moment it is named. Pure
   // lerp of one eased k; every layout coordinate derives from it.
+  // F-2.2 (WR-1 report — THE TAG COLUMN PLATED THE CARD'S BODY TEXT): the
+  // round-3 "save-moment growth" widened the sheet to 0.66W while the tag
+  // column sat at 0.63W — the grown sheet ran ~200px UNDER the tags (the
+  // LIQUIDITY chip sat on "…expected distributions", the GOVERNANCE plate
+  // clipped the sheet edge, and the COMBINED STRESS footer ran under the
+  // column). The growth keeps its readability payload but respects the
+  // column: the sheet's right edge is CAPPED at column-left − 24px, the
+  // growth budget moves into HEIGHT and TYPE instead (rows 34→44px, pitch
+  // 46→54, sheet 0.47H→0.51H — bottom 729 stays under the 736 caption
+  // clearance law) — the phone-gate win UP-B bought, with no collision. The
+  // tag column's contrast joins the fix (F-2.2's "near-invisible GOVERNANCE
+  // plate": 0.2→0.38 fill, 0.8→0.95 border).
   const growK = s.saveCard ? 0 : (() => {
     const SI2 = g.sentenceIndex, SO2 = g.sentenceOnsetT;
     return SI2 > 1 ? 1 : SI2 === 1 ? easeInOutSine(clamp01((SO2 - 150) / 700)) : 0;
   })();
   const mx = W * 0.075, my = H * 0.165;
-  const mw = W * (0.53 + 0.13 * growK), mh = H * 0.47;
+  const colLeft = W * 0.63;
+  const mw = Math.min(W * (0.53 + 0.13 * growK), colLeft - 24 - mx);
+  const mh = H * (0.47 + 0.04 * growK);
   const rowFont = Math.round(LABEL_FLOOR + 6 * growK);
   // the row band lifts slightly as it grows so the (bottom-anchored, up to
   // 3-row) combined-stress footer keeps its air: rows end 546 → ~567 vs
   // the footer's worst top line at 570 at the grown register.
   const rowStart = my + 118 - 8 * growK;
-  const rowPitch = 46 + 5 * growK;
+  const rowPitch = 46 + 8 * growK;
   const boxSize = 30 + 4 * growK;
   const mp = clamp01((t - 220) / 760);
   if (mp > 0) {
@@ -1810,10 +1843,13 @@ export function exposureMapScene(g: SceneCtx): void {
     // chip (bottom 508) and the governance plate (top 562) at every
     // camera state, touching neither (the U3 clear-air rule, vertically).
     const gy = dy + 4 * 88 + 44;
-    ctx.fillStyle = rgba(PALETTE.upVivid, 0.2);
+    // F-2.2 (WR-1 report — the GOVERNANCE ghost plate read at
+    // "near-invisible contrast"): the emerald wash deepens 0.2→0.38 and the
+    // border 0.8→0.95 so the fifth connector reads at the feed gate.
+    ctx.fillStyle = rgba(PALETTE.upVivid, 0.38);
     roundRect(ctx, dx, gy, dw, 62, 12);
     ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.upVivid, 0.8);
+    ctx.strokeStyle = rgba(PALETTE.upVivid, 0.95);
     ctx.lineWidth = 2.5;
     roundRect(ctx, dx, gy, dw, 62, 12);
     ctx.stroke();

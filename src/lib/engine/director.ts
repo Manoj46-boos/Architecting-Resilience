@@ -1236,7 +1236,11 @@ export function drawFrame(
     if (nod > 0.001 || pulse > 0.001) {
       const dir = sIdx % 2 === 0 ? 1 : -1;
       const dx = dir * 10 * nod;
-      const sc = 1 + 0.0030 * nod + 0.0022 * pulse;
+      // UP-6a (WR-1 report — THE PULSE MUST SURVIVE THE 320px GATE): the
+      // 0.22% word-pulse breath measured sub-perceptual after the platform
+      // re-encode; 0.46% on content words is the visibility floor measured
+      // on the repo's own 320px gate twins. The sentence nod rides with it.
+      const sc = 1 + 0.0034 * nod + 0.0046 * pulse;
       ctx.translate(960 + dx, 540);
       ctx.scale(sc, sc);
       ctx.translate(-960, -540);

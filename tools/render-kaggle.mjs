@@ -69,6 +69,7 @@ const engineSrcs = [
   'collision', 'scene-context', 'scene-props', 'scenes-host', 'scenes-data', 'scenes-text',
   'scenes-wealth', 'scenes-wealth-2', 'scenes-wealth-3',
   'analytics', 'script-data', 'timeline', 'director', 'thumbnail', 'shorts',
+  'audio', // UP-3 (WR-1): the full studio mixer ships on the automated path
 ].map((f) => path.join(REPO, 'src', 'lib', 'engine', f + '.ts')).filter(fs.existsSync);
 const buildStale = !fs.existsSync(path.join(BUILD, 'director.js')) || engineSrcs.some((f) => {
   try { return fs.statSync(f).mtimeMs > fs.statSync(path.join(BUILD, 'director.js')).mtimeMs; } catch { return true; }
@@ -99,12 +100,11 @@ const { drawFrame } = require(path.join(BUILD, 'director.js'));
 const { collisionGuard } = require(path.join(BUILD, 'collision.js'));
 
 const VOICE_DIR = path.join(REPO, 'voice-cache');
-const estWords = (text) => {
-  const words = text.split(/\s+/).filter(Boolean);
-  const out = []; let t = 0;
-  for (const w of words) { const d = Math.min(650, 180 + w.length * 38); out.push({ t: Math.round(t), d: Math.round(d), w }); t += d + 45; }
-  return { words: out, durMs: Math.round(t) };
-};
+// UP-8 (WR-1 report — VO NATURALNESS, stage 1) + SAME-LENGTH LAW: the slot
+// model lives in ONE place (tools/manifest-common.cjs) shared with the
+// upload gate, so gate timing, mix timing and render timing can never
+// disagree. See that file for the measured rationale.
+const { estWords, rebalanceToCertified, CERTIFIED_FRAMES } = require(path.join(REPO, 'tools', 'manifest-common.cjs'));
 
 async function buildManifest(SCRIPT) {
   // VERIFICATION FIX (found re-verifying the panel fixes in the final film):
@@ -152,7 +152,14 @@ async function buildManifest(SCRIPT) {
           try {
             const j = JSON.parse(fs.readFileSync(side, 'utf8'));
             if (j && Array.isArray(j.words) && j.words.length && j.durationMs > 0) {
-              const k = durMs / j.durationMs;
+              // UP-1 PATCH B (WR-1 report — the unit bug's second line of
+              // defense): legacy sidecars carry durationMs in SECONDS (5.16)
+              // while word onsets are ms — the old gate rescaled every onset
+              // by ~1000x and starved the whole word-sync layer (the frozen
+              // mouth, the dead karaoke, the 91 dead windows). The gate now
+              // repairs the units before the rescale.
+              const realMs = j.durationMs < 50 ? Math.round(j.durationMs * 1000) : j.durationMs;
+              const k = durMs / realMs;
               scaled = j.words.map((w) => ({ t: Math.round(w.t * k), d: Math.round(w.d * k), w: w.w }));
             }
           } catch { /* estimate stands on any malformed sidecar */ }
@@ -235,8 +242,13 @@ async function fetchVoiceCache(SCRIPT) {
         if (audio.length < 512) throw new Error('audio too small');
         fs.mkdirSync(VOICE_DIR, { recursive: true });
         fs.writeFileSync(path.join(VOICE_DIR, `${l.key}.mp3`), audio);
+        // UP-1 PATCH A (WR-1 report — THE WORD-CLOCK UNIT BUG): Edge's
+        // r.duration is in SECONDS; the sidecar field is named durationMs and
+        // every consumer scales word onsets against it. Writing seconds here
+        // rescaled the whole timeline's words by ~1000x and starved the
+        // film's word-sync layer. The write is now in ms.
         fs.writeFileSync(path.join(VOICE_DIR, `${l.key}.json`), JSON.stringify({
-          durationMs: r.duration ?? 0,
+          durationMs: Math.round((r.duration ?? 0) * 1000),
           words: (r.wordBoundaries || []).map((wb) => ({ t: Math.round(wb.offset / 10000), d: Math.round(wb.duration / 10000), w: String(wb.text ?? '') })),
         }));
       } catch {
@@ -283,6 +295,16 @@ const CHAPTER_MOODS = ['still', 'structural', 'exposure', 'counsel', 'current', 
 const MOOD_LEVEL = {
   still: 0.264, structural: 0.4, exposure: 0.374, counsel: 0.349, current: 0.442, apex: 0.459,
 };
+// UP-2 (WR-1 report — SCORE BY CHAPTER ID, NOT INDEX): the index map was
+// built for the 6-chapter full film; on the 4-chapter cut it mis-scored 3
+// of 4 chapters (custody→structural, liquidity→counsel, and the CLIMAX→
+// exposure — the calmest bed under the film's peak). The timeline's
+// chapters carry their script id (timeline.ts); both mixers key on it.
+const MOOD_BY_CHAPTER_ID = {
+  ch1: 'still', ch2: 'structural', ch3: 'exposure',
+  ch4: 'counsel', ch5: 'current', ch6: 'apex',
+  'cut-liquidity': 'current',
+};
 
 /** UP-6b+c: build vo.wav + bed.wav on the ESTIMATE timeline, then duck + mux. */
 async function mixAudioInto(OUT, tl) {
@@ -311,7 +333,10 @@ async function mixAudioInto(OUT, tl) {
   const bed = Buffer.alloc(totalS * 4); // stereo int16
   const FADE_S = Math.round(0.35 * SR);
   for (const ch of tl.chapters) {
-    const mood = CHAPTER_MOODS[Math.min(ch.index, CHAPTER_MOODS.length - 1)];
+    // UP-2: mood by chapter ID — correct for BOTH the full film and the cut
+    const mood = MOOD_BY_CHAPTER_ID[String(ch.id ?? '')]
+      ?? CHAPTER_MOODS[Math.min(ch.index, CHAPTER_MOODS.length - 1)];
+    console.log(`[audio] chapter ${ch.index} (${ch.id ?? 'no-id'}) → mood ${mood}`);
     const variant = ch.index % 4;
     const wav = path.join(REPO, 'public', 'beds', `sf2-${mood}-${variant}.wav`);
     if (!fs.existsSync(wav)) { console.warn(`[audio] bed missing: ${wav}`); continue; }
@@ -355,6 +380,84 @@ async function mixAudioInto(OUT, tl) {
   return true;
 }
 
+// ── UP-3 (WR-1 report — THE FULL MIX ON THE AUTOMATED PATH) ─────────────────
+// mixAudioInto ships VO + beds + one global sidechain duck. The studio's
+// real mixer (src/lib/engine/audio.ts renderMix) additionally synthesizes —
+// in-process, 100% free — velocity-curved whooshes on every cut, dings on
+// counter settles, monolith K-strikes on the payoff beats, slam thuds, walk
+// plants, the Resilience-descent theme at open/twist/close, dramatic-silence
+// windows, a VO presence shelf, reverb glue and a −14 LUFS master. The
+// shipped stripped mix measured −21.9 LUFS (~8 LU under YouTube's target)
+// with every cut landing in silence. This port shims the mixer's one browser
+// dependency (AudioContext.createBuffer), loads the SF2 beds from disk,
+// decodes each cached sentence into its certified slot (the SAME atempo
+// ratios the stripped mix used) and runs renderMix offline. mixAudioInto
+// stays as the documented fallback so the render NEVER blocks on the mixer.
+async function mixAudioFull(OUT, tl) {
+  globalThis.AudioContext = class {
+    constructor(opts) { this.sampleRate = opts?.sampleRate ?? 48000; }
+    createBuffer(channels, length, sampleRate) {
+      const chans = [];
+      for (let c = 0; c < channels; c++) chans.push(new Float32Array(length));
+      return {
+        numberOfChannels: channels, length, sampleRate, duration: length / sampleRate,
+        getChannelData: (c) => chans[c],
+      };
+    }
+  };
+  const bedsMod = require(path.join(BUILD, 'beds.js'));
+  bedsMod.setBedLoader(async (name) => {
+    const p = path.join(REPO, 'public', 'beds', `${name}.wav`);
+    return fs.existsSync(p) ? new Uint8Array(fs.readFileSync(p)) : null;
+  });
+  const { renderMix } = require(path.join(BUILD, 'audio.js'));
+  // VO decode: every cached sentence atempo-fitted into its certified slot
+  const decodeF32 = (file, atempo) => {
+    const af = atempo && Math.abs(atempo - 1) > 0.03 ? ['-af', `atempo=${Math.max(0.5, Math.min(1.9, atempo)).toFixed(4)}`] : [];
+    const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', file, ...af, '-f', 'f32le', '-ar', '48000', '-ac', '1', 'pipe:1'], { maxBuffer: 1 << 30 });
+    return r.stdout ? new Float32Array(new Uint8Array(r.stdout).buffer) : new Float32Array(0);
+  };
+  const voBuffers = new Map();
+  let placed = 0, missing = 0;
+  for (const b of tl.beats) {
+    for (const s of b.sentences) {
+      const mp3 = path.join(VOICE_DIR, `${s.lineId}.mp3`);
+      if (!fs.existsSync(mp3)) { missing++; continue; }
+      const realMs = probeDur(mp3);
+      if (!realMs) { missing++; continue; }
+      const pcm = decodeF32(mp3, (s.audioDurMs || realMs) / realMs);
+      if (!pcm.length) { missing++; continue; }
+      voBuffers.set(s.lineId, { sampleRate: 48000, length: pcm.length, getChannelData: () => pcm });
+      placed++;
+    }
+  }
+  console.log(`[audio] full mix: ${placed} VO lines decoded (${missing} silent/missing)`);
+  const mix = await renderMix({
+    timeline: tl, voBuffers,
+    bgmVolume: 0.85, voVolume: 1.0,
+    onProgress: (f, label) => { if (f % 0.25 < 0.02) console.log(`[audio] full mix ${(f * 100) | 0}% ${label}`); },
+  });
+  const L = mix.getChannelData(0), R = mix.getChannelData(1);
+  const n = Math.min(mix.length, Math.ceil((tl.durationMs / 1000) * 48000));
+  console.log(`[audio] full mix rendered: ${(n / 48000).toFixed(1)}s @48k stereo, −14 LUFS master`);
+  const pcm16 = Buffer.alloc(n * 4);
+  for (let i = 0; i < n; i++) {
+    pcm16.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(L[i] * 32767))), i * 4);
+    pcm16.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(R[i] * 32767))), i * 4 + 2);
+  }
+  const wav = OUT.replace(/\.mp4$/, '') + '.full-mix.wav';
+  writeWav(wav, pcm16, 2);
+  const outMix = OUT.replace(/\.mp4$/, '') + '.audio.mp4';
+  const mux = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', OUT, '-i', wav,
+    '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', outMix],
+    { stdio: ['ignore', 'inherit', 'inherit'] });
+  fs.rmSync(wav, { force: true });
+  if (mux.status !== 0 || !fs.existsSync(outMix)) throw new Error('full-mix mux failed');
+  fs.renameSync(outMix, OUT);
+  console.log(`[audio] FULL mix muxed into ${OUT} — whooshes, dings, theme, silence windows, −14 LUFS`);
+  return true;
+}
+
 (async () => {
   // U1 (Part 3 — SHIP THE 10-12 MINUTE CUT AS THE DEFAULT): the highest
   // RPM/retention leverage in the whole plan, zero new render code — the
@@ -372,7 +475,12 @@ async function mixAudioInto(OUT, tl) {
   // cached thereafter; failures degrade to silent lines, never a block).
   if (WITH_VOICE) await fetchVoiceCache(sd0.SCRIPT);
   const { manifest, voiced } = await buildManifest(sd0.SCRIPT);
-  const tl = buildTimeline(manifest, FPS);
+  // SAME-LENGTH LAW (WR-1 fix pass): UP-8's tuned slots and UP-6b's 2s
+  // chapter cards change the slot arithmetic; ONE uniform rescale lands the
+  // timeline back on the certified 17,912-frame runtime (tools/
+  // manifest-common.cjs). Word onsets ride the same factor — the karaoke
+  // keeps riding the audible word.
+  const tl = rebalanceToCertified(manifest, buildTimeline, FPS, useCut);
   // U8 (Part 3 — gate uploads on the repo's own retention lint): the
   // anchor-rotation lint exists in director.ts but nothing ran it. It runs on
   // EVERY render now, plus the one rule it lacked — no 2.5s window without a
@@ -424,7 +532,21 @@ async function mixAudioInto(OUT, tl) {
   // after EVERY frame (collectViolations runs inside drawFrame and stashes
   // the frame's violations). The render fails loudly on the first list:
   // no uploaded render ships pill/edge/furniture collisions silently.
-  const guardHits = [];
+  // B-12.3 (WR-1 report — THE GUARD LEDGER OOM): the per-frame violation
+  // ledger accumulated IN MEMORY for the whole film — the default
+  // single-pass 1080p render was OOM-killed at frame ~7800 (RSS ~3.0GB) on
+  // a 4GB box. The ledger now STREAMS to disk (JSONL, one line per hit);
+  // memory keeps counters + the first 40 examples the exit report prints.
+  const LEDGER_FILE = OUT.replace(/\.mp4$/, '') + '.guard-ledger.jsonl';
+  const ledgerStream = GUARD ? fs.createWriteStream(LEDGER_FILE) : null;
+  // U1a: the fatal class is every reading surface — pill plating, text on
+  // text, host body over content, frame-edge crossings, hand over text,
+  // card bottom-padding and caption-clearance intrusions all block ship.
+  const FATAL_KIND = (k) => k === undefined || k === 'pill' || k === 'text' || k === 'host'
+    || k === 'edge' || k === 'hand' || k === 'cardPad' || k === 'captionClearance' || k === 'contrast';
+  let fatalCount = 0, ledgerCount = 0;
+  const fatalExamples = [];
+  const ledgerKinds = {};
   if (GUARD) collisionGuard.enabled = true;
   for (let i = f0; i < f1; i++) {
     ctx.setTransform(1, 0, 0, 1, 0, 0); // reset — drawFrame manages its own stack
@@ -432,7 +554,11 @@ async function mixAudioInto(OUT, tl) {
     drawFrame(ctx, tl, (i / FPS) * 1000, OPTS);
     if (GUARD && collisionGuard.violations.length) {
       for (const v of collisionGuard.violations) {
-        guardHits.push({ frame: i, t: +(i / FPS).toFixed(2), id: v.id, kind: v.kind, depth: v.depth });
+        const hit = { frame: i, t: +(i / FPS).toFixed(2), id: v.id, kind: v.kind, depth: v.depth };
+        if (ledgerStream) ledgerStream.write(JSON.stringify(hit) + '\n');
+        ledgerCount++;
+        if (FATAL_KIND(hit.kind)) { fatalCount++; if (fatalExamples.length < 40) fatalExamples.push(hit); }
+        else ledgerKinds[hit.kind] = (ledgerKinds[hit.kind] || 0) + 1;
       }
     }
     // BACKPRESSURE (the OOM fix): 8.3MB raw frames queued faster than x264
@@ -449,12 +575,17 @@ async function mixAudioInto(OUT, tl) {
   }
   enc.stdin.end();
   await new Promise((r) => enc.on('close', r));
+  if (ledgerStream) { ledgerStream.end(); await new Promise((r) => ledgerStream.on('close', r)); }
   console.log(`[kaggle] saved ${OUT} (${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB)`);
 
-  // UP-6b+c / F-32: mix the VO + score beds (ducked) into the render —
-  // the film ships WITH AUDIO on the automated path.
+  // UP-6b+c / F-32: mix the VO + score into the render — the FULL designed
+  // soundtrack (whooshes, dings, theme, silence windows, −14 LUFS master)
+  // on the automated path; the stripped VO+bed mix stays as the fallback.
   if (WITH_VOICE) {
-    await mixAudioInto(OUT, tl);
+    let full = false;
+    try { full = await mixAudioFull(OUT, tl); }
+    catch (e) { console.error(`[audio] full mix failed (${e.message}) — falling back to the stripped mix`); }
+    if (!full) await mixAudioInto(OUT, tl);
   }
 
   // R6: fail loudly on shipped PILL plating — the harness gate moves INTO
@@ -464,16 +595,9 @@ async function mixAudioInto(OUT, tl) {
   // as a counted LEDGER — the film's pre-existing layout debts at this sweep
   // density, visible on every render, tracked for the QA harness.
   if (GUARD) {
-    // U1a: the fatal class is every reading surface — pill plating, text on
-    // text, host body over content, frame-edge crossings, hand over text,
-    // card bottom-padding and caption-clearance intrusions all block ship.
-    const FATAL_KIND = (k) => k === undefined || k === 'pill' || k === 'text' || k === 'host'
-      || k === 'edge' || k === 'hand' || k === 'cardPad' || k === 'captionClearance' || k === 'contrast';
-    const fatal = guardHits.filter((h) => FATAL_KIND(h.kind));
-    const ledger = guardHits.filter((h) => !FATAL_KIND(h.kind));
-    if (fatal.length) {
-      console.error(`[guard] FATAL — ${fatal.length} shipping-blocking violations on ${new Set(fatal.map((h) => h.frame)).size} frames:`);
-      for (const h of fatal.slice(0, 40)) {
+    if (fatalCount) {
+      console.error(`[guard] FATAL — ${fatalCount} shipping-blocking violations (full ledger: ${LEDGER_FILE}):`);
+      for (const h of fatalExamples) {
         const bb = tl.beats.find((x) => x.startMs <= h.t * 1000 && x.endMs > h.t * 1000);
         console.error(`  frame ${h.frame} (t=${h.t}s) ${h.id} [${h.kind}] vs pill — depth ${h.depth}px [beat: ${bb ? bb.beat.scene.type + '/' + bb.beat.scene.sceneKey + ' @beat+' + Math.round(h.t * 1000 - bb.startMs) : 'end'}]`);
       }
@@ -481,16 +605,39 @@ async function mixAudioInto(OUT, tl) {
     } else {
       console.log('[guard] 0 pill violations — no caption plating shipped');
     }
-    if (ledger.length) {
-      const byKind = {};
-      for (const h of ledger) byKind[h.kind] = (byKind[h.kind] || 0) + 1;
-      console.log(`[guard] audit ledger (pre-existing layout debts, non-fatal): ${ledger.length} — `
-        + Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join(' '));
+    if (ledgerCount) {
+      console.log(`[guard] audit ledger (pre-existing layout debts, non-fatal): ${ledgerCount} — `
+        + Object.entries(ledgerKinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join(' '));
     }
   }
 
   // ── 5. optional Hugging Face upload (hf token from env) ──────────────────
+  // UP-5c (WR-1 report — THE GATES ACTUALLY GATE, WHERE THE RENDER HAPPENS):
+  // the repo's own upload gates — the 320px value-structure referee + the
+  // anchor-rotation and 2.5s visual-event lints — lived only in
+  // tools/gate-check.mjs and the Kaggle cell never invoked them (the render
+  // even printed "the upload gate blocks on these" and rendered anyway).
+  // The render now RUNS the gate on the finished timeline and blocks the
+  // upload (exit 1, no HF PUT) while any check fails. --force-upload
+  // restores the old print-only behavior for drafts; --no-gate skips.
+  let gateOk = true;
+  if (!flag('no-gate')) {
+    console.log('[gate] running the upload gates (320px value structure + retention law)...');
+    const gate = spawnSync('node', [path.join(REPO, 'tools', 'gate-check.mjs'),
+      '--timeline-ms', String(tl.durationMs), '--fps', String(FPS),
+      '--manifest-src', 'render'], { stdio: ['ignore', 'inherit', 'inherit'], cwd: REPO });
+    gateOk = gate.status === 0;
+    if (!gateOk) {
+      console.error("[gate] FAILED — upload blocked by the repo's own gates (override: --force-upload)");
+      if (!flag('force-upload')) process.exitCode = 1;
+    }
+  }
+
   if (flag('hf-repo')) {
+    if (!gateOk && !flag('force-upload')) {
+      console.error('[hf] upload SKIPPED — the gates failed. Fix the film, then re-render (or --force-upload for a draft).');
+      process.exit(1);
+    }
     const repo = arg('hf-repo');
     const token = process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN;
     if (!token) { console.error('[hf] HF_TOKEN not set — skipping upload'); process.exit(0); }

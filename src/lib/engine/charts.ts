@@ -1959,27 +1959,36 @@ export function sourceTag(
   // furniture with the guard.
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = alpha;
-  setFont(ctx, TYPE_FLOOR, 400);
+  // F-9.2 (WR-1 report — THE PHONE GATE FAILS ON CITATIONS): the tag was
+  // TYPE_FLOOR 40 at weight 400 — at the 320px twin the citation measured
+  // sub-5px glyphs the review read as "fuzzy". The credibility line joins
+  // the citation register: 46px at weight 600 (heavier strokes survive the
+  // downsample) — the smallest type in the film stays its most legible
+  // footnote.
+  setFont(ctx, 46, 600);
   // B20 FIX (VISUAL MARKET REVIEW - SOURCE TAG CONTRAST): inkFaint on cream
   // measured ~4.3:1 - below the AA floor for the line that carries the
   // film's credibility, and illegible on the darker floor bands. The tag
   // now owns a cream plate (the caption pill's grammar) and draws in
   // inkSoft (5.9:1) - readable in daylight at every room tone.
+  // F-9.2 companion: the plate gains full opacity and the text the brightest
+  // porcelain — at the feed twin the citation's legibility is contrast- and
+  // weight-driven, and this is the strongest register the design system has.
   ctx.fillStyle = PALETTE.inkSoft;
   ctx.textAlign = 'right';
   const txt = `Source: ${source}`;
   const tw = ctx.measureText(txt).width;
-  ctx.fillStyle = rgba(PALETTE.card, 0.85);
-  roundRect(ctx, W - 130 - tw - 14, y - 27, tw + 42, 40, 10);
+  ctx.fillStyle = rgba(PALETTE.card, 0.96);
+  roundRect(ctx, W - 130 - tw - 14, y - 31, tw + 42, 48, 10);
   ctx.fill();
-  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.fillStyle = PALETTE.ink;
   ctx.fillText(txt, W - 110, y);
-  registerFixed(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 26, tw + 40, 38);
+  registerFixed(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 30, tw + 40, 46);
   // v10 (PANEL-11): the tag is READING TEXT — a scene caption landing on it
   // (gasPump, verified defect) is a text-text collision the fixed-furniture
   // check cannot see unless the caption is also registered. Register it in
   // the text set too, so any registerText'd caption is checked against it.
-  registerText(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 26, tw + 40, 38, true);
+  registerText(`sourceTag:${source.slice(0, 14)}`, W - 130 - tw, y - 30, tw + 40, 46, true);
   ctx.restore();
 }
 

@@ -717,17 +717,17 @@ export class Stickman {
       // (12 → 8, -16 → -10, -14 → -9, 16 → 10) — a still frame taken
       // mid-stride (the sweep frames) must not show a ballet turnout; the
       // roll-through survives at a quieter register.
-      { at: 0.00, lu: -24, ll: -30, lift: 2,  toe: 8,   root: 0,  lean: 5,  chin: 1 },
+      { at: 0.00, lu: -26, ll: -33, lift: 2,  toe: 8,   root: 0,  lean: 5,  chin: 1 },
       // knee-high swing — the caricatured pass of the SWING leg
       // (AUDIT-ROUND-3 iter-2: -46 → -50, the knee drives harder)
       // B11: the knee drives -44 (was -50) and the ankle flexes toe-UP
       // (-16) — the swing leg leads with the HEEL like a walked step, not
       // the pointed-toe kick the audit named the goose-step.
-      { at: 0.10, lu: -6,  ll: -44, lift: 15, toe: -10, root: -2, lean: 4,  chin: 0 },
+      { at: 0.10, lu: -7,  ll: -48, lift: 15, toe: -10, root: -2, lean: 4,  chin: 0 },
       // mid-swing — the thigh sweeps forward, the foot clears the ground
-      { at: 0.25, lu: 12,  ll: -30, lift: 17, toe: -10, root: -3, lean: 3,  chin: 0 },
+      { at: 0.25, lu: 13,  ll: -33, lift: 17, toe: -10, root: -3, lean: 3,  chin: 0 },
       // REACH — the leg extends, the heel presents ahead
-      { at: 0.40, lu: 25,  ll: -6,  lift: 4,  toe: -9,  root: 2,  lean: 4,  chin: -2 },
+      { at: 0.40, lu: 28,  ll: -7,  lift: 4,  toe: -9,  root: 2,  lean: 4,  chin: -2 },
       // CONTACT — the lunge: leg extended ahead, heel strikes, body LOW,
       // the chin tucks INTO the plant
       // P1 (Verdict report — MOTION RE-REGISTRATION): the vertical extremes
@@ -735,19 +735,19 @@ export class Stickman {
       // beats differ in head height by >= 4% of the figure at the 320 twin —
       // the verdict's acceptance test. The ground anchor keeps the planted
       // foot ON the line (rootY stays the stance leg's reach).
-      { at: 0.50, lu: 27,  ll: 2,   lift: 0,  toe: -9,  root: 12, lean: 5,  chin: -4 },
+      { at: 0.50, lu: 30,  ll: 2,   lift: 0,  toe: -9,  root: 12, lean: 5,  chin: -4 },
       // DOWN — the absorb: weight lands, the knee flexes, pelvis LOWEST
-      { at: 0.60, lu: 18,  ll: -18, lift: 0,  toe: -4,  root: 18, lean: 4,  chin: -2 },
+      { at: 0.60, lu: 20,  ll: -20, lift: 0,  toe: -4,  root: 18, lean: 4,  chin: -2 },
       // P1 — THE 2-FRAME HOLD ON THE DOWN KEY: a duplicate DOWN at 0.645
       // makes the sample HOLD at the absorb for ~50-60ms (2 frames at 30fps
       // on the film's stride clock) — the weight visibly LANDS instead of
       // kissing the floor and bouncing on.
-      { at: 0.645, lu: 18, ll: -18, lift: 0,  toe: -4,  root: 18, lean: 4,  chin: -2 },
+      { at: 0.645, lu: 20, ll: -20, lift: 0,  toe: -4,  root: 18, lean: 4,  chin: -2 },
       // PASS — the tall crossing: stance leg near-vertical, body TALLEST
-      { at: 0.75, lu: 4,   ll: -10, lift: 0,  toe: 2,   root: -12, lean: 3,  chin: 2 },
+      { at: 0.75, lu: 4,   ll: -11, lift: 0,  toe: 2,   root: -12, lean: 3,  chin: 2 },
       // ROLL-THROUGH — the heel lifts, the toe loads toward the next push
       // (iter-2: stays tall into the push, root -1 → -3)
-      { at: 0.90, lu: -12, ll: -8,  lift: 0,  toe: 10,  root: -3, lean: 4,  chin: 1 },
+      { at: 0.90, lu: -13, ll: -9,  lift: 0,  toe: 10,  root: -3, lean: 4,  chin: 1 },
     ];
     // sample the table: smoothstep between adjacent keys — the pose
     // HOLDS near each extreme (a drawn in-between, not a linear slide)
@@ -1239,6 +1239,12 @@ export function walkIn(
   // (contact +26 local x to toe-off -50 local x = -76 per half-cycle)
   // now matches the ground advance per half-cycle (152 × 0.5 = 76): the
   // planted foot's residual slide drops to <1px per step at rig 1.
+  // UP-7 (WR-1 report — ONE FULL READ-STEP AT HOST SCALE): the stride base
+  // rises 152 → 168 AND the key table's stance arc (the lu/ll anchors that
+  // generate the sweep) scales ×1.105 with it, so the plant law holds: the
+  // ground advance per half-cycle (168 × 0.5 = 84) still matches the widened
+  // sweep. The audit's plant verification carries over (residual <1px at
+  // rig 1) — re-verified by the fix pass's walk probe on the rendered strip.
   // P10: stride ±8% per seed; the cruise wobble rides the phase (a ±3%
   // tempo drift over ~0.9s — nobody walks like a metronome).
   // U3a (Part 2 F9 — sub-stride entrances): the stride now FITS the runway.
@@ -1246,7 +1252,7 @@ export function walkIn(
   // >= 2.2 stride cycles on ANY entrance — one stride on a 240px runway
   // read as a body gliding with a frozen split stride. Long runways keep
   // the natural personality stride.
-  const naturalStride = 152 * (0.92 + 0.16 * seedN) * speed * Math.max(0.1, rigScale);
+  const naturalStride = 168 * (0.92 + 0.16 * seedN) * speed * Math.max(0.1, rigScale);
   const runway = Math.abs(to - from);
   const stridePx = Math.min(naturalStride, Math.max(120, runway / 2.2));
   // P10: the cruise wobble rides the CADENCE (the speed term walkPose
@@ -1259,17 +1265,22 @@ export function walkIn(
     pose = Stickman.walkPose(phase, speed * (1 + cruiseWob));
     // PREMIUM UPGRADE M1: WALK ACCELERATION LEAN. The torso leans forward
     // during the first 22% of the walk (acceleration), returns to neutral
-    // in the cruise, and leans back -4° in the last 22% (deceleration). A
+    // in the cruise, and leans back in the last 22% (deceleration). A
     // heavy walk leans into its acceleration and resists its deceleration —
     // the old flat lean read as gliding, not walking.
     // 100-JUDGE AUDIT (fix 5.11 — §7 walk tuning notes): the +8° launch lean
     // read as a stumble at the 2.65 presenting scale (the head leads too
     // far past the entry whip). The launch lean tunes to +5° — intent kept,
     // posture premium.
+    // UP-7 (WR-1 report — THE LEANS MUST SURVIVE THE PIPELINE): ±5°/−4°
+    // measured below perception at the 2.65 host rig after the platform
+    // re-encode ("stops without any shift of mass"). The report's tuning:
+    // +9° accel / −7° decel — the mass shift reads at the feed gate while
+    // the settle cascade keeps the arrival planted.
     if (p < 0.22) {
-      pose = { ...pose, lean: pose.lean + 5 * (1 - p / 0.22) };
+      pose = { ...pose, lean: pose.lean + 9 * (1 - p / 0.22) };
     } else if (p > 0.78) {
-      pose = { ...pose, lean: pose.lean - 4 * ((p - 0.78) / 0.22) };
+      pose = { ...pose, lean: pose.lean - 7 * ((p - 0.78) / 0.22) };
     }
     if (arrive && p > 0.76) {
       // PLAYBOOK M2 (report §8.2 — THE SETTLING STEP): the settle widens

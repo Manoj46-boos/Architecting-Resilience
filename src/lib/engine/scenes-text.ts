@@ -651,6 +651,80 @@ export function bigTextScene(g: SceneCtx): void {
       impactRing(ctx, W / 2 - 280 + 480, H * 0.53, t, seamAt3, 110, 1);
     }
   }
+  // F-3.3 (WR-1 report — THE MIDDLE-CHAPTER STATEMENTS STACK ABSTRACTION):
+  // c3-number and c3-objective were the cut's weakest scroll-stoppers —
+  // pure typography inside a 4-minute chapter. c3-number already carries
+  // the concrete K-formation panel (host scene); c3-objective gets its own
+  // concrete micro-diagram in the dead band under the underline: the beat's
+  // OWN argument drawn as two states — the exposure found AFTER the fact
+  // (copper) vs the same exposure reviewed BEFORE it lands (emerald) —
+  // arriving on the sentence that argues it. One concrete element per
+  // statement beat, per the report's prescription.
+  if ((g.beat?.scene as { sceneKey?: string })?.sceneKey === 'c3-objective') {
+    const mp = g.sentenceIndex >= 2 ? clamp01((g.sentenceOnsetT - 100) / 560) : 0;
+    if (mp > 0) {
+      ctx.save();
+      ctx.globalAlpha = mp;
+      // guard-verified: the strip rides H*0.645 (band 664-728) — the first
+      // placement (0.70H) rode 54px into the caption pill's 64px clearance
+      // law (sweep-caught). The underline ends 0.53H; the strip keeps 100px
+      // of air under the statement and stays 8px under the 736 register.
+      const my2 = H * 0.615;
+      setFont(ctx, 30, 600);
+      ctx.textBaseline = 'middle';
+      // panel fix: the 620px panels ran under the count host's body band —
+      // the strip narrows to 470px panels with the beat's own shortest
+      // phrasing and shifts left; the whole lockup ends 240px clear of the
+      // host column.
+      const after = 'discovered after the fact';
+      const before = 'reviewed before it lands';
+      const aw = 470, bw = 470;
+      const ax0 = W / 2 - aw - 40, bx0 = W / 2 + 40;
+      // state A — copper, the failure mode
+      ctx.fillStyle = rgba(PALETTE.down, 0.14);
+      roundRect(ctx, ax0, my2 - 30, aw, 60, 14);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.down, 0.75);
+      ctx.lineWidth = 2.5;
+      roundRect(ctx, ax0, my2 - 30, aw, 60, 14);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.down;
+      ctx.beginPath(); ctx.arc(ax0 + 40, my2, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.inkDeep, 0.9);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ax0 + 34, my2 - 6); ctx.lineTo(ax0 + 46, my2 + 6);
+      ctx.moveTo(ax0 + 46, my2 - 6); ctx.lineTo(ax0 + 34, my2 + 6);
+      ctx.stroke();
+      ctx.fillStyle = rgba(PALETTE.ink, 0.95);
+      ctx.fillText(after, ax0 + 62, my2 + 1);
+      // state B — emerald, the designed outcome
+      ctx.fillStyle = rgba(PALETTE.upVivid, 0.14);
+      roundRect(ctx, bx0, my2 - 30, bw, 60, 14);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.upVivid, 0.8);
+      roundRect(ctx, bx0, my2 - 30, bw, 60, 14);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.upVivid;
+      ctx.beginPath(); ctx.arc(bx0 + 40, my2, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.inkDeep, 0.9);
+      ctx.beginPath();
+      ctx.moveTo(bx0 + 34, my2 + 1); ctx.lineTo(bx0 + 39, my2 + 6); ctx.lineTo(bx0 + 48, my2 - 7);
+      ctx.stroke();
+      ctx.fillStyle = rgba(PALETTE.ink, 0.95);
+      ctx.fillText(before, bx0 + 62, my2 + 1);
+      // the arrow — the beat's own "it is to stop" pivot
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.9);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - 34, my2);
+      ctx.lineTo(W / 2 + 26, my2);
+      ctx.moveTo(W / 2 + 14, my2 - 9); ctx.lineTo(W / 2 + 26, my2); ctx.lineTo(W / 2 + 14, my2 + 9);
+      ctx.stroke();
+      ctx.restore();
+      registerText('c3objective:micro', ax0, my2 - 32, bx0 + bw - ax0, 64);
+    }
+  }
   // PANEL-12 / P2-3 (report §14.3): THE IMPACT FRAME — bigText lands the
   // film's loudest words, so it gets the film's loudest frame: a 2-frame
   // white accent at 8% alpha right after the slam (the block is solid at
@@ -760,7 +834,22 @@ export function bigTextScene(g: SceneCtx): void {
       // thesis column (x ≥ 205 keeps the transformed left edge inside at the
       // worst stack); the right edge lands at 665, well inside the 796
       // budget.
-      const sx = 205, sy = 520, sw2 = 460, sh2 = 150;
+      // UP-4 (WR-1 report — RE-FIT THE HOOK STAT CARD): the card was
+      // certified before LABEL_FLOOR rose 34→38 and never re-fitted — the
+      // source line drew straight through the label's second row and the
+      // label overflowed the card bottom by 9px (verified settled at 8s/10s/
+      // 14s). The card grows to 204px and every row gets measured bands:
+      // numeral rel 14-78 · label rows rel 77-115 / 117-155 · source rel
+      // 163-201 (8px under the label, 3px inside the card) · card bottom
+      // 720 keeps the 16px+ clearance to the 736 caption law. The reading
+      // text is REGISTERED so this defect class can never ship silently
+      // (the guard's fatal 'text' class now sees inside the card).
+// guard-verified: the card rides sy=494 (was the report's 516) — at the
+      // statement dolly's 1.22 end state the old bottom (720) transformed to
+      // 760, 24px into the caption-clearance law (sweep-caught at 8-10s).
+      // Bottom 698 transforms to 732.8 — 3px under the 736 register. The
+      // interior bands are card-relative and unchanged.
+      const sx = 205, sy = 494, sw2 = 460, sh2 = 204;
       ctx.save();
       ctx.globalAlpha = sp4;
       ctx.translate(0, (1 - easeOutBack(sp4)) * 36);
@@ -771,15 +860,18 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(stat.big, sx + 34, sy + 46);
+      registerRect('bigText:statCard:numeral', sx + 30, sy + 14, sw2 - 60, 66);
       ctx.fillStyle = rgba(PALETTE.ink, 0.95);
       ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       const lbl = wrapText(ctx, stat.label, sw2 - 68, LABEL_FLOOR, 600).slice(0, 2);
-      lbl.forEach((ln, li) => ctx.fillText(ln, sx + 34, sy + 100 + li * 40));
+      lbl.forEach((ln, li) => ctx.fillText(ln, sx + 34, sy + 96 + li * 40));
+      registerRect('bigText:statCard:label', sx + 30, sy + 77, sw2 - 60, 80);
       if (stat.source) {
         ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
         ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
         ctx.textAlign = 'right';
-        ctx.fillText(stat.source, sx + sw2 - 34, sy + sh2 - 26);
+        ctx.fillText(stat.source, sx + sw2 - 34, sy + sh2 - 22);
+        registerRect('bigText:statCard:source', sx + sw2 - 320, sy + sh2 - 41, 290, 38);
       }
       ctx.restore();
       if (t > 320 && t < 900) impactRing(ctx, sx + sw2 / 2, sy + sh2 / 2, t, 320, 150, 1.4);
@@ -1716,8 +1808,16 @@ export function commentPromptScene(g: SceneCtx): void {
   // the film's own register (benchmark: Money & Macro's comment-culture
   // framing {EMD} informed retail, not slang).
   const comments = [
-    'the market side, honestly', 'a bit of both, honestly', 'sentiment side 100%',
-    'energy costs, mostly', 'my portfolio disagrees with my mood',
+    // UP-5b (WR-1 report — THE BUBBLES MUST ANSWER THE FILM'S OWN QUESTION):
+    // the old array was hard-coded leftovers from the previous market film
+    // ('the market side, honestly' / 'sentiment side 100%' …) — at the exact
+    // beat designed to harvest comments it demonstrated nobody understood
+    // the question. The bubbles now speak the question's three axes (legal
+    // ownership / access under stress / liquidity after commitments) in the
+    // channel's own measured register.
+    'legal ownership — the chain is opaque', 'access under stress, definitely',
+    'liquidity, after the commitments', 'all three, if I am honest',
+    'our custodian arrangement',
   ];
   // B2 (market review — BUBBLES PACK, NOT COLLIDE): each row packs
   // LEFT-ALIGNED from measured widths. S5 fix ("stray prompt chips at

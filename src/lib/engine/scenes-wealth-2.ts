@@ -353,7 +353,14 @@ export function productLayersScene(g: SceneCtx): void {
       { x: W * 0.415, y: H * 0.175 + 2 * H * 0.165, w: W * 0.39, h: H * 0.135, hand: 'point' },
     ],
   });
-  declareHostContact('prod:balance', 'prod:layer0', 'prod:layer1', 'prod:layer2');
+  declareHostContact('prod:balance', 'prod:layer0', 'prod:layer1', 'prod:layer2',
+    // UP-5a companion (guard-verified): the card PLATES register under
+    // theme.card()'s own `card@x,y` ids — the certified fingertip-on-border
+    // contact must declare them too, or the U3 clear-air assert convicts
+    // the designed touch at camera extremes (sweep-caught at 218-220s,
+    // depth 24-25 — pre-existing latent debt the HEAD render never swept).
+    ...[0, 1, 2].map((n) => `card@${Math.round(W * 0.415)},${Math.round(H * 0.175 + n * H * 0.165)}`),
+    `card@${Math.round(W * 0.075)},${Math.round(H * 0.21)}`);
   registerHeroObject(g.s.sceneKey, 'product-layers', W * 0.46, H * 0.5, W, H);
 }
 
@@ -366,7 +373,10 @@ export function at1TimelineScene(g: SceneCtx): void {
 
   // the bond certificate
   const cp = clamp01((t - 180) / 640);
-  const cx = W * 0.5, cy = H * 0.21; // review fix: clears the top-band chip (112-170)
+  // F-2.3 companion: the certificate shifts right (0.50W → 0.52W) so the
+  // top-left caveat chip (re-anchored inside the camera's worst leftward
+  // stack) keeps 14px of clear air to the cert's left edge.
+  const cx = W * 0.52, cy = H * 0.21; // review fix: clears the top-band chip (112-170)
   if (cp > 0) {
     ctx.save();
     ctx.globalAlpha = cp;
@@ -493,17 +503,26 @@ export function at1TimelineScene(g: SceneCtx): void {
     // their rows at the label floor; the below card carries WHAT only (its
     // note was the third restatement of the caveat chip — de-triple-stated)
     const above = i % 2 === 0;
+    // F-2.3 (WR-1 report — THE MASTHEAD RAN THROUGH THE APPEAL PANEL): the
+    // appeal card's top sat 6.6px under the certificate's bottom edge — with
+    // the card shadow and any drift the two plates touched (zoom-verified at
+    // 4:05). The appeal card drops 24px and tightens to 204px (its when/what/
+    // note rows re-anchor from its own bands), restoring a ~31px masthead
+    // gap; the March card keeps the certified 274/240 geometry. Panel fix:
+    // 204 left the note's descenders 2px from the gold border (the
+    // independent panel read it as a spill) — 220 gives the note an 18px
+    // band while the masthead gap holds at 30.6px.
     // SWEEP FIX (at1:ev1 captionClearance): the below-card's 180px height
     // rode into the pill's 40px clearance band under camera — 30px tighter
     // to the spine and 12px shallower keeps it clear at every camera state.
-    const cardY = above ? tlY - 274 : tlY + 30;
+    const cardY = above ? (i === 2 ? tlY - 250 : tlY - 274) : tlY + 30;
     ctx.strokeStyle = rgba(tn, 0.6);
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(ex, tlY + (above ? -18 : 18));
     ctx.lineTo(ex, above ? cardY + 210 : cardY);
     ctx.stroke();
-    const cw = 480, chh = above ? 240 : 156; // SWEEP: below-card bottom 747 — clears the caveat/caption bands
+    const cw = 480, chh = above ? (i === 2 ? 220 : 240) : 156; // SWEEP: below-card bottom 747 — clears the caveat/caption bands
     const cx2 = Math.min(Math.max(ex - cw / 2, W * 0.05), W * 0.80 - cw);
     ctx.translate(0, (1 - pop) * 26);
     card(ctx, cx2, cardY, cw, chh, { r: 14, tint: tn });
@@ -560,7 +579,15 @@ export function at1TimelineScene(g: SceneCtx): void {
     // REVIEW-PANEL FIX (the 2-row wrap cap amputated "OUTCOME" — the chip
     // rendered "NOT A FINAL / JUDICIAL" and stopped): the plate widens to a
     // 2-row box that carries every word — 'NOT A FINAL' / 'JUDICIAL OUTCOME'.
-    qChip(ctx, 'NOT A FINAL JUDICIAL OUTCOME', 120, 148, { tone: 'gold', maxW: 400, land: { t0: 1600, t } }); // REVIEW-PANEL: 400 wraps NOT A FINAL / JUDICIAL OUTCOME (JUDICIAL OUTCOME = 299px > 294)
+    // F-2.3 (WR-1 report — THE LEFT CARD WAS SLICED MID-WORD AT THE FRAME
+    // EDGE): the chip drew at x=120 with the camera's worst leftward stack
+    // (truck −45 + drift −52 ≈ −137px, measured) carrying its left edge
+    // OFF-CANVAS — the frame read "…OT A FINAL …DICIAL OUTCOME". The chip
+    // re-anchors at x=252 on the 30px chip tier (the AT1 caveat class's own
+    // floor) with the certificate shifted to 0.52W — the worst-stack left
+    // edge stays inside the frame and the full caveat wraps to exactly 2
+    // rows ("NOT A FINAL" / "JUDICIAL OUTCOME"), clear of the cert's edge.
+    qChip(ctx, 'NOT A FINAL JUDICIAL OUTCOME', 252, 148, { tone: 'gold', size: 30, maxW: 400, land: { t0: 1600, t } });
     ctx.restore();
   }
 
@@ -703,7 +730,11 @@ export function controlChecklistScene(g: SceneCtx): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.save();
-    ctx.globalAlpha = cp * (1 - 0.72 * kp);
+    // F-12.4 (WR-1 report — "03 READ AS 05"): the fade kept 28% of the
+    // numeral under the check — the double-exposure read as a different
+    // digit. The completed state owns the medallion alone: numeral fades to
+    // 0, the check replaces it.
+    ctx.globalAlpha = cp * (1 - kp);
     ctx.fillText(C.n, cx + 62, cy + 63);
     ctx.restore();
     if (kp > 0) {

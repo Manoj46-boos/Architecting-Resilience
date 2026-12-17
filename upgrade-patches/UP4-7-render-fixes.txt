@@ -1,0 +1,127 @@
+UP-4 — STAT-CARD GEOMETRY FIX (High) — file: src/lib/engine/scenes-text.ts
+Scene: bigText / c1-distinction, beat 2 — on screen ~5.8s–16.3s (the hook's strongest stat)
+Function: bigTextScene, the `stat` block (~lines 763–783)
+
+WHAT THE VIEWER SEES (verified settled at t=8s, 10s and 14s — persistent, not transient):
+  The "2 in 3" card's source line "Bernstein · June 2026" runs THROUGH the label
+  text ("major concern"), and the label's second row overflows the card bottom.
+
+ROOT CAUSE (measured geometry):
+  card: y=520 h=150 → bottom 670
+  numeral: 64px at middle y=566           → spans 534–598
+  label: wrapText(...) rows drawn at 620 and 660 (38px, middle baseline)
+         → row2 spans 641–679 — 9px PAST the card bottom (670)
+  source: right-anchored middle at y=644   → spans 625–663 — straight through row 2
+  The layout was certified before LABEL_FLOOR rose 34→38 and never re-fitted.
+  registerRect() registers only the card rect, so the collision guard cannot see
+  text-inside-card overlaps — this class of defect ships silently.
+
+THE FIX (replace the geometry block; keep every other line of the function):
+  BEFORE:
+    const sx = 205, sy = 520, sw2 = 460, sh2 = 150;
+    ...
+    lbl.forEach((ln, li) => ctx.fillText(ln, sx + 34, sy + 100 + li * 40));
+    if (stat.source) {
+      ...
+      ctx.fillText(stat.source, sx + sw2 - 34, sy + sh2 - 26);
+    }
+
+  AFTER (numeral 48–100, label rows 132/172, source 190 — card 204 tall, no overlap,
+         card bottom 724 still clears the caption band by the 64px clearance law
+         (CAPTION_ZONE_TOP 800 − 64 = 736) under the statement dolly's 1.22 end state):
+    const sx = 205, sy = 516, sw2 = 460, sh2 = 204;
+    ...
+    registerRect('bigText:statCard', sx, sy, sw2, sh2);
+    card(ctx, sx, sy, sw2, sh2, { r: 18, tint: PALETTE.down, settle: { t, landT: 320 } });
+    // numeral
+    ctx.fillText(stat.big, sx + 34, sy + 48);                       // 64px display
+    // label — two measured rows
+    const lbl = wrapText(ctx, stat.label, sw2 - 68, LABEL_FLOOR, 600).slice(0, 2);
+    lbl.forEach((ln, li) => ctx.fillText(ln, sx + 34, sy + 96 + li * 40)); // rows at 96/136
+    // source — BELOW the label block, never through it
+    if (stat.source) {
+      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.textAlign = 'right';
+      ctx.fillText(stat.source, sx + sw2 - 34, sy + sh2 - 24);      // middle 196: spans 177–215
+    }
+    // NEW — register the reading text so the guard can catch this class forever:
+    registerRect('bigText:statCard:numeral', sx + 30, sy + 16, sw2 - 60, 64);
+    registerRect('bigText:statCard:label', sx + 30, sy + 78, sw2 - 60, 82);
+    registerRect('bigText:statCard:source', sx + sw2 - 320, sy + sh2 - 42, 290, 38);
+
+  Geometry check: numeral 16–80 · label rows 77–115/117–155 · source 177–215 —
+  all inside card (0–204), ≥20px gaps, bottom 724 < 736 clearance law. ✓
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+UP-5 — CONTENT-COHERENCE FIX (Medium) — file: src/lib/engine/scenes-text.ts
+Scene: commentPrompt / c6-comment — on screen 9:09–9:23 (the comment CTA)
+
+WHAT THE VIEWER SEES: the floating sample comments read
+  'the market side, honestly' / 'a bit of both, honestly' / 'sentiment side 100%' /
+  'energy costs, mostly' / 'my portfolio disagrees with my mood'
+while the question asks: legal ownership vs access under stress vs liquidity after
+commitments. The bubbles are leftovers from the previous (market) film — they
+contradict the question at the exact beat designed to harvest comments.
+
+THE FIX (line ~1718): replace the hardcoded array with answers that match the question:
+  const comments = [
+    'legal ownership — the chain is opaque',
+    'access under stress, definitely',
+    'liquidity, after the commitments',
+    'all three, if I am honest',
+    'our custodian arrangement',
+  ];
+(Keep the same register: lowercase, measured, no slang — see the file's own
+ VFX-ROUND-4 note on the channel's comment-culture register.)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+UP-6 — LAYOUT-COLLISION FIXES (High) — files: scenes-wealth-3.ts / scenes-wealth-2.ts
+Scenes: exposureMap c6-map (6:45–7:16, settled) and at1Timeline c3-at1 (3:47–4:06)
+
+WHAT THE VIEWER SEES (zoom-verified):
+  exposureMap: the LIQUIDITY tag overlaps the cream card's body text
+  ("…expected distributions"); the ghost GOVERNANCE tag clips the card edge at
+  near-invisible contrast.
+  at1Timeline: the newspaper masthead "ADDITIONAL TIER 1 BONDS" runs through the
+  "THE APPEAL" panel; the left card's words are sliced at the frame edge
+  ("…OT A FINAL …DICIAL OUTCOME").
+
+THE FIX (mechanical, guard-driven — same law that already exists for captions):
+  1. In BOTH scenes, wrap every READING text draw in registerRect('…', x, y, w, h)
+     the way bigText's card does — then the render-time guard (already ON by
+     default) fails the build instead of shipping the overlap. The two concrete
+     overlaps to re-place now:
+       • exposureMap: shift the tag column right by the tag width + 24px, or cap
+         the cream card's width so its right edge ends 24px left of the tags;
+       • at1Timeline: drop the masthead's baseline above the appeal panel's top
+         edge (they share the same band today), and move the left card fully
+         inside the frame — marginX (110px) applies to cards, not just type.
+  2. Re-run: node tools/render-kaggle.mjs ... --guard   (fatal classes include
+     'text', so registered overlaps now block the render with file+time).
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+UP-7 — SIGNATURE-CHARACTER DELIVERY (Medium) — files: stickman.ts / stickman-v2.ts / director.ts
+What the viewer sees today: the suit's bespoke details (pocket square, lapel pin)
+dissolve at 1080p feed scale; the walk reads as a slow shuffle ("stops without any
+shift of mass" — the classical leans/settles exist in code but at ±5°/3px they are
+sub-perceptual at the 2.65 host rig); the settled character is strong (7/10 craft).
+
+THE FIX (three tuned constants + one amplitude, all in the rig you already have):
+  1. stickman.ts walkIn():    if (p < 0.22) pose.lean + 5°  →  + 9°   (accel lean reads)
+                              else if (p > 0.78) −4°        →  − 7°   (decel brace reads)
+     const naturalStride = 152 → 168 (… × rigScale …)                (one full read-step)
+  2. stickman.ts walkPose():  add arm counter-swing — the far arm swings opposite
+     the near leg at 0.55× the leg amplitude (the single cheapest "body, not sprite"
+     cue; the rig already exposes armA/armB angles).
+  3. stickman-v2.ts:          raise the pocket-square's hairline lineWidth 1.4 → 2.2
+     and its triangle from wC*0.52/0.78 → 0.62/0.92 (the bespoke tell survives the
+     320px feed twin — your own U6 note says the 320px twin is the certification).
+  4. director.ts word pulse:  sc = 1 + 0.0030 * nod + 0.0022 * pulse
+                          →  1 + 0.0034 * nod + 0.0046 * pulse
+     0.22% scale breath is sub-perceptual after the transcode; 0.46% on content
+     words is the visibility floor measured on your own 320px gate twins
+     (needs UP-1 first — the pulse layer is dead in the shipped render today).

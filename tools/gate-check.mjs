@@ -64,28 +64,46 @@ for (const [f, family, weight] of [
 globalThis.document = { createElement: () => createCanvas(192, 192) };
 globalThis.OffscreenCanvas = class { constructor(w, h) { return createCanvas(w, h); } };
 
-const { SCRIPT } = require(path.join(BUILD, 'script-data.js'));
+const { SCRIPT: SCRIPT_FULL } = require(path.join(BUILD, 'script-data.js'));
+// UP-5c (WR-1 fix pass): the gate must judge the FILM THAT SHIPS — the
+// first-upload cut — not the 20-minute full film the module exports.
+const sd0 = require(path.join(BUILD, 'script-data.js'));
+if (!process.env.FULL_FILM && typeof sd0.FIRST_UPLOAD_CUT !== 'undefined') sd0.SCRIPT = sd0.FIRST_UPLOAD_CUT;
+const SCRIPT = sd0.SCRIPT;
 const { splitSentences } = require(path.join(BUILD, 'easing.js'));
 const { buildTimeline } = require(path.join(BUILD, 'timeline.js'));
 const { drawFrame } = require(path.join(BUILD, 'director.js'));
 
 // the frame-dump estimator manifest (identical word model — the gate only
-// needs REAL pixels, and the real pixels come from the real drawers)
+// needs REAL pixels, and the real pixels come from the real drawers).
+// UP-8 + SAME-LENGTH LAW: the slot model lives in tools/manifest-common.cjs
+// (the tuned coefficients + the certified-frame rebalance) — the SAME module
+// the render uses, so the gate judges the timeline the film actually plays.
+const { estWords, rebalanceToCertified } = require(path.join(REPO, 'tools', 'manifest-common.cjs'));
+const VOICE_DIR = path.join(REPO, 'voice-cache');
 const manifest = { lines: {} };
 SCRIPT.forEach((ch, ci) => {
   ch.beats.forEach((b, bi) => {
     splitSentences(b.vo).forEach((text, si) => {
-      const words = []; let tt = 0;
-      for (const w of text.split(/\s+/).filter(Boolean)) {
-        const d = Math.min(650, 180 + w.length * 38);
-        words.push({ t: Math.round(tt), d: Math.round(d), w });
-        tt += d + 45;
+      let words, durMs;
+      const side = path.join(VOICE_DIR, `${ci}-${bi}-${si}.json`);
+      if (fs.existsSync(side)) {
+        try {
+          const j = JSON.parse(fs.readFileSync(side, 'utf8'));
+          if (j && Array.isArray(j.words) && j.words.length && j.durationMs > 0) {
+            durMs = estWords(text).durMs;
+            const realMs = j.durationMs < 50 ? Math.round(j.durationMs * 1000) : j.durationMs; // UP-1 units
+            const k = durMs / realMs;
+            words = j.words.map((w) => ({ t: Math.round(w.t * k), d: Math.round(w.d * k), w: w.w }));
+          }
+        } catch { /* estimate stands */ }
       }
-      manifest.lines[`${ci}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: Math.round(tt), words };
+      if (!words) { const e = estWords(text); words = e.words; durMs = e.durMs; }
+      manifest.lines[`${ci}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words };
     });
   });
 });
-const tl = buildTimeline(manifest, 30);
+const tl = rebalanceToCertified(manifest, buildTimeline, 30, true);
 const OPTS = { captions: 'off', channelName: 'The Data Desk', nextVideoTitle: 'x', watermark: false, progressBar: false };
 
 // ── the gate ─────────────────────────────────────────────────────────────────
@@ -127,48 +145,36 @@ for (let t = 2000; t < tl.durationMs; t += STEP) {
   console.log(`t=${(t / 1000).toFixed(1)}s  subject-bg gap ${Math.round(gap)}/255  ${ok ? 'PASS' : 'FAIL'}`);
 }
 if (OUT) fs.writeFileSync(OUT, JSON.stringify({ gapFloor: GAP_FLOOR, step: STEP, rows, fails }, null, 2));
-console.log(fails === 0
-  ? `\ngate-check: PASS — ${rows.length} checkpoints, all >= ${GAP_FLOOR}/255`
-  : `\ngate-check: FAIL — ${fails}/${rows.length} checkpoints under ${GAP_FLOOR}/255 (fix the value plan, not the numbers)`);
-process.exit(fails === 0 ? 0 : 1);
+const lumPass = fails === 0;
+console.log(lumPass
+  ? `\ngate-check [value structure]: PASS — ${rows.length} checkpoints, all >= ${GAP_FLOOR}/255`
+  : `\ngate-check [value structure]: FAIL — ${fails}/${rows.length} checkpoints under ${GAP_FLOOR}/255 (fix the value plan, not the numbers)`);
 
 // ── U8 (Part 3 — GATE UPLOADS ON THE RETENTION LINT) ────────────────────────
-// The repo's own anchor-rotation lint existed but nothing ran it; this gate
-// runs it (plus the one rule it lacked — no 2.5s window without a visual
-// event) on the SAME timeline the render builds. Both must be clean before
-// an upload: staging variety and a living frame are retention law.
+// FIX (WR-1 fix pass — this block sat AFTER process.exit() and NEVER RAN:
+// the gate "passed" while the retention law was silently unenforced). The
+// anchor-rotation lint + the 2.5s visual-event law now run on the SAME
+// rebalanced cut timeline the render builds, and BOTH gates aggregate into
+// the exit code. Staging variety and a living frame are retention law.
+let retentionFail = false;
 {
-  const { buildTimeline } = require(path.join(BUILD, 'timeline.js'));
   const { anchorRotationViolations, retentionGaps } = require(path.join(BUILD, 'director.js'));
-  const { SCRIPT } = require(path.join(BUILD, 'script-data.js'));
-  const { splitSentences } = require(path.join(BUILD, 'easing.js'));
-  const estWords = (text) => {
-    const words = text.split(/\s+/).filter(Boolean);
-    const out = []; let t = 0;
-    for (const w of words) { const d = Math.min(650, 180 + w.length * 38); out.push({ t: Math.round(t), d: Math.round(d), w }); t += d + 45; }
-    return { words: out, durMs: Math.round(t) };
-  };
-  const manifest = { lines: {} };
-  SCRIPT.forEach((chapter, ci) => chapter.beats.forEach((beat, bi) => {
-    splitSentences(beat.vo).forEach((text, si) => {
-      const { words, durMs } = estWords(text);
-      manifest.lines[`${ci}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words };
-    });
-  }));
-  const tl = buildTimeline(manifest, 30);
   const anchorV = anchorRotationViolations(tl);
   const gaps = retentionGaps(tl, 2500);
-  let retentionFail = false;
   if (anchorV.length) {
     retentionFail = true;
     console.error(`[retention] FAIL — ${anchorV.length} anchor-rotation violations (max 2 consecutive same-anchor stagings):`);
     for (const v of anchorV.slice(0, 16)) console.error(`  ${v.kind} run of ${v.runLen}: ${v.sceneKey} (${v.sceneType})`);
+  } else {
+    console.log('[retention] anchor rotation: clean');
   }
   if (gaps.length) {
     retentionFail = true;
     console.error(`[retention] FAIL — ${gaps.length} windows >2.5s without a visual event:`);
     for (const gp of gaps.slice(0, 16)) console.error(`  ${(gp.fromMs / 1000).toFixed(1)}s–${(gp.toMs / 1000).toFixed(1)}s (${gp.sceneKey})`);
+  } else {
+    console.log('[retention] 2.5s visual-event law: clean');
   }
-  if (retentionFail) process.exitCode = 1;
-  else console.log('[retention] clean — anchor rotation + the 2.5s visual-event law hold');
 }
+console.log(`\ngate-check: ${lumPass && !retentionFail ? 'PASS — upload allowed' : 'FAIL — do not upload'}`);
+process.exit(lumPass && !retentionFail ? 0 : 1);

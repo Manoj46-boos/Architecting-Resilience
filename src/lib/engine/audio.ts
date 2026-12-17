@@ -944,9 +944,26 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
   // ── 3. tile BGM into the mix with ducking + upsampling 24k→48k ──
   onProgress?.(0.35, 'laying the score under the voice');
   const sections: { start: number; end: number; mood: Mood }[] = [];
+  // UP-2 (WR-1 report — SCORE BY CHAPTER ID, NOT INDEX): the index map was
+  // built for the 6-chapter full film; on the 4-chapter first-upload cut it
+  // mis-scored 3 of 4 chapters (custody→structural, liquidity→counsel and —
+  // worst — the stress-test climax→exposure, the calmest bed). The timeline's
+  // chapters now carry their script id; the map keys on it and falls back to
+  // the index for any unknown id.
+  const MOOD_BY_CHAPTER_ID: Record<string, Mood> = {
+    ch1: 'still', // cold open — "Owned is not accessible"
+    ch2: 'structural', // jurisdiction & currency
+    ch3: 'exposure', // custody & counterparty risk
+    ch4: 'counsel', // legal asset protection
+    ch5: 'current', // liquidity / borrowing against a portfolio
+    ch6: 'apex', // the combined stress test + close
+    'cut-liquidity': 'current',
+  };
   tl.chapters.forEach((c, i) => {
     const nextStart = i + 1 < tl.chapters.length ? tl.chapters[i + 1].startMs / 1000 : totalSec;
-    sections.push({ start: c.startMs / 1000, end: nextStart, mood: CHAPTER_MOODS[Math.min(i, CHAPTER_MOODS.length - 1)] });
+    const mood = MOOD_BY_CHAPTER_ID[String((c as { id?: string }).id ?? '')]
+      ?? CHAPTER_MOODS[Math.min(i, CHAPTER_MOODS.length - 1)];
+    sections.push({ start: c.startMs / 1000, end: nextStart, mood });
   });
 
   const loopLen48 = LOOP_DUR * SR_OUT;

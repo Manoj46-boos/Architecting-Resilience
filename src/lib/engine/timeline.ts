@@ -40,7 +40,7 @@ export interface Timeline {
   totalFrames: number;
   beats: TimelineBeat[];
   chapterCards: { startMs: number; endMs: number; index: number; title: string; chapter: number }[];
-  chapters: { index: number; title: string; startMs: number; endMs: number }[];
+  chapters: { index: number; id: string; title: string; startMs: number; endMs: number }[];
   captionLines: CaptionLine[];
   voIntervals: { start: number; end: number }[];
   /** v2 (PATCH 7/8): ms of every hard cut = start of each scene group.
@@ -68,10 +68,15 @@ export interface AudioManifest {
 
 const SENTENCE_GAP = 110;
 const BEAT_LEAD_IN = 70;
-// v2 (PATCH 8): 1250ms hid the host while the next VO had already started —
-// words with no face. 900ms + the built-in 380ms fade keeps the pace up and
-// the presenter visible sooner.
-const CHAPTER_CARD_DUR = 900;
+// UP-6b (WR-1 report — CHAPTER CARDS ARE RESET MOMENTS, NOT FLASHES): the
+// 0.9s card spent 73% of its life translucent over the incoming scene — the
+// exact "dim, muddy mid-fade … like a rendering error" frame the review
+// caught at 1:22. A 2.0s card with a fast 280ms fade-in holds a ≥1.3s fully
+// opaque plateau (the premium reset register; the fade budget moves to the
+// ENDS of the card where a transition belongs). The SAME-LENGTH rebalance in
+// the render's manifest build absorbs the added 3.3s so the certified
+// 597,066ms / 17,912-frame runtime law holds exactly.
+const CHAPTER_CARD_DUR = 2000;
 const END_SCREEN_HOLD = 6500;
 
 /**
@@ -183,12 +188,15 @@ export function buildTimeline(manifest: AudioManifest, fps: number): Timeline {
     });
   });
 
-  // chapter ranges
+  // chapter ranges — UP-2 (WR-1): the chapter's own script id rides along so
+  // BOTH mixers (audio.ts renderMix and the render's stripped fallback) can
+  // score the chapter by ID instead of by index (the index map silently
+  // mis-scored 3 of the 4 cut chapters; the ids survive any recut).
   const chapters = SCRIPT.map((c, ci) => {
     const first = beats.find((b) => b.chapter === ci)!;
     const lastBeats = beats.filter((b) => b.chapter === ci);
     const last = lastBeats[lastBeats.length - 1];
-    return { index: ci, title: c.title, startMs: first.startMs, endMs: last.endMs };
+    return { index: ci, id: c.id, title: c.title, startMs: first.startMs, endMs: last.endMs };
   });
 
   const durationMs = Math.ceil(now + 400); // breathing room
