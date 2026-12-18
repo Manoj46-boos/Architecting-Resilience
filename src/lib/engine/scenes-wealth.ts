@@ -10,14 +10,14 @@
  * copper = exposure).
  */
 
-import { SceneCtx } from './scene-context';
+import { SceneCtx, wordOnsetMs } from './scene-context';
 import { clamp01, easeOutCubic, easeInOutSine, easeOutBack, window4, hash01, hashStr, springTo, landIn } from './easing';
 import {
   PALETTE, rgba, mixHex, paintBg, scenePlate, chapterFamily, card, chip,
   roundRect, glowBlob, toneRoom, deskRule, FONT_DISPLAY, FONT_UI,
   TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP, roomInk, LINE_WEIGHTS,
 } from './theme';
-import { slideUp, popIn, impactRing, sparkles, subjectHalo, microShake, drawK3D, camState, sentenceAccent } from './effects';
+import { slideUp, popIn, impactRing, sparkles, subjectHalo, microShake, drawK3D, camState, sentenceAccent, entranceOffset } from './effects';
 import { registerRect, registerText, declareHostContact } from './collision';
 import { registerHeroObject, registerFigureArea } from './composition';
 import { registerFigure, hostScaleRig } from './scale-law';
@@ -40,19 +40,26 @@ export function wrBg(g: SceneCtx, plate?: 'up' | 'down' | 'gold' | 'neutral', fu
   const { ctx, W, H, t } = g;
   paintBg(ctx, W, H, t, g.chapterTone);
   scenePlate(ctx, W, H, plate ?? (g.chapterIdx % 2 === 1 ? 'gold' : 'up'), 0.95, chapterFamily(g.chapterIdx), { furniture });
-  // the vault floor — one horizon hairline (broken at centre) + receding lines
+  // F-BG-3 (r2 review — the identical vault floor): the 23 wealth scenes
+  // drew one floor. The receding-line grammar now carries a deterministic
+  // per-chapter pitch/depth/horizon — same law (hairline horizon, 3-4
+  // receders), different drafting per chapter.
+  const chK = g.chapterIdx;
+  const pitch = 38 + (chK % 3) * 8; // 38..54px
+  const rowsN = 3 + (chK % 2); // 3 or 4 receders
+  const hzY = H * (0.65 + ((chK * 7) % 3) * 0.012);
   ctx.save();
   ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
   ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.moveTo(W * 0.04, H * 0.66);
-  ctx.lineTo(W * 0.46, H * 0.66);
-  ctx.moveTo(W * 0.54, H * 0.66);
-  ctx.lineTo(W * 0.96, H * 0.66);
+  ctx.moveTo(W * 0.04, hzY);
+  ctx.lineTo(W * 0.46, hzY);
+  ctx.moveTo(W * 0.54, hzY);
+  ctx.lineTo(W * 0.96, hzY);
   ctx.stroke();
   ctx.strokeStyle = rgba(PALETTE.ink, 0.07);
-  for (let i = 1; i <= 4; i++) {
-    const y = H * 0.66 + i * 42;
+  for (let i = 1; i <= rowsN; i++) {
+    const y = hzY + i * pitch;
     const inset = i * 92;
     ctx.beginPath();
     ctx.moveTo(W * 0.04 + inset, y);
@@ -286,8 +293,15 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
     // with a frozen split stride. The runway lengthens to ±700px over 1100ms
     // (with U3a's stride-fit the figure completes 2+ real planted steps on
     // every companion entrance).
-    const from = faceDir === 'left' ? px + 700 : px - 700;
-    const w = walkIn(walkClock, from, px, 1100, POSES[gesture] ?? POSES.present, rig, seed + 1.7);
+    // F-DIR-4 (r2 review — the identical runway ~17x): the runway length
+    // and cadence now vary deterministically per staging seed (560-840px,
+    // 0.95-1.25x cadence) — same planted-stride law, different arrival
+    // personality, no two consecutive stagings walk alike.
+    const runVar = hash01(seed * 3.31);
+    const runway = 560 + runVar * 280;
+    const cadence = 0.95 + hash01(seed * 7.77) * 0.3;
+    const from = faceDir === 'left' ? px + runway : px - runway;
+    const w = walkIn(walkClock, from, px, 1100 / cadence, POSES[gesture] ?? POSES.present, rig, seed + 1.7);
     px = w.x;
     // B-w1 (the gliding-entrance class): walkIn returns the WHOLE walk — the
     // keyed-stride pose with the launch lean, the settle cascade and the
@@ -433,8 +447,11 @@ export function qChip(
     // verbatim instead of overflowing its card.
     if (tw + 96 > maxW) {
       const wrapped = wrapText(ctx, text, maxW - 96, fit, 700);
-      if (wrapped.length > 2 && process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
-        console.warn(`[qChip] copy amputated at 2 rows: "${text}" (${wrapped.length} rows) — widen maxW`);
+      // F-QA-3 (r2 review — silent amputation): a chip that cannot fit two
+      // rows at the floor now FAILS THE RENDER instead of silently eating
+      // copy — the same law the chapter card's ghost-numeral check uses.
+      if (wrapped.length > 2) {
+        throw new Error(`qChip: copy cannot fit two rows at the 30px floor — widen maxW: "${text}" (${wrapped.length} rows)`);
       }
       rows = wrapped.slice(0, 2);
     }
@@ -476,6 +493,42 @@ export function qChip(
     ctx.translate(cx + cw / 2, y + chipH / 2);
     ctx.scale(L.scale, L.scale);
     ctx.translate(-(cx + cw / 2), -(y + chipH / 2));
+  }
+  // UP-E (r2 review F-DIR-3 — the identical payoff): the verdict chip lands
+  // with the SAME settle in ten scenes. The land grammar now rotates three
+  // deterministic registers (hash of the chip's own id): settle (the
+  // certified original), strike (a champagne strike-line sweeps the plate's
+  // underside) or glow (a tone halo breathes out around the land). Pure
+  // f(land.t) — scrub-safe, guard-untouched (screen-space accents only).
+  if (land) {
+    const now = land.t;
+    const grammar = Math.abs(hashStr(`qchip:${text}@${Math.round(y)}`)) % 3;
+    if (grammar === 1) {
+      const sw = clamp01((now - land.t0) / 320);
+      if (sw > 0 && sw < 1) {
+        ctx.save();
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.85 * (1 - sw * 0.4));
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx + 14, y + chipH + 12);
+        ctx.lineTo(cx + 14 + (cw - 28) * easeOutCubic(sw), y + chipH + 12);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (grammar === 2) {
+      const gAge = now - land.t0;
+      if (gAge > 0 && gAge < 640) {
+        ctx.save();
+        const gp = 1 - gAge / 640;
+        ctx.strokeStyle = rgba(tone === 'down' ? PALETTE.downVivid : tone === 'up' ? PALETTE.upVivid : PALETTE.goldDisplay, 0.4 * gp);
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx + cw / 2, y + chipH / 2, cw * 0.62 + (1 - gp) * 26, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
   }
   ctx.fillStyle = rgba('#1B2A45', 0.92);
   roundRect(ctx, cx, y, cw, chipH, 12);
@@ -539,10 +592,13 @@ export function wrKicker(ctx: CanvasRenderingContext2D, text: string, t: number,
   ctx.fillStyle = rgba(PALETTE.gold, 0.85);
   ctx.fillRect(x, y - 3, 44, 6);
   ctx.font = `600 ${kickerSize}px ${FONT_UI}`; // UPGRADE-C: draw at the fitted size
+  // UP-B (r2 review F-ART-4): tracked caps — 0.06 em on every kicker
+  try { (ctx as unknown as { letterSpacing?: string }).letterSpacing = `${(kickerSize * 0.06).toFixed(2)}px`; } catch { /* engine without letterSpacing */ }
   ctx.fillStyle = PALETTE.goldDeep;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, x + 58, y);
+  try { (ctx as unknown as { letterSpacing?: string }).letterSpacing = '0px'; } catch { /* reset */ }
   ctx.restore();
 }
 
@@ -906,7 +962,10 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     datum: s.dependencies
       ? { x: W * 0.515, y: H * 0.575, w: W * 0.26, h: 138, hand: 'point' }
       : { x: cx0, y: cy0, w: cw, h: ch, hand: 'point' },
-    walk: true, walkFor: 'beat', // R1(c): the host walks in on the cut instead of teleporting
+    walk: true, // R1(c): the host walks in on the cut instead of teleporting
+    // F-DIR-4 (r2 review — the identical re-walk): the wide staging's host
+    // re-ran the same runway on EVERY beat of the group; the walk is a
+    // staging event (sceneT clock), so beats 2-3 hold the arrival.
   });
 }
 
@@ -964,12 +1023,21 @@ export function fourLayersScene(g: SceneCtx): void {
   // narration names it — the touched strata + their registrations are the
   // DECLARED contact surface.
   declareHostContact('layers:pillar0', 'layers:pillar1', 'layers:pillar2', 'layers:pillar3');
-  const LAYER_FILL_AT = [2522, 4071, 6011, 6955]; // word onsets, staging clock
+  // F-ANI-1b (r2 review — frozen onsets): the four strata fills rode frozen
+  // constants. They now derive from the SPOKEN layer names at runtime
+  // (jurisdiction / custody / legal / liquidity, beat clock, minus the
+  // staging lead-in) — the frozen set stays as the fallback.
+  const layerWords = ['jurisdiction', 'custody', 'legal', 'liquidity'];
+  const LAYER_FILL_AT = layerWords.map((w, i) => {
+    const at = wordOnsetMs(g.wordTimes, g.wordTexts, w);
+    return at >= 0 ? at - 70 : [2522, 4071, 6011, 6955][i];
+  });
   const towerP = clamp01((st - 260) / 760);
   if (towerP > 0) {
     ctx.save();
     ctx.globalAlpha = towerP;
-    ctx.translate(0, (1 - easeOutBack(towerP)) * 60);
+    const ent = entranceOffset(towerP, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 60); // UP-E
+    ctx.translate(ent.dx, ent.dy);
     // the tower plate
     card(ctx, x0, ty, tw, th, { r: 18 });
     // the dashed strata dividers
@@ -1151,7 +1219,8 @@ export function threeColumnsScene(g: SceneCtx): void {
     const cx = x0 + i * (cw + gap);
     ctx.save();
     ctx.globalAlpha = cp;
-    ctx.translate(0, (1 - easeOutBack(cp)) * 46);
+    const ent = entranceOffset(cp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 46); // UP-E
+    ctx.translate(ent.dx, ent.dy);
     card(ctx, cx, cy, cw, chh, { r: 18 });
     // the column head
     ctx.fillStyle = rgba(PALETTE.gold, 0.14);
@@ -1461,13 +1530,22 @@ export function complianceStackScene(g: SceneCtx): void {
     },
   ];
   const dw = W * 0.225, gap = W * 0.024, x0 = W * 0.075, dy = H * 0.185, dh = H * 0.40;
+  // UP-C (r2 review — LIVING DOCUMENTS): the scene's own audit note admits
+  // '~24s VO vs ~3.2s of motion'. Each document now comes ALIVE on its own
+  // sentence — lifts, its tab brightens, a champagne underline sweeps under
+  // the title and the seal fires a pulse — the long hold becomes a
+  // sentence-walked read. s1→FBAR, s2→FATCA, s3→PFIC (clamped, so the last
+  // doc stays lit to the end of the beat).
+  const docIdx = Math.min(2, Math.max(-1, g.sentenceIndex - 1));
   docs.forEach((D, i) => {
     const dp = clamp01((t - 300 - i * 420) / 700);
     if (dp <= 0) return;
     const dx = x0 + i * (dw + gap);
+    const act = docIdx === i ? clamp01((g.sentenceOnsetT + 160) / 320) : 0;
+    const actE = easeOutCubic(act);
     ctx.save();
     ctx.globalAlpha = dp;
-    ctx.translate(0, (1 - easeOutBack(dp)) * 54);
+    ctx.translate(0, (1 - easeOutBack(dp)) * 54 - actE * 10);
     // cream paper document
     ctx.fillStyle = rgba(PALETTE.shadow, 0.3);
     roundRect(ctx, dx - 5, dy + 10, dw, dh, 8);
@@ -1479,10 +1557,13 @@ export function complianceStackScene(g: SceneCtx): void {
     ctx.lineWidth = 2;
     roundRect(ctx, dx, dy, dw, dh, 8);
     ctx.stroke();
-    // the form tab
+    // the form tab — UP-C: the active doc's tab carries its own halo
     ctx.fillStyle = D.tone === 'down' ? PALETTE.down : D.tone === 'gold' ? PALETTE.gold : PALETTE.up;
     roundRect(ctx, dx + 26, dy - 20, dw - 52, 44, 8);
     ctx.fill();
+    if (act > 0) {
+      glowBlob(ctx, dx + dw / 2, dy + 22, 130, D.tone === 'down' ? PALETTE.downVivid : D.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.upVivid, actE * 0.22);
+    }
     ctx.fillStyle = '#101B30';
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'center';
@@ -1535,6 +1616,22 @@ export function complianceStackScene(g: SceneCtx): void {
       ctx.lineTo(dx + dw - 51, dy + dh - 54);
       ctx.stroke();
     }
+    // UP-C: the active document's own events — the champagne underline
+    // sweep under the title (the repo's sentenceAccent grammar) + a seal
+    // pulse ring the moment its sentence lands.
+    if (act > 0) {
+      const uw = (dw - 68) * easeOutCubic(clamp01((g.sentenceOnsetT - 140) / 460));
+      if (uw > 2) {
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.9);
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(dx + 34, dy + 178);
+        ctx.lineTo(dx + 34 + uw, dy + 178);
+        ctx.stroke();
+      }
+      impactRing(ctx, dx + dw - 62, dy + dh - 44, g.sentenceOnsetT, 0, 44, 0.9, PALETTE.gold);
+    }
     ctx.restore();
     registerRect(`comp:doc${i}`, dx, dy - 20, dw, dh + 20);
     registerText(`comp:doc${i}t`, dx + 16, dy + 60, dw - 32, dh - 80);
@@ -1556,9 +1653,13 @@ export function complianceStackScene(g: SceneCtx): void {
   // every certified camera state.
   sourceTag(ctx, W, (g.s as { source?: string }).source, H - 60);
   sideHost(g, W * 0.86, {
-    gesture: 'present', seed: 17, rig: 1.45, faceDir: 'left',
-    // R1: the near hand points at the document run's near edge
-    pointAt: { x: x0, y: dy, w: dw * 3 + gap * 2, h: dh, hand: 'point', touch: true },
+    gesture: ['count1', 'present', 'think'][Math.abs(17) % 3], seed: 17, rig: 1.45, faceDir: 'left', // UP-D
+    // UP-C: the presenter's point RIDES the active document (s1→FBAR,
+    // s2→FATCA, s3→PFIC) instead of parking on the run's near edge for
+    // the whole beat — the contact is a walk, not a lean.
+    pointAt: docIdx >= 0
+      ? { x: x0 + docIdx * (dw + gap), y: dy, w: dw, h: dh, hand: 'point', touch: true }
+      : { x: x0, y: dy, w: dw * 3 + gap * 2, h: dh, hand: 'point', touch: true },
   });
   // U4/SWEEP: the corrected reach model lands the fingertip ON the run's near
   // (right) edge — the touched documents are the DECLARED contact surface.
@@ -1600,14 +1701,21 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     ctx.lineWidth = 5;
     ctx.stroke();
     // the ribs
-    ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.5);
-    ctx.lineWidth = 2.5;
-    for (const f of [-0.72, -0.4, -0.13, 0.13, 0.4, 0.72]) {
+    // the ribs — UP-C (r2 review — living data): rib k lights on its own
+    // ~160ms slot of the staging's first sentence, so the dome ASSEMBLES
+    // as the idea is spoken instead of printing at once.
+    const ribT = g.sentenceIndex === 0 ? g.sentenceOnsetT : 9999;
+    const ribs = [-0.72, -0.4, -0.13, 0.13, 0.4, 0.72];
+    ribs.forEach((f, ri) => {
+      const rr = easeOutCubic(clamp01((ribT - 120 - ri * 160) / 380));
+      ctx.strokeStyle = rgba(rr > 0.02 ? PALETTE.goldDisplay : PALETTE.goldDeep, rr > 0.02 ? 0.85 : 0.5);
+      ctx.lineWidth = 2.5;
+      const rrY = uy + 12 + 74 * rr;
       ctx.beginPath();
       ctx.moveTo(ux, uy + 12);
-      ctx.lineTo(ux + f * uw / 2, uy + 86);
+      ctx.lineTo(ux + f * (uw / 2) * rr, rrY);
       ctx.stroke();
-    }
+    });
     // the pole
     ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.8);
     ctx.lineWidth = 6;
@@ -1650,7 +1758,8 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     const fx = ux + F.x * W, fy = H * 0.415, fw = W * 0.16, fh = H * 0.175;
     ctx.save();
     ctx.globalAlpha = fp;
-    ctx.translate(0, (1 - easeOutBack(fp)) * 40);
+    const ent = entranceOffset(fp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 40); // UP-E
+    ctx.translate(ent.dx, ent.dy);
     card(ctx, fx - fw / 2, fy, fw, fh, { r: 14 });
     ctx.fillStyle = PALETTE.ink;
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;

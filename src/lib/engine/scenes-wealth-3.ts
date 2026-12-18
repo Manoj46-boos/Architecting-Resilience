@@ -6,13 +6,13 @@
  * exposure map (the film's save card).
  */
 
-import { SceneCtx, declareOnScreenHeadline } from './scene-context';
+import { SceneCtx, declareOnScreenHeadline, wordOnsetMs, activeSentenceText } from './scene-context';
 import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, easeInOutCubic, window4, hash01, hashStr, fmtCountUp } from './easing';
 import {
   PALETTE, rgba, paintBg, scenePlate, chapterFamily, card,
   roundRect, glowBlob, FONT_DISPLAY, FONT_UI, TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP,
 } from './theme';
-import { impactRing, sparkles, subjectHalo, microShake, drawK3D } from './effects';
+import { impactRing, sparkles, subjectHalo, microShake, drawK3D, entranceOffset, strikeScale } from './effects';
 import { registerRect, registerText, registerTextContrast, declareHostContact } from './collision';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
@@ -93,6 +93,10 @@ export function liquidityCalendarScene(g: SceneCtx): void {
   markers.forEach((M, mi) => {
     const mp = clamp01((t - 900 - mi * 480) / 640);
     if (mp <= 0) return;
+    // UP-C (r2 review — living data): family mi's markers PULSE when its
+    // question is the spoken sentence — the four families answer in the
+    // narration's own order instead of printing at once.
+    const famActive = g.sentenceIndex - 1 === mi ? clamp01((g.sentenceOnsetT + 160) / 320) : 0;
     for (let k = 0; k < M.n; k++) {
       const frac = (0.1 + ((mi * 7 + k * 5) % 21) * 0.042);
       const mx = x0 + (x1 - x0) * frac;
@@ -101,6 +105,13 @@ export function liquidityCalendarScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = mk;
       const tn = M.tone === 'down' ? PALETTE.down : M.tone === 'up' ? PALETTE.upVivid : PALETTE.goldDisplay;
+      if (famActive > 0) {
+        const pop = 1 + 0.3 * famActive * Math.exp(-Math.max(0, g.sentenceOnsetT - k * 130) / 500);
+        ctx.translate(mx, tlY);
+        ctx.scale(pop, pop);
+        ctx.translate(-mx, -tlY);
+        glowBlob(ctx, mx, tlY, 34, tn, famActive * 0.3);
+      }
       // FILE NOTE (VLM: "markers inconsistently placed vertically"): every
       // marker family now sits ON the spine — dots centered on the line,
       // flags hanging from it, diamonds centered on it, dashes crossing it.
@@ -165,7 +176,7 @@ export function liquidityCalendarScene(g: SceneCtx): void {
   qChip(ctx, 'CONTRACTUAL \u2260 EXPECTED — MARK EACH ONE', W * 0.42, 648, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1600, t } });
 
   sideHost(g, W * 0.86, {
-    gesture: 'present', seed: 51, rig: 1.38, faceDir: 'left', walk: true, groundY: H * 0.64, // S5: walked entrance
+    gesture: ['think', 'count2', 'present'][Math.abs(51) % 3], seed: 51, rig: 1.38, faceDir: 'left', walk: true, groundY: H * 0.64, // UP-D: gesture varies away from present
     // R1: the calendar spine is the datum (U1c edge law)
     datum: { x: x0, y: tlY - 60, w: x1 - x0, h: 120, hand: 'point' },
   });
@@ -343,11 +354,17 @@ export function gatedExitScene(g: SceneCtx): void {
     { label: 'PER QUARTER', value: '5%', x: W * 0.60, y: H * 0.42 },
   ];
   dials.forEach((D, i) => {
+    // UP-C: the dial carries a visible event on ITS sentence (ring + value
+    // re-punch) — the 2%/5% limits land as answers, not furniture.
+    const dialSent = 1 + i; // dials answer sentences 2 and 3
+    const dialAct = g.sentenceIndex === dialSent ? clamp01((g.sentenceOnsetT + 120) / 260) : 0;
+    if (dialAct > 0) impactRing(ctx, D.x, D.y, g.sentenceOnsetT, 0, 96, 1.1, PALETTE.downVivid);
     const dp = clamp01((t - 900 - i * 230) / 700);
     if (dp <= 0) return;
     ctx.save();
     ctx.globalAlpha = dp;
-    ctx.translate(0, (1 - easeOutBack(dp)) * 40);
+    const ent = entranceOffset(dp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 40); // UP-E
+    ctx.translate(ent.dx, ent.dy);
     const dr = 92;
     // the dial track (a low-arc)
     ctx.strokeStyle = rgba(PALETTE.track, 0.8);
@@ -380,11 +397,15 @@ export function gatedExitScene(g: SceneCtx): void {
     // gutter at every t, and the period word carries the limit's own
     // register.
     ctx.fillStyle = PALETTE.inkSoft;
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-    ctx.fillText('AGGREGATE REPURCHASES', D.x, D.y + dr * 1.06);
+    ctx.font = `600 34px ${FONT_UI}`;
+    // UP-A6 (r7 review — the single-row label clipped at the dial band:
+    // "AGGREGATE REPURCHASES" read truncated native-scale). Splits to two
+    // measured rows inside the dial's column, period word on its own row.
+    ctx.fillText('AGGREGATE', D.x, D.y + dr * 0.98);
+    ctx.fillText('REPURCHASES', D.x, D.y + dr * 1.22);
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.92);
     ctx.font = `600 ${TYPE_FLOOR}px ${FONT_UI}`;
-    ctx.fillText(D.label, D.x, D.y + dr * 1.32);
+    ctx.fillText(D.label, D.x, D.y + dr * 1.46);
     ctx.restore();
   });
 
@@ -461,7 +482,12 @@ export function gatedExitScene(g: SceneCtx): void {
     { x: W * 0.60 - 72, y: H * 0.195 - 20, w: 144, h: 110 },
     { x: W * 0.60 - 72, y: H * 0.42 - 20, w: 144, h: 110 },
   ];
-  const chaseIdx = Math.min(chaseRects.length - 1, Math.floor(g.beatT / 1400));
+  // UP-C/F-CA-3 (r2 review — the clamped chase): the chase advanced on a
+  // fixed 1.4s grid and clamped at dial 2 for ~18s. It now rides the
+  // SENTENCES: the tank on its sentence, dial 1 on the limits sentence,
+  // dial 2 on the next — and the caveat chip sentence returns the host to
+  // a wide present (the figure answers the narration, never parks).
+  const chaseIdx = g.sentenceIndex >= 3 ? 2 : Math.min(chaseRects.length - 1, g.sentenceIndex);
   // B5/U4 FIX (market review — the dials sat ~474px from a 426px reach, so
   // the presenter pointed into the space between them): the ground station
   // moves nearer the data (0.855W -> 0.82W) so the dial datum is INSIDE the
@@ -864,14 +890,15 @@ export function liquidityBucketsScene(g: SceneCtx): void {
   // with them (noteBase 699 → 611): notes band ends 634, the law lines
   // hold 686/726 — 52px clear — and law row 2 keeps 54px to the caption
   // zone. Every layer owns its own band now.
-  const bw = W * 0.21, gap = W * 0.03, x0 = W * 0.075, by = H * 0.19, bh = H * 0.31;
+  const bw = W * 0.21, gap = W * 0.03, x0 = W * 0.075, by = H * 0.205, bh = H * 0.31;
   buckets.forEach((B, i) => {
     const bp = clamp01((t - 240 - i * 420) / 760);
     if (bp <= 0) return;
     const bx = x0 + i * (bw + gap);
     ctx.save();
     ctx.globalAlpha = bp;
-    ctx.translate(0, (1 - easeOutBack(bp)) * 46);
+    const ent = entranceOffset(bp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 46); // UP-E
+    ctx.translate(ent.dx, ent.dy);
     // the vessel (glass, open top) — S5 fix: 0.40H → 0.36H (the upper
     // halves were dead space above liquids that top out at 62%)
     ctx.fillStyle = rgba('#1B2A45', 0.8);
@@ -906,7 +933,7 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    B.name.split('\n').forEach((ln, li) => ctx.fillText(ln, bx + bw / 2, by - 74 + li * 42));
+    B.name.split('\n').forEach((ln, li) => ctx.fillText(ln, bx + bw / 2, by - 56 + li * 42));
     // the note below — S5 fix ("notes baseline-misaligned across columns"):
     // every column's note block BOTTOM-ANCHORS on one shared baseline
     // FLAW FIX ("bucket notes small" — the dense-small class): the notes
@@ -925,7 +952,7 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     const nl = wrapText(ctx, B.note, bw - 20, LABEL_FLOOR, 600);
     nl.forEach((ln: string, li: number) => ctx.fillText(ln, bx + bw / 2, noteBase - (nl.length - 1 - li) * 38));
     ctx.restore();
-    registerRect(`bucket:${i}`, bx, by - 90, bw, bh + 130);
+    registerRect(`bucket:${i}`, bx, by - 72, bw, bh + 130);
   });
 
   // the law under the buckets
@@ -943,14 +970,20 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     // C5.4: 18px more air under the live zone at the worst drift.
     // F-01 FIX: 688 → 686 / 728 → 726 keeps the law rows' glyph bands
     // (670-702 / 710-742) clear of the notes (≤634) and the pill zone (800).
-    ctx.fillText('THE FIRST TWO PROTECT DECISIONS.', W * 0.5, 686);
-    ctx.fillText('THE THIRD SHOULD NEVER COMPETE WITH THEM.', W * 0.5, 726);
-    registerText('buckets:law', W * 0.25, 648, W * 0.5, 96);
+    // F-MG-5a (r2 review — the off-center law block): both rows now
+    // center on the VESSEL BAND itself (x0 .. x0+3bw+2gap) and the block
+    // sits 8px lower (694/734) — 20px+ clear of the notes (bottom 611)
+    // and 24px clear of the caption zone at the camera-worst state.
+    const bandCx = x0 + (bw * 3 + gap * 2) / 2;
+    ctx.textAlign = 'center';
+    ctx.fillText('THE FIRST TWO PROTECT DECISIONS.', bandCx, 694);
+    ctx.fillText('THE THIRD SHOULD NEVER COMPETE WITH THEM.', bandCx, 734);
+    registerText('buckets:law', bandCx - (bw * 3 + gap * 2) / 2, 662, bw * 3 + gap * 2, 96);
     ctx.restore();
   }
 
   sideHost(g, W * 0.86, {
-    gesture: 'present', seed: 60, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.64, // S5: walked entrance
+    gesture: ['count1', 'think', 'present'][Math.abs(60) % 3], seed: 60, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.64, // UP-D
     // R1: the vessel run is the datum (U1c edge law)
     datum: { x: x0, y: by, w: bw * 3 + gap * 2, h: bh, hand: 'point' },
   });
@@ -976,11 +1009,18 @@ export function cashLikeScene(g: SceneCtx): void {
     const cx = x0 + i * (cw + gap);
     ctx.save();
     ctx.globalAlpha = cp;
-    ctx.translate(0, (1 - easeOutBack(cp)) * 50);
+    const ent = entranceOffset(cp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 50); // UP-E
+    ctx.translate(ent.dx, ent.dy);
     card(ctx, cx, cy, cw, chh, { r: 18 });
-    // the coin stack icon
+    // UP-C (r2 review — coin shimmer): the stack's discs each take a
+    // specular sweep when their card is the spoken subject — the coins
+    // glint as the narrator names their instrument.
+    const spokenC = activeSentenceText(g.beat, g.sentenceIndex).toLowerCase(); // UP-C r3: window-proof
+    const focC = (i === 0 && /deposit/.test(spokenC)) || (i === 1 && /money-market|fund interest/.test(spokenC)) || (i === 2 && /bond|market value/.test(spokenC))
+      ? clamp01((g.sentenceOnsetT + 160) / 320) : 0;
     const ix = cx + cw / 2, iy = cy + 96;
     for (let k = 0; k < 3; k++) {
+      const glint = focC > 0 && (g.sentenceOnsetT - k * 170) % 900 < 300 ? focC : 0;
       ctx.fillStyle = k === 0 ? rgba(PALETTE.goldDisplay, 0.9) : rgba(PALETTE.gold, 0.75);
       ctx.beginPath();
       ctx.ellipse(ix, iy + k * 16, 34 - k * 3, 12, 0, 0, Math.PI * 2);
@@ -988,7 +1028,14 @@ export function cashLikeScene(g: SceneCtx): void {
       ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.8);
       ctx.lineWidth = 2;
       ctx.stroke();
+      if (glint > 0) {
+        ctx.fillStyle = rgba('#FFFFFF', 0.35 * glint);
+        ctx.beginPath();
+        ctx.ellipse(ix - 10 + glint * 14, iy + k * 16 - 2, 10, 4, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    if (focC > 0) glowBlob(ctx, ix, iy + 16, 90, PALETTE.goldDisplay, focC * 0.18);
     // the name
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
@@ -1020,6 +1067,9 @@ export function cashLikeScene(g: SceneCtx): void {
     gesture: 'pointL', seed: 63, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.63, // S5: walked entrance
     // R1: the three cash cards are the datum (U1c edge law)
     datum: { x: x0, y: cy, w: cw * 3 + gap * 2, h: chh, hand: 'point' },
+    // UP-D (r2 review — the dead prop vocabulary): the presenter carries
+    // the scene's own coin stack while he presents the cash-like cards.
+    prop: 'coinStack', propData: { value: '3', label: 'CASH-LIKE' },
   });
   // U4/SWEEP: the corrected reach model lands the fingertip ON the run's near
   // (right) edge — the touched cards are the DECLARED contact surface.
@@ -1070,7 +1120,12 @@ export function netLiquidScene(g: SceneCtx): void {
     ctx.fillText('REDACTED', W * 0.09 + 24, H * 0.283);
     ctx.fillStyle = rgba(PALETTE.goldDeep, 0.95);
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-    ctx.fillText('ANONYMIZED — THE REMAINDER IS THE POINT', W * 0.09 + 330, H * 0.283);
+    ctx.textAlign = 'left';
+    // UP-A3 (r7 review — the eyebrow ran to x~1142 UNDER the payoff panel
+    // at x902: 'REMAINDER IS THE PO[INT]' was plated by the panel's rise).
+    // Left-aligned to the gross column it ends ~x813, clearing the
+    // panel's left edge by ~89px.
+    ctx.fillText('THE REMAINDER IS THE POINT', W * 0.09, H * 0.258);
     ctx.strokeStyle = rgba(PALETTE.inkFaint, 0.5);
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -1093,13 +1148,31 @@ export function netLiquidScene(g: SceneCtx): void {
   // and the lone orange minus as a stray glyph): the deductions gate at
   // t-400 with the stagger halved — the stack starts building inside the
   // first half-second of the cut, under the redacted figure it explains.
+  // UP-C + F-STO-3 (r2 review — the typographic payoff): each deduction
+  // now SUBTRACTS on its own spoken word (haircuts / taxes / restrictions /
+  // simultaneous) — a copper strike pulls value down the gross column's
+  // baseline toward the running remainder, and the active chip lifts +
+  // halo. The payoff then lands as a statement slam (F-DIR-5 class) with
+  // strike + ring + shake — arithmetic the viewer can watch, not a label.
+  // UP-C (panel round 3 — the sliding word window made the word-keyed
+  // onsets vanish): the deductions key to the SENTENCE that lists them
+  // (sentence 1), staggered 800ms apart off its onset — deterministic,
+  // window-independent, exactly one subtraction event per spoken item.
+  const subActive = g.sentenceIndex === 1;
+  const baseGross = H * 0.345; // the gross rule the deductions pull down
+  let subCount = 0;
   deductions.forEach((D, i) => {
     const dp = clamp01((t - 400 - i * 230) / 620);
     if (dp <= 0) return;
     const dx = W * 0.09, dy = H * 0.425 + i * 74;
+    const at = subActive ? g.sentenceOnsetT - 300 - i * 800 : -1; // ms into the sentence
+    const act = at >= 0 && at < 900
+      ? clamp01((at + 160) / 240) * (1 - 0.25 * clamp01((at - 520) / 380))
+      : 0;
+    if (act > 0) subCount++;
     ctx.save();
     ctx.globalAlpha = dp;
-    ctx.translate((1 - easeOutCubic(dp)) * -40, 0);
+    ctx.translate((1 - easeOutCubic(dp)) * -40, 0 - act * 8);
     // the minus marker
     ctx.strokeStyle = PALETTE.downVivid;
     ctx.lineWidth = 5;
@@ -1109,13 +1182,34 @@ export function netLiquidScene(g: SceneCtx): void {
     ctx.lineTo(dx + 34, dy + 29);
     ctx.stroke();
     qChip(ctx, D.label, dx + 56, dy, { tone: 'down' });
+    if (act > 0) {
+      // the subtracting tick (panel verdict: invisible at 0.2 alpha): the
+      // halo doubles, the chip's minus marker pulses, and a copper tick
+      // strike draws down the gross baseline — readable at the feed.
+      glowBlob(ctx, dx + 200, dy + 26, 170, PALETTE.downVivid, act * 0.42);
+      ctx.strokeStyle = PALETTE.downVivid;
+      ctx.lineWidth = 6 + 3 * act;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(dx + 2, dy + 29);
+      ctx.lineTo(dx + 38, dy + 29);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(PALETTE.downVivid, 0.85 * act);
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(dx + 10, baseGross + subCount * 18);
+      ctx.lineTo(dx + 10, baseGross + (subCount + 1) * 18);
+      ctx.stroke();
+    }
     ctx.restore();
   });
 
   // the arrow down to the real number
-  // U5: 3100 -> 1600 — the leader draws as the deductions build, not
-  // three seconds of dashed arrow to nothing.
-  const ap = clamp01((t - 1600) / 560);
+  // UP-C: the leader now leads the payoff's sentence by ~260ms (it drew at
+  // a fixed 1600ms — three seconds of arrow pointing at nothing before the
+  // panel had a sentence to arrive on).
+  const arrowAt = g.sentenceIndex >= 2 ? t - g.sentenceOnsetT - 260 : 999999;
+  const ap = clamp01((t - arrowAt) / 560);
   if (ap > 0) {
     ctx.save();
     ctx.globalAlpha = ap;
@@ -1144,12 +1238,29 @@ export function netLiquidScene(g: SceneCtx): void {
   // narrows and moves left of the host's hip corridor
   // U5: 3400 -> 2200 — the payoff lands with the sentence's turn, not
   // three-plus seconds of empty room where it will be.
-  const np2 = clamp01((t - 2200) / 760);
+  // UP-C/F-DIR-5: the payoff keys to the FINAL sentence's onset (the words
+  // 'the real number' / 'remains accessible') instead of a fixed 2200ms —
+  // and lands with the statement slam register (strike + ring + shake).
+  // sentence-keyed slam: the panel lands on the FINAL sentence ('What
+  // remains accessible — the number that tells you whether you can wait.') —
+  // onset-derived, so it is a constant while the sentence plays (scrub-safe)
+  // and never fires before its words.
+  // the slam's onset (a CONSTANT while sentence 2 plays: t and sentenceOnsetT
+  // advance together) — and 999999 (never) before it.
+  const slamAt = g.sentenceIndex >= 2 ? t - g.sentenceOnsetT : 999999;
+  const np2 = clamp01((t - slamAt) / 760);
   if (np2 > 0) {
     const px = W * 0.47, py = H * 0.28, pw = W * 0.27, ph = H * 0.40;
     ctx.save();
     ctx.globalAlpha = np2;
-    ctx.translate(0, (1 - easeOutBack(np2)) * 60);
+    const ent = entranceOffset(np2, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 60); // UP-E
+    ctx.translate(ent.dx, ent.dy);
+    const slam = strikeScale(t, slamAt);
+    ctx.translate(px + pw / 2, py + ph / 2);
+    ctx.scale(1 + slam.recoil * 0.6 + slam.impact * 0.5, 1 + slam.recoil * 0.6 + slam.impact * 0.5);
+    ctx.translate(-(px + pw / 2), -(py + ph / 2));
+    if (t > slamAt && t < slamAt + 300) microShake(t, slamAt, 12);
+    impactRing(ctx, px + pw / 2, py + ph / 2, t, slamAt, 180, 1.5, PALETTE.gold);
     // the gold-lit panel
     glowBlob(ctx, px + pw / 2, py + ph / 2, pw * 0.72, PALETTE.goldDisplay, 0.16 * np2);
     card(ctx, px, py, pw, ph, { r: 20, tint: PALETTE.gold });
@@ -1361,7 +1472,10 @@ export function stressTestScene(g: SceneCtx): void {
       ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-      impactRing(ctx, sx, sy, t, S2.at, 130, 1.5, PALETTE.down);
+      // UP-G1 (r7 review — dead effect): the ring was keyed to the retired
+      // fixed cues (S2.at 0/1400/…); since the incidents went sentence-keyed,
+      // shocks 2-4 rendered with age >380ms and the ring never drew.
+      impactRing(ctx, sx, sy, t, t - shockAge(i), 130, 1.5, PALETTE.down);
     }
     // the shock chip — S3/S5 fix: the cramped right column (24px chips
     // pressed against the diagram) becomes a 2×2 grid at the label floor
@@ -1402,7 +1516,11 @@ export function stressTestScene(g: SceneCtx): void {
     // clearance law). Rows: 585..~633 and 648..~696 — 6px of margin under
     // the reaction camera, 15px between rows, clear of the bottom slab
     // (591..679) at both columns and of the host bands.
-    const chipY = 585 + Math.floor(i / 2) * 63;
+    // UP-A4 (r7 review — 2-row plates are 96px tall but the grid pitch
+    // was 63: chips 2/4 plated the bottom line of chips 1/3, text on
+    // text). 112px pitch / 16px inter-row air; bottom row ends 764, still
+    // under the caption band at rest.
+    const chipY = 552 + Math.floor(i / 2) * 112;
     ctx.save();
     ctx.globalAlpha = sp;
     // the wire: hub rim -> chip top edge (dashed copper, terminal dot)
@@ -1709,16 +1827,45 @@ export function exposureMapScene(g: SceneCtx): void {
     // the list rows — each with a tick box
     // U5 (Part 3 — entrance compression): rows gate t-500-i·165 (was
     // t-900-i·330) — the sheet's list completes by ~1.9s instead of 3.1s.
+    // UP-C (r2 review — living data): the six rows TICK on the narration —
+    // row k's checkbox stamps on sentence min(k, last) and carries a gold
+    // pulse, so the worksheet fills as the narrator lists it.
+    const tickAt = (k: number) => (g.sentenceIndex >= Math.min(k + 1, 5) ? 1 : 0);
     MAP_ROWS.forEach((R, i) => {
       const rp = clamp01((t - 500 - i * 165) / 560);
       if (rp <= 0) return;
       const ry = rowStart + i * rowPitch;
       ctx.globalAlpha = mp * rp;
+      const tick = tickAt(i);
+      const tickP = tick ? clamp01((g.sentenceOnsetT + 60) / 260) : 0;
       // the checkbox
-      ctx.strokeStyle = '#3E4E70';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = tick ? PALETTE.up : '#3E4E70';
+      ctx.lineWidth = tick ? 3.5 : 2.5;
       roundRect(ctx, mx + 38, ry - boxSize / 2, boxSize, boxSize, 6);
       ctx.stroke();
+      if (tick && tickP > 0 && tickP < 1) {
+        ctx.strokeStyle = PALETTE.upVivid;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mx + 38 + boxSize * 0.24, ry);
+        ctx.lineTo(mx + 38 + boxSize * 0.44, ry + boxSize * 0.26);
+        ctx.lineTo(mx + 38 + boxSize * 0.8, ry - boxSize * 0.22);
+        ctx.stroke();
+      } else if (tick) {
+        ctx.strokeStyle = PALETTE.upVivid;
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(mx + 38 + boxSize * 0.24, ry);
+        ctx.lineTo(mx + 38 + boxSize * 0.44, ry + boxSize * 0.26);
+        ctx.lineTo(mx + 38 + boxSize * 0.8, ry - boxSize * 0.22);
+        ctx.stroke();
+      }
+      if (tick) {
+        ctx.fillStyle = rgba(PALETTE.ink, 1);
+        ctx.font = `600 ${rowFont}px ${FONT_UI}`;
+      }
       // the row text
       // UP-4: the repeated 'List:' prefix read as a typo on every row
       // ('List:custodians…'). The worksheet intent survives in the title;
@@ -1871,7 +2018,8 @@ export function exposureMapScene(g: SceneCtx): void {
     if (sp > 0) {
       ctx.save();
       ctx.globalAlpha = sp;
-      ctx.translate(0, (1 - easeOutBack(sp)) * 40);
+      const ent = entranceOffset(sp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 40); // UP-E
+    ctx.translate(ent.dx, ent.dy);
       // the bookmark ribbon — left of the chip, on the same band
       // R6: the band parked at 704 — under the compacted sheet, clear of the
       // 1-row pill's worst camera envelope (was 792: plated 35-48px)
@@ -1922,9 +2070,14 @@ export function exposureMapScene(g: SceneCtx): void {
   declareHostContact('map:mini0', 'map:mini1', 'map:mini2', 'map:mini3');
   sideHost(g, W * 0.84, {
     gesture: s.saveCard ? 'pointL' : 'present', seed: 78, rig: 1.45, faceDir: 'left', // UP-7: 0.86 cropped the figure at the frame edge under the exit camera
+    // F-CA-2 (r2 review — 'points at nothing' on the map staging): the
+    // presenter's hand now lands on the mini column's OWN near edge — the
+    // declared contact surface (the framework the caption names) — instead
+    // of presenting from clear air. The save variant keeps its sheet-edge
+    // touch (UP-B).
     contact: s.saveCard
       ? { x: mx + mw + 14, y: H * 0.165 + H * 0.24, hand: 'point' } // UP-B: tracks the GROWN sheet edge
-      : undefined, // VFX-ROUND-5 / F-18: on the map staging the column sits directly between the host and the sheet — every reach crossed a pill (the round-4 panel: the fingertip ON the LIQUIDITY pill). The presenter PRESENTS from clear air instead; only the save variant keeps its sheet-edge touch.
+      : { x: W * 0.63 - 10, y: H * 0.15 + 36, hand: 'point' }, // F-CA-2: the minis column's near edge (dx-10, first chip band)
   });
   registerHeroObject(g.s.sceneKey, 'exposure-map', mw, mh, W, H);
 }

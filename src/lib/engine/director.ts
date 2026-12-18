@@ -8,7 +8,7 @@
 import { clamp01, easeInQuad, easeInOutSine, easeOutCubic, hash01 , hashStr } from './easing';
 import { PALETTE, paintBg, rgba, FONT_DISPLAY, FONT_UI, setFont, drawRoomRail, drawChapterRoom, getRoomFamily, setRoomFamily, setWashChapter, setRoomLook } from './theme';
 import { wrapText } from './charts';
-import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, fgBokeh, dofPass, chapterAccent, drawK3D } from './effects';
+import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, dofPass, chapterAccent, drawK3D, entranceOffset } from './effects'; // F-BG-2: fgBokeh import removed with the dead function
 import { drawParticles, emitterKindFor } from './particles';
 import { drawCaptions, drawChapterCard, drawChapterLabel, drawProgressBar, drawWatermark } from './textfx';
 import { Timeline, beatAt } from './timeline';
@@ -1846,7 +1846,15 @@ const ANCHOR_CHARACTER_LED = new Set([
 // data staging. Two-class lints miscounted [data, data, statement] as a
 // 3-run (and [host, statement, host] as a character run); the three-class
 // model counts what the viewer actually anchors on.
-const ANCHOR_STATEMENT_LED = new Set(['bigText', 'stampCard']);
+const ANCHOR_STATEMENT_LED = new Set([
+  'bigText', 'stampCard',
+  // U-G (r2 review — the anchor runs): the legit-line year-ten stamp and
+  // the net-liquid payoff land as statement slams (strike + ring + shake,
+  // verified in their scene patches) — the lints count them as statement
+  // anchors so the c4/c5 data runs break without adding a beat. The
+  // case-file stamp stays a data anchor (its slam rides the data folder).
+  'legitLine', 'netLiquid',
+]);
 
 export interface AnchorViolation {
   sceneKey: string;

@@ -1,6 +1,6 @@
 /** Shared scene drawing context. */
 import { BeatSpec } from './script-data';
-import { window4 } from './easing';
+import { window4, splitSentences } from './easing';
 import { AMP } from './perception';
 
 export interface SceneCtx {
@@ -273,4 +273,60 @@ export function reactionStart(sceneKey: string, gt: number, d: number): number {
   start = Math.min(start, Math.max(800, d - dur - 250));
   // the take fires only while the window is actually live at this gt
   return gt >= start && gt <= start + dur ? start : -1;
+}
+
+/**
+ * UP-G2 (r2 review F-ANI-1 — hard-coded onsets): several scenes keyed
+ * content events to fixed TTS ms-constants that silently desync when the
+ * voice pace drifts. This helper returns the BEAT-LOCAL onset (ms) of the
+ * first spoken occurrence of `word` (case/punctuation-insensitive), or -1
+ * when the word never appears — callers keep their certified fallback cue.
+ */
+export function wordOnsetMs(
+  wordTimes: number[],
+  wordTexts: string[],
+  word: string
+): number {
+  const needle = word.toLowerCase().replace(/[.,;:!?\u2014\u2019'"]/g, '');
+  for (let i = 0; i < wordTexts.length && i < wordTimes.length; i++) {
+    const hay = String(wordTexts[i]).toLowerCase().replace(/[.,;:!?\u2014\u2019'"]/g, '');
+    if (hay === needle || hay.startsWith(needle) || hay.endsWith(needle)) return wordTimes[i];
+  }
+  return -1;
+}
+
+/**
+ * UP-C (r2 review — living data): the words of the sentence being spoken
+ * right now (beat-local word clock), so scene elements can key their
+ * activation to WHAT is being said (content-driven focus), not to fragile
+ * fixed cues. Empty before the first onset. Scrub-safe.
+ */
+/**
+ * UP-C (r2 review — panel round 3): the sentence CURRENTLY being spoken, as
+ * TEXT, taken from the beat's own VO (deterministic — the sliding wordTimes
+ * window drops the key words on any sentence longer than ~2s, so content
+ * matching against it silently failed mid-sentence). Returns '' when the
+ * index is out of range. Scrub-safe.
+ */
+export function activeSentenceText(beat: { vo: string }, sentenceIndex: number): string {
+  try {
+    const s = splitSentences(beat.vo);
+    return s[Math.max(0, Math.min(s.length - 1, sentenceIndex))] ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function activeSentenceWords(
+  wordTimes: number[],
+  wordTexts: string[],
+  beatT: number,
+  sentenceOnsetT: number
+): string[] {
+  const since = beatT - Math.max(0, sentenceOnsetT) - 20;
+  const out: string[] = [];
+  for (let i = 0; i < wordTexts.length && i < wordTimes.length; i++) {
+    if (wordTimes[i] >= since && wordTimes[i] <= beatT) out.push(String(wordTexts[i]));
+  }
+  return out;
 }

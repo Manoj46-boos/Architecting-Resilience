@@ -292,7 +292,20 @@ export function blendPose(a: Pose, b: Pose, t: number): Pose {
     const av = a[k];
     const bv = b[k];
     if (typeof av === 'string' || typeof bv === 'string') {
-      (o as unknown as Record<string, unknown>)[k] = t < 0.5 ? (av ?? bv) : (bv ?? av);
+      // F-RIG-1 (r2 review — the glyph snap): the discrete t<0.5 swap was a
+      // 1-frame pop on every verb change. Glyph hands now blend as {glyph,
+      // glyphBlend} pairs over the 0.35..0.65 window — the drawer cross-
+      // fades the two glyphs; every consumer that reads a string still gets
+      // the leading glyph at the same midpoint.
+      const lead = t < 0.5 ? (bv ?? av) : (av ?? bv);
+      const tail = t < 0.5 ? (av ?? bv) : (bv ?? av);
+      if (t > 0.35 && t < 0.65 && lead !== tail) {
+        (o as unknown as Record<string, unknown>)[k] = lead;
+        (o as unknown as Record<string, unknown>)[`${k}Blend`] = tail;
+        (o as unknown as Record<string, unknown>)[`${k}BlendAmt`] = (t - 0.35) / 0.3;
+      } else {
+        (o as unknown as Record<string, unknown>)[k] = lead;
+      }
       return;
     }
     (o as unknown as Record<string, unknown>)[k] = lerp(av ?? 0, bv ?? 0, t);
@@ -600,6 +613,12 @@ export class Stickman {
           // take by HERO.headLeadDeg — the head-lead take the audit lists
           // as one of the three body-action hero events.
           headYaw: (pose.headYaw ?? 0) + accent * 3.5 + full * HERO.headLeadDeg,
+          // F-CD-1 (r2 review — the face that never acts): the brow scalar
+          // now rides the same word-accent pulse the forearm rides — every
+          // content-word strike lifts the brows ~35% of their range for
+          // ~260ms, so the face ANSWERS the narration between reaction
+          // windows. One line, one clock, zero new machinery.
+          browRaise: Math.min(1, (pose.browRaise ?? 0) + accent * 0.35),
         };
       } else {
         // legacy fallback (no sentence data — e.g. the shorts cutter):

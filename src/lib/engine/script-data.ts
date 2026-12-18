@@ -144,8 +144,7 @@ export const SCRIPT: ChapterSpec[] = [
         voStyle: 'calm',
         scene: P('host', 'c1-control', {
           stage: 'spot',
-          gesture: 'heroPresent',
-          expression: 'warm',
+          expression: 'warm', gesture: 'heroPresent', // UP-D: the brow-warm cold-open presenter
           entrance: 'walk',
           headline: 'You cannot control the crisis.\nYou can control the exposure.',
           sub: 'Engineered on the balance sheet \u2014 not predicted.',
@@ -182,7 +181,7 @@ export const SCRIPT: ChapterSpec[] = [
         pauseAfter: 340,
         scene: P('host', 'c2-lead', {
           stage: 'spot',
-          gesture: 'present',
+          gesture: 'count2',
           entrance: 'walk',
           headline: 'Diversify the exposure \u2014\nnot just the address.',
           sub: 'A global portfolio is not necessarily a resilient one.',
@@ -288,7 +287,7 @@ export const SCRIPT: ChapterSpec[] = [
         voStyle: 'calm',
         scene: P('host', 'c2-balance', {
           stage: 'chartstand',
-          gesture: 'heroExplain',
+          gesture: 'think',
           headline: 'Match the currency\nto the obligation.',
           sub: 'A collapse narrative is still a market forecast.',
           kicker: 'LAYER ONE \u00b7 THE BALANCED READ',
@@ -419,7 +418,7 @@ export const SCRIPT: ChapterSpec[] = [
         pauseAfter: 560,
         scene: P('host', 'c3-segregation', {
           stage: 'spot',
-          gesture: 'serious',
+          expression: 'serious', gesture: 'present', // UP-D
           headline: 'Segregation is the rule,\nnot the exception.',
           sub: 'The details decide what happens when an intermediary fails.',
           kicker: 'LAYER TWO \u00b7 CUSTODY & COUNTERPARTIES',
@@ -503,7 +502,7 @@ export const SCRIPT: ChapterSpec[] = [
         pauseAfter: 600,
         scene: P('host', 'c3-number', {
           stage: 'spot',
-          gesture: 'present',
+          gesture: 'count1',
           headline: 'The smallest arrangement\nthat actually works.',
           sub: 'No rule exists \u2014 only the family\u2019s actual dependencies.',
           kicker: 'LAYER TWO \u00b7 THE RIGHT NUMBER',
@@ -535,7 +534,7 @@ export const SCRIPT: ChapterSpec[] = [
         pauseAfter: 640,
         scene: P('host', 'c4-intro', {
           stage: 'spot',
-          gesture: 'serious',
+          expression: 'serious', gesture: 'present', // UP-D
           entrance: 'walk',
           headline: 'Protection is designed \u2014\nnot purchased.',
           sub: 'An offshore trust is not a wall around a family.',

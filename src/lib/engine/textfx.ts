@@ -97,7 +97,7 @@ export function drawCaptions(
   // and the incoming line's words CASCADE in on a 12ms stagger — the
   // hand-off reads as motion design, not a text swap. Pure function of
   // tMs — scrub-safe.
-  const ROLL_MS = 200;
+  const ROLL_MS = 120; // F-ANI-3 (r2 review — the seam ghost): 200ms kept the elder line at low alpha beside the cascading words for a ~120ms double-text read at the feed. 120ms with the fast-tail clear.
   const seamT = tMs - active.start;
   const elder = prev && prev.end + 260 > active.start - 60 ? prev : null;
   const showElder = elder !== null && seamT < ROLL_MS;
@@ -315,10 +315,11 @@ export function drawCaptions(
     ctx.globalAlpha = fade * dedupFade * rollEnv;
     ctx.translate(0, drawDy);
     // WR — THE CAPTION PILL: deep navy glass with a champagne hairline and
-    // a soft one-light shadow (−4, 0), porcelain words, champagne karaoke
-    // sweep. Reads as broadcast subtitle furniture on the midnight field.
+    // a soft one-light shadow — F-ART-5 (r2 review): the pill cast (−4,0),
+ // left-only, breaking the one-light law every card, chip and the
+    // monogram obey. It now carries the law's own (−5,+7) drop.
     ctx.fillStyle = rgba(PALETTE.shadow, 0.30);
-    roundRect(ctx, px - 4, py, widest + 68, totalH, 18);
+    roundRect(ctx, px - 5, py + 7, widest + 68, totalH, 18);
     ctx.fill();
     ctx.fillStyle = rgba('#1B2A45', 0.94);
     roundRect(ctx, px, py, widest + 68, totalH, 18);
@@ -365,8 +366,11 @@ export function drawCaptions(
       for (const w of row) {
         // F-29: the incoming words cascade in through the seam window —
         // the rewrite itself reads as motion, never a wholesale swap.
-        const wIn = primary && seamT < ROLL_MS + 110
-          ? clamp01((seamT - gWord * 12) / 90)
+        // F-ANI-3 round 2 (panel: remnants at +160ms): the incoming cascade
+        // window tightens (12ms stagger + 90ms fade -> 8ms + 55ms) so every
+        // word is fully on screen by +150ms — the seam reads as ONE line.
+        const wIn = primary && seamT < ROLL_MS + 80
+          ? clamp01((seamT - gWord * 8) / 55)
           : 1;
         gWord++;
         ctx.globalAlpha = fade * dedupFade * rollEnv * wIn;
@@ -419,7 +423,10 @@ export function drawCaptions(
   // inside 200ms (never a lingering mid-frame ghost); the incoming line
   // renders on top with its word cascade.
   if (showElder && elder) {
-    const e = 1 - easeInOutSine(clamp01(seamT / ROLL_MS));
+    // F-ANI-3: the fast-tail clear — easeOutCubic kills the elder's last
+    // 30% inside the first half of the window, so no low-alpha remnant
+    // ever coexists with the incoming cascade.
+    const e = 1 - easeOutCubic(clamp01(seamT / ROLL_MS));
     renderCaptionLine(elder, false, e);
   }
   renderCaptionLine(active, true, 1);

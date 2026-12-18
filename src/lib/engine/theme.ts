@@ -133,7 +133,7 @@ export const PALETTE: Palette = {
  *  Captions are exempt (pill-backed, already large — see textfx). Where
  *  text cannot fit at this floor the content must wrap or shorten —
  *  never shrink. */
-export const TYPE_FLOOR = 40;
+export const TYPE_FLOOR = 44;
 
 /** AUDIT-ROUND-2 (fix 1): the LABEL floor — legends, axis tags, kickers,
  *  source tags and chip text. One step under the READ floor: labels are
@@ -145,7 +145,7 @@ export const TYPE_FLOOR = 40;
  *  downsample, under the 6px readable band premium finance channels ship.
  *  38px ≈ 6.3px at the gate. Auto-fit wrap loops keep their own (lower)
  *  emergency floors; this floor is the STARTING size. */
-export const LABEL_FLOOR = 38;
+export const LABEL_FLOOR = 42;
 
 /** Dev-mode warning sink for floor violations (the studio can surface it). */
 export function typeFloorWarn(site: string, size: number): void {
@@ -386,6 +386,24 @@ export function setFont(
   ctx.font = `${weight} ${s}px ${family}`;
 }
 
+/** UP-B (r2 review F-ART-4 — tracked caps): every all-caps label (kickers,
+ *  chips, masthead tabs, eyebrows) sets a measured 0.06 em track. Premium
+ *  finance channels ship 80-120 tracking units; the film's caps carried
+ *  weight only and read cramped at both gates. node-canvas >= 2.11 supports
+ *  ctx.letterSpacing natively; the fallback is a no-op (never a break). */
+export function setFontTracked(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  weight: 300 | 400 | 600 | 700 = 600,
+  trackEm = 0.06,
+  family = FONT_UI
+): void {
+  setFont(ctx, size, weight, family);
+  try {
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(size * trackEm).toFixed(2)}px`;
+  } catch { /* engine without letterSpacing support: weight-only, as before */ }
+}
+
 /** Text that auto-shrinks to fit maxW. Returns the final size used.
  *  v9 (report D-07): the old floor of 14px broke the TYPE_FLOOR promise —
  *  fitText itself was the biggest sub-floor offender. It now clamps at
@@ -439,7 +457,9 @@ export function chip(
   const {
     // WR: the default chip is NAVY GLASS with porcelain text — the emphasis
     // (cream paper) chips are an explicit per-scene material choice
-    size = 32,
+    // UP-B (r2 review F-ART-1): 32 → 36 — the 320px phone-gate audit read
+    // the 32px chip tier as 5.3px smudge; 36px ≈ 6px, the readable band.
+    size = 36,
     padX = 22,
     padY = 13,
     bg = PALETTE.chipBg,
@@ -739,11 +759,16 @@ export function scenePlate(
   // 'neutral'-chapter frame kept failing the near-white acceptance. #E0EFE9
   // blends to r≈233: a whisper deeper, still the lightest room in the film.
   // PHASE-0: neutral follows the register down: #E0EFE9 -> #DCE9E3.
+  // F-ART-3 (r2 review — the pale-mint leftover): the neutral statement
+  // room lifted toward gray-mint (#DCE9E3) while every other tone follows
+  // the navy register. Neutral now rests on the sage-navy family — a
+  // light register that still separates statement rooms, without the
+  // off-palette mint cast the VLM flagged on the bigText frames.
   const softBase =
     tone === 'up' ? PALETTE.upSoft
     : tone === 'down' ? PALETTE.downSoft
     : tone === 'gold' ? PALETTE.goldWash
-    : '#DCE9E3';
+    : '#3A4A63';
   // PHASE-2 (report §11 Phase 2): the chapter wash routes through the VIVID
   // accent tones — each room tone leans on its accent's hue at a fixed 17%
   // so the room reads as teal / coral / gold, never grey-sage.
@@ -907,7 +932,7 @@ export function scenePlate(
       roundRect(ctx, wx, wy, ww, wh, 10);
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.ink, 0.34);
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 3; // F-ART-2: joins the rule band (was 3.5)
       roundRect(ctx, wx, wy, ww, wh, 10);
       ctx.stroke();
       ctx.strokeStyle = rgba(PALETTE.ink, 0.24);
@@ -933,12 +958,12 @@ export function scenePlate(
       roundRect(ctx, W * 0.60, dy2 - 10, W * 0.37, 12, 6);
       ctx.fill();
       ctx.strokeStyle = rgba(PALETTE.ink, 0.34);
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 4.5; // F-ART-2: joins the head band (was 5)
       ctx.beginPath();
       ctx.moveTo(W * 0.60, dy2);
       ctx.lineTo(W * 0.97, dy2);
       ctx.stroke();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4.5; // F-ART-2: head band (was 4)
       ctx.beginPath();
       ctx.moveTo(W * 0.855, dy2);
       ctx.lineTo(W * 0.855, dy2 + H * 0.045);
@@ -954,7 +979,7 @@ export function scenePlate(
       // PHASE 4: the shelf rises to functional alpha — filled spines with
       // title bands (books, not whiskers), a bracket under each shelf end.
       ctx.strokeStyle = rgba(PALETTE.ink, 0.32);
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 3; // F-ART-2: rule band (was 3.5)
       ctx.beginPath();
       ctx.moveTo(sx0, sy1); ctx.lineTo(sx1, sy1);
       ctx.moveTo(sx0, sy2); ctx.lineTo(sx1, sy2);
@@ -1073,7 +1098,7 @@ export function drawRoomRail(
       ctx.lineTo(W * 0.94, fy + 16);
       ctx.stroke();
       // the ruled ticks
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5; // F-ART-2: hairline band (was 2)
       for (let i = 0; i < 22; i++) {
         const tx = W * 0.17 + i * (W * 0.77 / 21);
         const th = i % 5 === 0 ? 14 : 7;
@@ -1085,7 +1110,7 @@ export function drawRoomRail(
       // the compass rose — the architect's mark
       const cx = W * 0.26;
       ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3; // F-ART-2: rule band (was 2.5)
       ctx.beginPath();
       ctx.arc(cx, fy - 2, 15, 0, Math.PI * 2);
       ctx.stroke();
@@ -1149,14 +1174,14 @@ export function drawRoomRail(
       // numbered notches and a locked indicator
       const dx = W * 0.235;
       ctx.strokeStyle = rgba(PALETTE.ink, 0.32);
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4.5; // F-ART-2: head band (was 4)
       ctx.beginPath();
       ctx.moveTo(dx + 30, fy + 10);
       ctx.lineTo(W * 0.94, fy + 10);
       ctx.stroke();
       // the dial
       ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 3; // F-ART-2: rule band (was 3.5)
       ctx.beginPath();
       ctx.arc(dx, fy + 10, 19, 0, Math.PI * 2);
       ctx.stroke();
@@ -1176,7 +1201,7 @@ export function drawRoomRail(
       ctx.fill();
       // the rail notches
       ctx.strokeStyle = rgba(PALETTE.ink, 0.30);
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.5; // F-ART-2: hairline band (was 2)
       for (let i = 0; i < 14; i++) {
         const tx = W * 0.34 + i * (W * 0.042);
         ctx.beginPath();
@@ -1203,7 +1228,7 @@ export function drawRoomRail(
       // the pans
       for (const s of [-1, 1]) {
         ctx.strokeStyle = rgba(PALETTE.gold, 0.55);
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 3; // F-ART-2: rule band (was 2.5)
         ctx.beginPath();
         ctx.moveTo(bx + s * 60, fy + 6);
         ctx.lineTo(bx + s * 60, fy + 14);
@@ -1218,7 +1243,7 @@ export function drawRoomRail(
       ctx.fill();
       // the ledger rules
       ctx.strokeStyle = rgba(PALETTE.ink, 0.26);
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3; // F-ART-2: rule band (was 2.5)
       for (const ly of [fy + 14, fy + 22, fy + 30]) {
         ctx.beginPath();
         ctx.moveTo(W * 0.38, ly);
@@ -1480,7 +1505,7 @@ export function drawChapterRoom(
   {
     const py = H * 0.655, px0 = W * 0.055, pw = W * 0.075;
     ctx.strokeStyle = rgba(PALETTE.ink, 0.22);
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4.5; // F-ART-2: head band (was 4)
     ctx.beginPath();
     ctx.moveTo(px0, py);
     ctx.lineTo(px0 + pw, py);

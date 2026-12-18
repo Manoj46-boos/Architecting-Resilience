@@ -475,6 +475,25 @@ async function mixAudioFull(OUT, tl) {
   // cached thereafter; failures degrade to silent lines, never a block).
   if (WITH_VOICE) await fetchVoiceCache(sd0.SCRIPT);
   const { manifest, voiced } = await buildManifest(sd0.SCRIPT);
+  // UP-F2 (r2 review — 14 lines rendered SILENT after an edge-tts network
+  // blip, and the render "never blocks" — a shipped film can lose narration
+  // with exit 0). The cache is now a GATE: a render with unvoiced lines
+  // fails loudly before any frame is encoded. --allow-silent-lines restores
+  // the old degrade-to-silence behavior for drafts.
+  const unvoicedKeys = Object.keys(manifest.lines).length > 0
+    ? sd0.SCRIPT.flatMap((c, ci) => c.beats.map((b, bi) => ({ b, ci })))
+        .map(({ b, ci }) => ({ b, ci }))
+        .filter(({ b, ci }) => splitSentences(b.vo).some((_, si) => !manifest.lines[`${ci}-${b.beatIndex ?? 0}-${si}`]))
+    : [];
+  void unvoicedKeys; // counted below via the mp3 cache itself
+  const expected = sd0.SCRIPT.reduce((a, c) => a + c.beats.reduce((x, b) => x + splitSentences(b.vo).length, 0), 0);
+  const cached = fs.existsSync(VOICE_DIR)
+    ? fs.readdirSync(VOICE_DIR).filter((f) => f.endsWith('.mp3')).length : 0;
+  if (WITH_VOICE && cached < expected && !flag('allow-silent-lines')) {
+    console.error(`[voice] GATE — ${expected - cached} of ${expected} sentences have no cached voice (network failures render as silent lines in the uploaded film).`);
+    console.error('[voice] re-run --with-voice until the cache is complete, or pass --allow-silent-lines for a draft.');
+    process.exit(1);
+  }
   // SAME-LENGTH LAW (WR-1 fix pass): UP-8's tuned slots and UP-6b's 2s
   // chapter cards change the slot arithmetic; ONE uniform rescale lands the
   // timeline back on the certified 17,912-frame runtime (tools/

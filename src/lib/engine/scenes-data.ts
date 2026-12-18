@@ -1460,7 +1460,16 @@ export function pieChartScene(g: SceneCtx): void {
           : sl.tone === 'muted' ? rgba(PALETTE.ink, 0.9) : TONE(sl.tone).main;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText(`${sl.value.toFixed(1)}%`, lx + 80, ly + 54); // UPGRADE-E: Math.round printed 57% while the donut centre printed the script's 56.7% — the same number in two formats on one frame. One convention: one decimal everywhere.
+        // F-MG-5c (r2 review — the number stated 3x): the CENTER slice's
+        // value is the donut hole's own hero number — the legend row keeps
+        // its label WITHOUT restating the same figure; every other slice
+        // still states its value (the only place it appears).
+        const isCenter = sl.value === (s.centerBig !== undefined ? parseFloat(String(s.centerBig)) : -1);
+        if (!isCenter) ctx.fillText(`${sl.value.toFixed(1)}%`, lx + 80, ly + 54);
+        else { // the swatch column keeps the row's visual anchor
+          setFont(ctx, 42, 600);
+          ctx.fillStyle = rgba(PALETTE.ink, 0.9);
+        }
         // the label — wrapped under the value, aligned to its left edge
         setFont(ctx, 42, 600);
         ctx.fillStyle = PALETTE.ink;
@@ -1627,6 +1636,8 @@ export function dotGridScene(g: SceneCtx): void {
   // the gesture.
   hostSmall(g, W * 0.78, 'present', 8, H * 0.66, heroRig(t, 1.9, 5000, 2.05), 0, 'aha', 1.4, 1, true, 0.4,
     undefined, undefined, undefined, 'left', undefined,
+    // UP-D (r2 review — the dead prop vocabulary): the counting beat's
+    // presenter holds the scene's own coins (coinStack, the rig verb).
     // P2 (Verdict report — BALANCE THE NUMBERS): the counting beat's coin
     // stack rides the near palm, ledger-resolved.
     resolveProp('dotGrid', 'coinStack', true) ? 'coinStack' : undefined);

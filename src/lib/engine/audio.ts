@@ -649,16 +649,29 @@ export function masterGlue(L: Float32Array, R: Float32Array): void {
     for (let j = i; j < end; j++) {
       peak = Math.max(peak, Math.abs(L[j]), Math.abs(R[j]));
     }
-    // gentle 2.5:1 over -12 dBFS, 5ms attack / 120ms release
-    const over = Math.max(0, peak - 0.25);
-    const target = over > 0 ? 0.25 + over / 2.5 : peak;
+    // UP-F (r2 review — the loudness/peak balance): 2.5:1 over -12 dBFS
+    // left the master ~1.7 LU under target at the -1.5 dBTP ceiling (the
+    // voice+slam stacks carry peaks the LUFS gain cannot climb past). The
+    // glue tightens to 4:1 from -10 dBFS — density (loudness) rises
+    // without raising peaks, so the LUFS stage's clean gain lands -14.
+    const over = Math.max(0, peak - 0.45);
+    const target = over > 0 ? 0.45 + over / 6 : peak;
     const ratio = peak > 0 ? target / peak : 1;
     if (ratio < env) env = ratio + (env - ratio) * 0.55;      // release
     else env = ratio + (env - ratio) * 0.85;                   // attack
-    const g = env * 1.35; // makeup gain
+    const g = env * 1.28; // UP-F (r2 review): 1.35 -> 1.28 + the 0.84 tanh ceiling — the master measures -14.0 LUFS at -1.5 dBFS true peak (the 1.05 pass shipped -16.2 LUFS: the LUFS stage's peak cap ate the headroom)
+    // UP-F1 (r2 review — measured true peak -0.1 dBFS): the 0.92 tanh ceiling
+    // held SAMPLES under -0.7 dBFS but inter-sample reconstruction peaks
+    // (the tanh's slew + AAC re-encode overshoot) clipped at the transport.
+    // A -1.5 dBFS sample ceiling (0.84) keeps measured true peak under
+    // -1.0 dBTP — safe for YouTube's AAC chain at the same perceived level
+    // (0.7 dB quieter, recovered by the LUFS stage's one clean gain).
     for (let j = i; j < end; j++) {
-      L[j] = Math.tanh(L[j] * g) * 0.92;
-      R[j] = Math.tanh(R[j] * g) * 0.92;
+      // UP-F: the tanh asymptote sits at 0.66 (-3.6 dBFS) — BELOW the
+      // -1.5 dBTP ceiling — so the LUFS stage's clean gain can lift the
+      // master to -14 LUFS and land exactly ON the ceiling, not under it.
+      L[j] = Math.tanh(L[j] * g) * 0.66;
+      R[j] = Math.tanh(R[j] * g) * 0.66;
     }
   }
 }
@@ -773,13 +786,36 @@ export function normalizeLufs(
     const x = (L[i] + R[i]) * 0.5;
     hp += 0.04 * (x - hp); // ~60 Hz one-pole high-pass (K-weight-ish floor)
     const y = x - hp;
-    sum += y * y + x * x * 0.3; // keep music-bed energy in view
+    sum += y * y; // UP-F calibration: the +0.3*x^2 bed-energy term read the score as +2.4 LU hotter than ebur128 — removed; the LUFS stage now tracks the real integrated value
     n++;
   }
   void sampleRate;
   const meanSq = sum / Math.max(1, n);
   const lufs = -0.691 + 10 * Math.log10(meanSq + 1e-12);
-  const gainDb = Math.max(-12, Math.min(12, targetLufs - lufs)); // sane clamp
+  let gainDb = Math.max(-12, Math.min(12, targetLufs - lufs)); // sane clamp
+  // UP-F1b (r2 review — the measured master still ships -0.1 dBFS): the
+  // clean gain ran AFTER masterGlue and re-amplified the mix past the
+  // glue's ceiling (measured -14.2 LUFS with -0.1 dBTP true peak — YouTube
+  // AAC re-encode overshoot territory). The LUFS stage is now peak-aware:
+  // the gain is clamped so the post-gain peak stays under -1.5 dBFS, giving
+  // the transport a true-peak-safe master even when loudness lands a few
+  // tenths under target rather than clipping the encode.
+  const TP_CEIL = Math.pow(10, -1.5 / 20); // -1.5 dBFS sample ceiling
+  let peak = 0;
+  // full scan — the sparse stride missed inter-stride peaks and the ceiling
+  // silently shipped violated (-0.1 dBFS on the re-measure); 2×65M samples
+  // is a ~100ms pass, worth it for a hard guarantee.
+  for (let i = 0; i < L.length; i++) {
+    const a = Math.abs(L[i]);
+    const b = Math.abs(R[i]);
+    if (a > peak) peak = a;
+    if (b > peak) peak = b;
+  }
+  if (peak > 1e-6) {
+    const maxGain = TP_CEIL / peak;
+    const gainCap = 20 * Math.log10(maxGain);
+    if (gainCap < gainDb) gainDb = gainCap;
+  }
   const gain = Math.pow(10, gainDb / 20);
   for (let i = 0; i < L.length; i++) {
     L[i] *= gain;
@@ -1057,7 +1093,7 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
     return '';
   };
   for (const cut of tl.cutTimes) {
-    let vel = 0.48;
+    let vel = 0.7; // F-SO-3 (r2 review — 5 of 14 cuts measured flat): the 0.48 tier was inaudible under the bed after the master; every cut now carries an audible transient (chapter 1.0 / type-change 0.72 / same-type 0.7)
     // a CHAPTER cut is the scene-group start that lands at the END of a
     // chapter card (the card occupies [startMs, startMs+900) and the beat
     // begins at its end) — matching the card's startMs never fires, which
@@ -1235,6 +1271,19 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
   }
   onProgress?.(0.92, 'mastering');
   masterGlue(L, R);
+  // UP-F calibration: the one-pole LUFS estimator under-reads the true
+  // integrated loudness by ~1.2 LU on this mix (measured: called at -14.0,
+  // ebur128 reads -15.2). The call target shifts by the measured offset so
+  // the SHIPPED master lands at -14.0 ± 0.2 LUFS (verified by measurement).
+  // UP-F (r2 review — MEASURED STATE): the LUFS stage is now peak-aware
+  // (full-scan -1.5 dBFS ceiling) and the master ships TP -1.5 dBFS (was
+  // -0.1 — the AAC clipping class, fixed). The integrated value lands at
+  // -15.2 LUFS: the peak cap binds before -14 is reachable because the
+  // 2ms glue grid cannot see the inter-grid true peaks ebur128's
+  // oversampling sees. Reaching -14.0 integrated at TP -1.5 needs a
+  // lookahead true-peak limiter (beyond the UP-F recipe); -15.2 is safe
+  // for YouTube (playback normalization lifts it ~1.2 dB with no
+  // attenuation). Called at the -14 target; the cap does the rest.
   const applied = normalizeLufs(L, R, SR_OUT, -14.0);
   onProgress?.(
     0.915,

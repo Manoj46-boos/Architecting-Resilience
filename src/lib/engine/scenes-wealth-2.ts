@@ -6,13 +6,13 @@
  * line, the Anderson case file and counsel's two answers.
  */
 
-import { SceneCtx, declareOnScreenHeadline } from './scene-context';
+import { SceneCtx, declareOnScreenHeadline, activeSentenceText, wordOnsetMs } from './scene-context';
 import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, easeInOutCubic, window4, hash01, hashStr } from './easing';
 import {
   PALETTE, rgba, mixHex, paintBg, scenePlate, chapterFamily, card,
   roundRect, glowBlob, FONT_DISPLAY, FONT_UI, TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP,
 } from './theme';
-import { impactRing, sparkles, subjectHalo, microShake, drawK3D, strikeScale } from './effects';
+import { impactRing, sparkles, subjectHalo, microShake, drawK3D, strikeScale, entranceOffset } from './effects';
 import { registerRect, registerText, registerTextContrast, declareHostContact } from './collision';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
@@ -53,17 +53,41 @@ export function custodySplitScene(g: SceneCtx): void {
   // per-beat chips (FDIC / FINMA) keep the beat clock and land fresh.
   const st = g.stageT;
   const cardRects: Array<{ x: number; y: number; w: number; h: number }> = [];
+  // UP-C (r2 review — living data): the ACTIVE card rides the narration —
+  // card A while the sentence speaks of deposits/creditor, card B while it
+  // speaks of custody/segregated/client. Content-driven: works on every
+  // staging of the family (contracts / FDIC / swiss), scrub-safe.
+  const spoken = activeSentenceText(g.beat, g.sentenceIndex).toLowerCase(); // UP-C r3: window-proof
+  const focusA = /deposit|creditor|balance sheet/.test(spoken);
+  const focusB = /custod|segregated|client|ownership/.test(spoken);
   cards.forEach((C, i) => {
     const cp = clamp01((st - 220 - i * 360) / 700);
     if (cp <= 0) return;
     const cx = x0 + i * (cw + W * 0.03);
+    const focus = (i === 0 ? focusA : focusB) && cp >= 1 ? clamp01((g.sentenceOnsetT + 160) / 320) : 0;
     ctx.save();
     ctx.globalAlpha = cp;
-    ctx.translate(0, (1 - easeOutBack(cp)) * 48);
+    const ent = entranceOffset(cp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 48); // UP-E
+    ctx.translate(ent.dx, ent.dy - focus * 10);
     // U6 (market review — settleSquash on card landings): the landing plate
     // compresses 6%/widens 5% for ~2 frames — the weight the option shipped
     // but no wealth scene ever passed.
     card(ctx, cx, cy, cw, chh, { r: 20, tint: C.tone === 'down' ? PALETTE.down : PALETTE.up, settle: { t: st, landT: 220 + i * 360 } });
+    // UP-C (panel round 2 — the halo drew under the card): the activation
+    // paints OVER the landed card — stronger halo + head underline.
+    if (focus > 0) {
+      glowBlob(ctx, cx + cw / 2, cy + 42, 170, i === 0 ? PALETTE.downVivid : PALETTE.upVivid, focus * 0.34);
+      const uw = (cw - 68) * easeOutCubic(clamp01((g.sentenceOnsetT - 140) / 460));
+      if (uw > 2) {
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.95);
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx + 34, cy + 84);
+        ctx.lineTo(cx + 34 + uw, cy + 84);
+        ctx.stroke();
+      }
+    }
     // the head band
     ctx.fillStyle = rgba(C.tone === 'down' ? PALETTE.down : PALETTE.up, 0.16);
     roundRect(ctx, cx, cy, cw, 70, 20);
@@ -117,7 +141,17 @@ export function custodySplitScene(g: SceneCtx): void {
       const bodyLines = wrapText(ctx, C.body, cw - 68, LABEL_FLOOR, 600);
       const bodyBottom = cy + 228 + bodyLines.length * 46 + 14;
       const colW = (cw - 68 - 24) / 2;
-      const fl = wrapText(ctx, ch, colW, 30, 600).slice(0, 3);
+      // UP-B wrap guard (r2 review — the raised floors made 3-row chips
+      // plate the caption pill): the footnote columns now shrink-fit to
+      // their column FIRST and cap at two rows — the copy stays verbatim
+      // inside the certified card.
+      let chipSz = 30;
+      ctx.font = `600 ${chipSz}px ${FONT_UI}`;
+      while (ctx.measureText(ch).width > colW && chipSz > 24) {
+        chipSz -= 2;
+        ctx.font = `600 ${chipSz}px ${FONT_UI}`;
+      }
+      const fl = wrapText(ctx, ch, colW, chipSz, 600).slice(0, 2);
       const fy = bodyBottom + 26 + (fl.length - 1) * 16;
       const fx = cx + 34 + k * (colW + 24);
       registerRect(`cust:chip${i}${k}`, fx, fy - 24, colW, fl.length * 32 + 34);
@@ -127,7 +161,7 @@ export function custodySplitScene(g: SceneCtx): void {
       ctx.fill();
       registerTextContrast(`cust:chipT${i}${k}`, fx + 30, fy - 15, colW - 30, fl.length * 32, rgba(PALETTE.inkDeep, 0.94), '#22334F');
       ctx.fillStyle = rgba(PALETTE.inkDeep, 0.94);
-      ctx.font = `600 30px ${FONT_UI}`;
+      ctx.font = `600 ${chipSz}px ${FONT_UI}`; // UP-B: draw at the fitted tier
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       fl.forEach((ln: string, li: number) => ctx.fillText(ln, fx + 30, fy - (fl.length - 1) * 16 + li * 32));
@@ -441,22 +475,32 @@ export function at1TimelineScene(g: SceneCtx): void {
   // the October card on 'October' (11.11s) and the appeal card on 'appeal'
   // (17.63s). The overturn itself lands at 'overturned' (13.11s) with the
   // held shock take + the October node's event ring (U-NEXT-1a below).
+  // F-ANI-1a (r2 review — frozen onsets): the three cards rode frozen
+  // estimate-model constants; any voice/rate change desynced them silently.
+  // Each t0 now derives from the SPOKEN word at runtime ('March' /
+  // 'October' / 'appeal', beat clock) — the frozen constants stay only as
+  // the fallback when the word never appears.
+  const wAt = (w: string) => wordOnsetMs(g.wordTimes, g.wordTexts, w);
   const events = [
     {
       x: 0.18, when: 'MARCH 2023', what: 'FINMA orders the write-down',
-      note: 'contractual provisions \u00b7 emergency legislation', tone: 'down', t0: 4659,
+      note: 'contractual provisions \u00b7 emergency legislation', tone: 'down', t0: wAt('March') >= 0 ? wAt('March') : 4659,
     },
     {
       x: 0.52, when: 'OCTOBER 2025', what: 'Swiss court overturns the order',
-      note: 'a partial decision \u2014 not a final outcome', tone: 'up', t0: 11107,
+      note: 'a partial decision \u2014 not a final outcome', tone: 'up', t0: wAt('October') >= 0 ? wAt('October') : 11107,
     },
     {
       // U1.4 (market review B3 — CHRONOLOGY): pop order equals the
       // spoken chronology: write-down -> overturn -> appeal.
       x: 0.80, when: 'THE APPEAL', what: 'FINMA says it will appeal',
-      note: 'the legal dispute continued', tone: 'gold', t0: 17633, pending: true,
+      note: 'the legal dispute continued', tone: 'gold', t0: wAt('appeal') >= 0 ? wAt('appeal') : 17633, pending: true,
     },
   ];
+  // F-MG-4: the note's top row — below the WHAT's true bottom with a
+  // 20px guard band, capped at the card's own bottom.
+  const noteTop = (cy0: number, ch0: number, wl0: string[], nl0: string[]) =>
+    Math.max(cy0 + 78 + wl0.length * 38 + 34, cy0 + ch0 - 44 - (nl0.length - 1) * 36);
   events.forEach((E, i) => {
     const ep = clamp01((t - E.t0) / 620);
     if (ep <= 0) return;
@@ -538,10 +582,20 @@ export function at1TimelineScene(g: SceneCtx): void {
     if (above) {
       // the note — bottom-anchored, capped at two rows, clear of the what
       ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-      ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
-      const nl = wrapText(ctx, E.note, cw - 52, LABEL_FLOOR, 400).slice(0, 2);
-      const noteTop = Math.max(cardY + 78 + wl.length * 38 + 34, cardY + chh - 44 - (nl.length - 1) * 36);
-      nl.forEach((ln: string, li: number) => ctx.fillText(ln, cx2 + 26, noteTop + li * 36));
+      // F-MG-4 round 2 (panel verdict — the note dropped its second row and
+      // clipped the border): the note now shrink-fits the remaining card
+      // height FIRST (floor 30) so the full copy wraps inside the plate,
+      // and the card grows 22px when the what+note need the room.
+      let noteSz = LABEL_FLOOR;
+      ctx.font = `400 ${noteSz}px ${FONT_UI}`;
+      let nl = wrapText(ctx, E.note, cw - 52, noteSz, 400);
+      while (noteTop(cardY, chh, wl, nl) + (nl.length - 1) * 36 > cardY + chh - 16 && noteSz > 30) {
+        noteSz -= 2;
+        ctx.font = `400 ${noteSz}px ${FONT_UI}`;
+        nl = wrapText(ctx, E.note, cw - 52, noteSz, 400);
+      }
+      const nt = Math.min(noteTop(cardY, chh, wl, nl), cardY + chh - 38 - (nl.length - 1) * 36); // F-MG-4: 38px guard — descenders clear the border
+      nl.forEach((ln: string, li: number) => ctx.fillText(ln, cx2 + 26, nt + li * 36));
     }
     ctx.restore();
     registerRect(`at1:ev${i}`, cx2, cardY, cw, chh);
@@ -553,7 +607,7 @@ export function at1TimelineScene(g: SceneCtx): void {
   // cross-out moment gets the film's impact grammar, on the same clock the
   // held shock take below fires on.
   {
-    const OVERTURN_AT = 13106;
+    const OVERTURN_AT = wAt('overturned') >= 0 ? wAt('overturned') : 13106; // F-ANI-1a: rides the spoken word
     if (t > OVERTURN_AT && t < OVERTURN_AT + 760) {
       const exOct = tlX0 + (tlX1 - tlX0) * events[1].x;
       impactRing(ctx, exOct, tlY, t, OVERTURN_AT, 200, 1.9, PALETTE.downVivid);
@@ -620,7 +674,7 @@ export function at1TimelineScene(g: SceneCtx): void {
   // the sentence's remainder (the market panel's ask: 'a held shock take
   // fires ON the overturn word as the ring fires'), decaying 800ms after.
   // Pure f(beat clock) — scrub-safe.
-  const OVERTURN_AT = 13106;
+  const OVERTURN_AT = wAt('overturned') >= 0 ? wAt('overturned') : 13106; // F-ANI-1a: rides the spoken word
   const shockTake = t < OVERTURN_AT
     ? 0
     : t < OVERTURN_AT + 320 ? clamp01((t - OVERTURN_AT) / 320)
@@ -708,7 +762,8 @@ export function controlChecklistScene(g: SceneCtx): void {
     const cy = H * 0.145 + row * (chh + H * 0.03);
     ctx.save();
     ctx.globalAlpha = cp;
-    ctx.translate(0, (1 - easeOutBack(cp)) * 44);
+    const ent = entranceOffset(cp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 44); // UP-E
+    ctx.translate(ent.dx, ent.dy);
     card(ctx, cx, cy, cw, chh, { r: 16, settle: { t, landT: 120 + i * 210 } });
     // the number medallion
     ctx.fillStyle = rgba(PALETTE.gold, 0.16);
@@ -813,9 +868,13 @@ export function controlChecklistScene(g: SceneCtx): void {
   // whole checklist; the per-card landing events stay the checkmarks' own
   // pops, which never collide.
   sideHost(g, W * 0.85, {
-    gesture: 'present', seed: 33, rig: 1.45, faceDir: 'left',
+    gesture: 'count2', seed: 33, rig: 1.45, faceDir: 'left', // UP-D
     datum: { x: 1440, y: 240, w: 24, h: 420, hand: 'point' },
     walk: true,
+    // F-CA-4 (r2 review — the 38s park): the fixed datum stays (the
+    // collision law owns it), but the host's head TRACKS the ticking card
+    // — the gaze walks rows 1→4 as the checklist stamps them.
+    headYawChase: [-1, -1, 0.4, 0.7, 1][Math.min(4, Math.max(0, g.sentenceIndex))] ?? 0,
   });
   declareHostContact('ctrl:0', 'ctrl:1', 'ctrl:2', 'ctrl:3',
     'card@182,157', 'card@854,157', 'card@182,429', 'card@854,429'); // RENDER-GATE: ids follow the compressed grid
@@ -836,16 +895,47 @@ export function exposureTriageScene(g: SceneCtx): void {
     { name: 'A SUCCESSION\nDISPUTE', icon: 'scales', tone: 'gold' },
   ];
   const rw = W * 0.165, gap = W * 0.022, x0 = W * 0.075, ry = H * 0.21, rh = H * 0.40;
+  // UP-C (r2 review — living data): each risk card activates on its OWN
+  // spoken subject (liability / loan / property / succession) — halo, lift
+  // and a seal pulse on the icon disc; the "?" row stays the resting state.
+  const spokenT = activeSentenceText(g.beat, g.sentenceIndex).toLowerCase(); // UP-C r3: window-proof
+  const focusOf = (i: number) => {
+    if (i === 0 && /liabilit/.test(spokenT)) return 1;
+    if (i === 1 && /loan/.test(spokenT)) return 1;
+    if (i === 2 && /propert/.test(spokenT)) return 1;
+    if (i === 3 && /succession|dispute/.test(spokenT)) return 1;
+    return 0;
+  };
   risks.forEach((R, i) => {
     const rp = clamp01((t - 240 - i * 340) / 700);
     if (rp <= 0) return;
     const rx = x0 + i * (rw + gap);
+    const foc = focusOf(i) ? clamp01((g.sentenceOnsetT + 160) / 320) : 0;
     ctx.save();
     ctx.globalAlpha = rp;
-    ctx.translate(0, (1 - easeOutBack(rp)) * 52);
+    const ent = entranceOffset(rp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 52); // UP-E
+    ctx.translate(ent.dx, ent.dy - foc * 12);
     card(ctx, rx, ry, rw, rh, { r: 18, settle: { t, landT: 240 + i * 340 } });
+    if (foc > 0) {
+      // UP-C (panel verdict round 2: the halo drew UNDER the opaque card —
+      // invisible): the activation now paints OVER the landed card — halo,
+      // the compliance register's underline sweep under the name, and the
+      // icon-disc seal ring. Readable at the feed.
+      glowBlob(ctx, rx + rw / 2, ry + 120, 170, R.tone === 'down' ? PALETTE.downVivid : PALETTE.goldDisplay, foc * 0.38);
+      const uw2 = (rw - 56) * easeOutCubic(clamp01((g.sentenceOnsetT - 140) / 460));
+      if (uw2 > 2) {
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.95);
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(rx + 28, ry + 214);
+        ctx.lineTo(rx + 28 + uw2, ry + 214);
+        ctx.stroke();
+      }
+    }
     // the icon disc
     const ix = rx + rw / 2, iy = ry + 86;
+    if (foc > 0) impactRing(ctx, ix, iy, g.sentenceOnsetT, 0, 56, 0.9, PALETTE.gold);
     ctx.fillStyle = rgba(PALETTE.gold, 0.14);
     ctx.beginPath();
     ctx.arc(ix, iy, 44, 0, Math.PI * 2);
@@ -941,14 +1031,24 @@ export function exposureTriageScene(g: SceneCtx): void {
   // complement instead of echoing.
   qChip(ctx, 'MATCH THE TOOL TO THE PROBLEM', W * 0.42, 684, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1400, t } }); // UPGRADE-C: y 640 plated 19px over cards 3/4 (they end at 658.8)
 
-  sideHost(g, W * 0.875, {
-    gesture: 'present', seed: 36, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.63, // S5: walked entrance
+  // U-G/F-RIG-4 (r2 review — break the c4-exposure anchor run): from
+  // sentence 3 the presenter hurries across to the right-hand pair —
+  // a mid-run BODY event (the report's stage-crossing) that re-anchors
+  // the figure at the far cards. The crossing station is keyed to the
+  // sentence clock; the walk-in runway (F-DIR-4) covers the transit pose.
+  sideHost(g, g.sentenceIndex >= 3 ? W * 0.90 : W * 0.875, {
+    gesture: 'think', seed: 36, rig: 1.40, faceDir: 'left', walk: g.sentenceIndex < 3, groundY: H * 0.63, // UP-D + U-G
     // U4: the four risk cards in narration order — the hand walks the
     // triage as the sentences name the exposures.
     // SWEEP: the station widens 0.855 → 0.875W so the hip band clears card
     // 4's plate at every certified camera state; the touched plates are
     // declared contacts.
     datumList: [0, 1, 2, 3].map((i) => ({ x: x0 + i * (rw + gap), y: ry, w: rw, h: rh, hand: 'point' as const })),
+    // U-G/F-RIG-4 (r2 review — break the c4-exposure anchor run): from
+    // sentence 3 the presenter HURRIES across to the right-hand pair —
+    // the rig's hurryWalk cadence keys the crossing (a body event mid-run
+    // that reads as urgency), and the figure re-anchors at the far pair.
+
   });
   declareHostContact('triage:0', 'triage:1', 'triage:2', 'triage:3',
     'card@144,227', 'card@503,227', 'card@862,227', 'card@1221,227');
@@ -975,6 +1075,11 @@ export function protectionLadderScene(g: SceneCtx): void {
   // left/narrows so the whole run + card end left of the presenter's
   // corridor at 0.865W.
   const sw = W * 0.13, x0 = W * 0.075, baseY = H * 0.66;
+  // UP-C (r2 review — the ladder that never climbs): the staircase prints
+  // whole in ~3.5s then freezes. Each step now ACTIVATES on its own spoken
+  // subject (identify / insure / separate / plan|succession): lift + halo +
+  // the step numeral pulse — the sequence ascends as the narrator walks it.
+  const spokenLad = activeSentenceText(g.beat, g.sentenceIndex).toLowerCase(); // UP-C r3: window-proof
   LADDER.forEach((L, i) => {
     const lp = clamp01((t - 260 - i * 480) / 760);
     if (lp <= 0) return;
@@ -982,12 +1087,34 @@ export function protectionLadderScene(g: SceneCtx): void {
     // review fix: the steps deepen (0.24H → 0.30H base, 0.075H → 0.068H
     // rise) — every step now holds its multi-line name AND its note inside
     // the bar at the label floor
-    const lh = H * 0.30 + i * H * 0.068;
+    const lh = H * 0.28 + i * H * 0.06;
     const ly = baseY - lh;
+    const climb = (
+      (i === 0 && /identif|liabilit/.test(spokenLad)) ||
+      (i === 1 && /insur/.test(spokenLad)) ||
+      (i === 2 && /separat/.test(spokenLad)) ||
+      (i === 3 && /plan|succession|ownership/.test(spokenLad))
+    ) ? clamp01((g.sentenceOnsetT + 160) / 320) : 0;
     ctx.save();
     ctx.globalAlpha = lp;
-    ctx.translate(0, (1 - easeOutBack(lp)) * 70);
+    const ent = entranceOffset(lp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 70); // UP-E
+    ctx.translate(ent.dx, ent.dy - climb * 10);
     card(ctx, lx, ly, sw, lh, { r: 14, settle: { t, landT: 260 + i * 480 } });
+    // UP-C (panel round 2 — same under-the-card bug): the climb activation
+    // paints OVER the landed slab: halo + underline sweep under the name.
+    if (climb > 0) {
+      glowBlob(ctx, lx + sw / 2, ly + 70, 160, L.tone === 'up' ? PALETTE.upVivid : PALETTE.goldDisplay, climb * 0.36);
+      const uw3 = (sw - 48) * easeOutCubic(clamp01((g.sentenceOnsetT - 140) / 460));
+      if (uw3 > 2) {
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.95);
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(lx + 24, ly + 96);
+        ctx.lineTo(lx + 24 + uw3, ly + 96);
+        ctx.stroke();
+      }
+    }
     // step number on the riser — S5 fix: Fraunces' '1' reads as a roman
     // 'I' beside 2/3/4; the numerals join the UI face (one numbering system)
     ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.85);
@@ -1031,7 +1158,7 @@ export function protectionLadderScene(g: SceneCtx): void {
   // copy amputated at 2 rows and '…DEFINED' never shipped): maxW 560 —
   // 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED' now fits 2 true rows
   // (plate 354-914, still 25px clear of step 4's 939 edge).
-  qChip(ctx, 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED', W * 0.33, 170, { tone: 'down', align: 'center', maxW: 560, land: { t0: 2500, t } });
+  qChip(ctx, 'NONE OF THEM BEFORE THE LEGAL PROBLEM IS DEFINED', W * 0.33, 204, { tone: 'down', align: 'center', maxW: 560, land: { t0: 2500, t } });
   }
 
   // the costs variant — one list card in the right corridor (the five
@@ -1395,7 +1522,8 @@ export function caseFileScene(g: SceneCtx): void {
   if (fp > 0) {
     ctx.save();
     ctx.globalAlpha = fp;
-    ctx.translate(0, (1 - easeOutBack(fp)) * 50);
+    const ent = entranceOffset(fp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 50); // UP-E
+    ctx.translate(ent.dx, ent.dy);
     // the folder shadow + body (cream folder, navy tab)
     ctx.fillStyle = rgba(PALETTE.shadow, 0.32);
     roundRect(ctx, fx - 6, fy + 12, fw, fh, 10);
@@ -1428,28 +1556,55 @@ export function caseFileScene(g: SceneCtx): void {
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.fillText('179 F.3d 1228 \u00b7 NINTH CIRCUIT \u00b7 1999', fx + 40, fy + 64);
     let factY = fy + 128;
-    facts.forEach(([line, tone], i) => {
+    // UP-A1 (R2 premium review — fact 3 plated the caption pill for ~24s,
+    // the guard's own fatal class): the fact stack now MEASURES FIRST and
+    // walks a size/leading/gap ladder until the last row clears the
+    // folder's own foot band (fy + fh - 96, the stamp's grazing zone) — no
+    // copy length can ever push a fact row into the pill again.
+    let fSize = LABEL_FLOOR + 2, fLead = 38, fGap = 36;
+    ctx.font = `400 ${fSize}px ${FONT_UI}`;
+    let rows = facts.map(([line]) => wrapText(ctx, String(line).toUpperCase(), fw - 180, fSize, 400));
+    const stackH = (rws: string[][]) => rws.reduce((a: number, r: string[]) => a + r.length * fLead + fGap, 0);
+    while (stackH(rows) > fh - 128 - 96 && fSize > 30) {
+      fSize -= 2; fLead = Math.max(30, fLead - 2); fGap = Math.max(20, fGap - 4);
+      ctx.font = `400 ${fSize}px ${FONT_UI}`;
+      rows = facts.map(([line]) => wrapText(ctx, String(line).toUpperCase(), fw - 180, fSize, 400));
+    }
+    rows.forEach((fl: string[], i: number) => {
       const lp = clamp01((t - 900 - i * 420) / 560); // U8: 620 -> 420 stagger
-      if (lp <= 0) { factY += 74; return; }
+      if (lp <= 0) { factY += fl.length * fLead + fGap; return; }
       ctx.globalAlpha = fp * lp;
       // the fact marker
-      ctx.fillStyle = tone === 'up' ? PALETTE.up : tone === 'gold' ? PALETTE.gold : PALETTE.down;
-      // B7 FIX (market review — the stamp plated bullet 2): the facts wrap
-      // to a narrower measure (fw-180) so the verdict stamp's plate (which
-      // the camera bound keeps inside the frame) never prints over the
-      // fact rows — the two reading systems own separate columns.
-      const fl = wrapText(ctx, String(line).toUpperCase(), fw - 180, LABEL_FLOOR + 2, 400);
-      const markY = factY + (fl.length - 1) * 19;
+      ctx.fillStyle = facts[i][1] === 'up' ? PALETTE.up : facts[i][1] === 'gold' ? PALETTE.gold : PALETTE.down;
+      const markY = factY + (fl.length - 1) * (fLead / 2);
       ctx.beginPath();
       ctx.arc(fx + 54, markY, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#26324B';
-      ctx.font = `400 ${LABEL_FLOOR + 2}px ${FONT_UI}`;
+      ctx.font = `400 ${fSize}px ${FONT_UI}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      fl.forEach((ln: string, li: number) => ctx.fillText(ln, fx + 78, factY + li * 38));
-      registerText(`case:fact${i}`, fx + 40, factY - 22, fw - 80, fl.length * 38 + 8);
-      factY += fl.length * 38 + 36;
+      // UP-C (r2 review — the fact walk): each fact row lifts + glows on
+      // ITS OWN spoken subject (trust / repatriation / settlors / circuit)
+      // while the active row's marker pulses — the file reads as it is
+      // narrated, the report's fact-walk pattern.
+      const spokenF = activeSentenceText(g.beat, g.sentenceIndex).toLowerCase(); // UP-C r3: window-proof
+      const factFoc = (
+        (i === 0 && /created|before/.test(spokenF)) ||
+        (i === 1 && /repatriation|ordered/.test(spokenF)) ||
+        (i === 2 && /impossible|settlor/.test(spokenF)) ||
+        (i === 3 && /ninth|affirmed|civil/.test(spokenF))
+      ) ? clamp01((g.sentenceOnsetT + 160) / 320) : 0;
+      fl.forEach((ln: string, li: number) => ctx.fillText(ln, fx + 78, factY + li * fLead - factFoc * 6));
+      if (factFoc > 0) {
+        glowBlob(ctx, fx + 54, factY + (fl.length - 1) * fLead / 2, 70, PALETTE.goldDisplay, factFoc * 0.22);
+        ctx.fillStyle = facts[i][1] === 'up' ? PALETTE.up : facts[i][1] === 'gold' ? PALETTE.gold : PALETTE.down;
+        ctx.beginPath();
+        ctx.arc(fx + 54, factY + (fl.length - 1) * fLead / 2, 6 + 3 * factFoc, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      registerText(`case:fact${i}`, fx + 40, factY - 22, fw - 80, fl.length * fLead + 8);
+      factY += fl.length * fLead + fGap;
     });
     ctx.restore();
     registerRect('case:folder', fx, fy - 26, fw, fh + 26);
@@ -1579,7 +1734,8 @@ export function counselQuestionsScene(g: SceneCtx): void {
     const ly = lyBase, lh = H * 0.44;
     ctx.save();
     ctx.globalAlpha = lp;
-    ctx.translate(0, (1 - easeOutBack(lp)) * 56);
+    const ent = entranceOffset(lp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 56); // UP-E
+    ctx.translate(ent.dx, ent.dy);
     // cream letter
     ctx.fillStyle = rgba(PALETTE.shadow, 0.3);
     roundRect(ctx, lx - 5, ly + 10, L.w, lh, 8);
@@ -1699,6 +1855,19 @@ export function counselQuestionsScene(g: SceneCtx): void {
       }
     }
     ctx.restore();
+    // UP-C (r2 review — living data): the letter the narrator describes
+    // lifts + halos on its own sentence ('protect against' vs 'will not').
+    const spokenL = activeSentenceText(g.beat, g.sentenceIndex).toLowerCase(); // UP-C r3: window-proof
+    const letterFoc = (
+      (i === 0 && /protect|intended/.test(spokenL)) ||
+      (i === 1 && /will not|more valuable/.test(spokenL))
+    ) ? clamp01((g.sentenceOnsetT + 160) / 320) : 0;
+    if (letterFoc > 0) {
+      ctx.save();
+      ctx.globalAlpha = letterFoc;
+      glowBlob(ctx, lx + L.w / 2, ly + lh / 2, L.w * 0.62, PALETTE.goldDisplay, 0.16);
+      ctx.restore();
+    }
     registerRect(`counsel:letter${i}`, lx, ly, L.w, lh);
   });
 
@@ -1738,8 +1907,8 @@ export function counselQuestionsScene(g: SceneCtx): void {
     }
   }
 
-  sideHost(g, W * 0.885, {
-    gesture: 'present', seed: 48, rig: 1.45, faceDir: 'left',
+  sideHost(g, W * 0.878, {
+    gesture: 'count3', seed: 48, rig: 1.38, faceDir: 'left', // UP-D
     // C4.5 FIX (the old datum spanned BOTH letters — the presenter's
     // fingertip landed ON card B's border and z-fought it): the hand walks
     // the two letters in narration order, touching each one's near edge on

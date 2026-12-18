@@ -111,10 +111,14 @@ function particle(
   // band: 0 near · 1 mid · 2 far — the bokeh's depth grammar
   const band = i % 3;
   const depth = band === 0 ? 0.95 : band === 1 ? 0.6 : 0.3;
-  // particles ignore the camera's zoom, slide against it at (1-BG_PARALLAX)
-  // — the same counter-drift the bokeh field uses
-  const camX = camState.dx * 0.55 * depth;
-  const camY = camState.dy * 0.55 * depth;
+  // particles slide against it at (1-BG_PARALLAX) — the same counter-drift
+  // the bokeh field uses. F-BG-4 (r2 review): the NEAR band's slide and mass
+  // now AMPLIFY with the camera's zoom (the bokeh law) — the depth stack
+  // reads deepest exactly when the camera moves most, instead of
+  // flattening there.
+  const nearBoost = band === 0 ? Math.max(1, camState.scale) : 1;
+  const camX = camState.dx * 0.55 * depth * nearBoost;
+  const camY = camState.dy * 0.55 * depth * nearBoost;
   const h1 = hash01(i * 3.7 + seed);
   const h2 = hash01(i * 7.1 + seed * 5);
   const h3 = hash01(i * 11.3 + seed * 9);
@@ -219,8 +223,13 @@ export function drawParticles(
     if (!p || p.alpha < 0.01) continue;
     ctx.globalAlpha = p.alpha;
     ctx.fillStyle = p.color;
+    // F-BG-4: near-band radii carry an extra zoom term (0.45 of the
+    // camera's over-1.0 scale) — the near dust visibly GROWS through a
+    // push while the far bands ride the plain scale.
+    const band = i % 3;
+    const rScale = camState.scale * (band === 0 ? 1 + (camState.scale - 1) * 0.45 : 1);
     ctx.beginPath();
-    ctx.arc(p.x, p.y, p.r * camState.scale, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.r * rScale, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();

@@ -244,74 +244,7 @@ export function bokehField(
 }
 
 // ── AUDIT-3 / §3.5 (report Phase 3.5 — DEPTH PAYOFF): FOREGROUND BOKEH ───────
-/**
- * Two or three LARGE defocused discs drifting IN FRONT of the scene — the
- * Kurzgesagt depth-stack move the report describes: "a foreground leaf
- * passes over the subject". The background bokehField is a ring field
- * behind the content; this is its foreground partner — filled (defocused
- * = no hard edges), very low alpha (0.05–0.09 — atmosphere, never a
- * screen), large (60–110px), riding 1.35× the camera motion so the
- * foreground plane separates on every push and truck. Called by the
- * director AFTER the scene drawer and BEFORE the captions, so it passes
- * over the world but never over the reading surfaces. Pure function of
- * (t, camState) — scrub-determinism preserved.
- */
-export function fgBokeh(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  t: number,
-  opts: { seed?: number; count?: number } = {}
-): void {
-  // 100-JUDGE AUDIT (Part 11.2 + 12.2 — MULTI-LAYER DEPTH-OF-FIELD).
-  // Three foreground discs over a 20-minute video is too few. Premium
-  // composition uses 8-12 foreground elements at varied depths, speeds
-  // and sizes. PREMIUM UPGRADE FIX 6 (100-judge critique §5.2): 10 → 18
-  // foreground discs so the lens-artifact field reads as a foreground plane.
-  // Each disc gets a varied depth (0.75-1.25), varied speed coupling, and a
-  // soft radial gradient fill (defocus, not hard stencil). The blur filter
-  // is applied via offscreen canvas in the director's depth stack (see
-  // drawFrame); here we just draw more varied discs.
-  const { seed = 5, count = 18 } = opts;
-  // 1.35× camera: foreground objects move MORE than the midground stage —
-  // the differential the parallax planes were missing on the near side.
-  const camX = camState.dx * 1.35;
-  const camY = camState.dy * 1.35;
-  for (let i = 0; i < count; i++) {
-    const depth = 0.75 + hash01(i * 3.1 + seed) * 0.5;
-    const r = (62 + hash01(i * 7.7 + seed * 3) * 48) * depth * camState.scale;
-    // slow diagonal drift + camera coupling; wraps at the frame edge
-    const bx = (hash01(i * 5.9 + seed) * (W + 240) + Math.sin(t / 6400 + i * 2.1) * 34 - camX * depth + W + 240) % (W + 240) - 120;
-    const by = (hash01(i * 11.3 + seed * 2) * (H + 240) + Math.cos(t / 7100 + i * 1.7) * 26 - camY * depth + H + 240) % (H + 240) - 120;
-    // BLUEPRINT Phase 4 (report Table 5 — "foreground bokeh: invisible
-  // after transcode, no foreground plane felt"): the register rises
-  // 0.05-0.09 -> 0.075-0.13 — the near lens plane finally READS on the
-  // sparse host/walk frames (the feed panel's two weakest cells), while
-  // staying under the captions and off the reading surfaces.
-  const a = 0.075 + hash01(i * 13.7 + seed) * 0.055;
-    const isGold = hash01(i * 4.3 + seed * 5) < 0.3;
-    const g = ctx.createRadialGradient(bx, by, r * 0.25, bx, by, r);
-    if (isGold) {
-      g.addColorStop(0, rgba(PALETTE.gold, a * 0.9));
-      g.addColorStop(1, rgba(PALETTE.gold, 0));
-    } else {
-      g.addColorStop(0, rgba('#7FB8AC', a));
-      g.addColorStop(1, rgba('#7FB8AC', 0));
-    }
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(bx, by, r, 0, Math.PI * 2);
-    ctx.fill();
-    // the defocused edge — one soft ring, no hard stroke (defocus has no
-    // hard edges; that is what makes it read as LENS, not drawing)
-    ctx.strokeStyle = isGold ? rgba(PALETTE.gold, a * 0.55) : rgba('#7FB8AC', a * 0.55);
-    ctx.lineWidth = Math.max(2, r * 0.10);
-    ctx.beginPath();
-    ctx.arc(bx, by, r * 0.92, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-}
-
+// F-BG-2 (r2 review — dead atmosphere code removed): the foreground lens\n// plane (fgBokeh) was cut by B19 with a recorded panel verdict ('soap\n// bubbles over data'); the r2 audit flagged the leftover dead function.\n// Removed rather than rewired — re-adding would regress that verdict.\n
 // ── Soft light rays from top corner ─────────────────────────────────────────
 export function lightRays(
   ctx: CanvasRenderingContext2D,
@@ -1171,6 +1104,36 @@ export function slideUp(t: number, dur = 620, dist = 46): { dy: number; a: numbe
   const coil = t < ANT ? Math.sin((t / ANT) * Math.PI) * 8 : 0;
   const p = clamp01(t / (dur + ANT));
   return { dy: (1 - e) * dist + coil, a: Math.min(1, p * 2.4) };
+}
+
+/**
+ * UP-E (r2 review F-DIR-1/3 — entrance personality): ~20 of 23 data scenes
+ * entered on the same choreography (fade + vertical rise, easeOutBack). This
+ * helper returns an entrance OFFSET from a 5-curve family chosen by a
+ * deterministic seed (sceneKey hash) — coil (the certified original), slide,
+ * drop, wind-back, diagonal. Translate-only by design: no scale is applied,
+ * so guard-registered layouts and collision bands are untouched; only the
+ * approach trajectory varies. Same settle spine, different roads.
+ * Scrub-safe: pure function of (p, seed).
+ */
+export function entranceOffset(
+  p: number,
+  seed: number,
+  basePx = 46
+): { dx: number; dy: number } {
+  const kinds = ['coil', 'slide', 'drop', 'wind', 'diag'];
+  // hashStr returns a 0..1 float — floor to a kind index (a float index
+  // silently selected 'coil' for EVERY scene: the panel caught one verb).
+  const k = kinds[Math.floor(Math.abs(seed) * kinds.length) % kinds.length];
+  const back = 1 - easeOutBack(p); // the certified settle spine
+  if (k === 'slide') return { dx: -(1 - easeOutCubic(p)) * basePx * 1.6, dy: back * basePx * 0.35 };
+  if (k === 'drop') return { dx: 0, dy: -(1 - easeOutCubic(p)) * basePx * 1.25 };
+  if (k === 'wind') {
+    const w = p < 0.24 ? (0.24 - p) * -basePx * 1.8 : 0;
+    return { dx: w, dy: (1 - easeOutCubic(p)) * basePx * 0.8 };
+  }
+  if (k === 'diag') return { dx: (1 - easeOutCubic(p)) * basePx * 1.1, dy: back * basePx };
+  return { dx: 0, dy: back * basePx }; // coil — the certified original
 }
 
 export function popIn(t: number, dur = 560): { s: number; a: number } {

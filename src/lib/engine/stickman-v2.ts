@@ -733,7 +733,7 @@ export function limb2(
   // presenting pose actually carries) show the elbow/knee hinge, and the
   // disc radius rises 0.33 → 0.42×wJ so the joint reads as anatomy, not as
   // a bump the eye must find.
-  if (rawBend > 0.45) {
+  if (rawBend > 0.2) { // F-RIG-3 (r2 review): 0.45 -> 0.2 — gentle bends show the hinge too
     ctx.fillStyle = col;
     ctx.beginPath();
     // U1 FIX: the knuckle disc drops 0.42 -> 0.30 of joint width - a
@@ -2087,7 +2087,22 @@ export function drawStickmanV2(
     // solved hands no longer stack in the same frame corner as a doubled
     // ghost. The idle both-hands language is untouched.
     const nearEngaged = !!r.contact || pose.rHand === 'point' || pose.rHand === 'palm';
-    if (!nearEngaged) handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip); // PHASE-1: the far hand runs the same mitten glyph — one hand language at every scale
+    if (!nearEngaged) {
+      // F-RIG-1 (r2 review — glyph cross-fade): during a pose blend the
+      // outgoing + incoming glyphs draw as alpha-paired ghosts — no snap.
+      const lB = (pose as unknown as { lHandBlend?: string; lHandBlendAmt?: number }).lHandBlend;
+      if (lB) {
+        const amt = (pose as unknown as { lHandBlendAmt?: number }).lHandBlendAmt ?? 0;
+        ctx.save(); ctx.globalAlpha *= amt;
+        handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, lB as HandMode, grip);
+        ctx.restore();
+        ctx.save(); ctx.globalAlpha *= 1 - amt;
+        handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip);
+        ctx.restore();
+      } else {
+        handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip); // PHASE-1: the far hand runs the same mitten glyph — one hand language at every scale
+      }
+    }
     // AUDIT-2 / 0.1: the far shoe steps with its limb (farInk) — depth,
     // not a second colour system.
     shoeWedge(farFoot, farInk, pose.lToe ?? 0);
@@ -2286,10 +2301,17 @@ export function drawStickmanV2(
     // ~15% (22.4 → 25.8) — the jacket's shoulder trapezoid. The silhouette
     // reads triangular-masculine (shoulders > chest > waist) instead of a
     // tube; the vision panel's "gymnast singlet" verdict dies here.
-    const rX = (h: number, w: number) => tdx * h + tnx * w;
-    const rY = (h: number, w: number) => ty0 + tdy * h + tny * w;
-    const lX = (h: number, w: number) => tdx * h - tnx * w;
-    const lY = (h: number, w: number) => ty0 + tdy * h - tny * w;
+    // F-RIG-2 (r2 review — the rigid torso): the chest now COUNTER-ROTATES
+    // away from the reaching near arm — the upper body twists a few degrees
+    // opposite the gesture (width asymmetry on the chest/shoulder keys,
+    // head anchor untouched). The torso reads as answering the arm instead
+    // of being a board the arms hang from.
+    const armDir = Math.sin((pose.rAU ?? 0) * D2R); // + = the near arm reaches screen-right
+    const chestTwist = Math.max(-1, Math.min(1, armDir)) * 0.09;
+    const rX = (h: number, w: number) => tdx * h + tnx * w * (1 + (h >= 0.7 ? chestTwist : 0));
+    const rY = (h: number, w: number) => ty0 + tdy * h + tny * w * (1 + (h >= 0.7 ? chestTwist : 0));
+    const lX = (h: number, w: number) => tdx * h - tnx * w * (1 - (h >= 0.7 ? chestTwist : 0));
+    const lY = (h: number, w: number) => ty0 + tdy * h - tny * w * (1 - (h >= 0.7 ? chestTwist : 0));
     // 100-JUDGE PANEL / Phase 1 item 1 — THE CHOSEN-ONE COLOR (report
     // §6 Phase 1): "commit the host to a single silhouette color — the
     // film already owns gold; a goldDeep body mass with ink joints reads
@@ -3075,7 +3097,21 @@ export function drawStickmanV2(
   // not a tapered limb tip.
   // U1 FIX: the palm unit clamps to 0.42x the head diameter at any rig -
   // the contact enlargement (19) can never out-grow the head it sits on.
-  handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.min(r.contact ? 19 : 16, 0.42 * 50), ink, scale, pose.rHand, grip); // P1-2 r3: rig scale picks the glyph tier; Phase 1: hands stay ink
+  {
+    // F-RIG-1: the near hand cross-fades its glyph pair like the far hand.
+    const rB = (pose as unknown as { rHandBlend?: string; rHandBlendAmt?: number }).rHandBlend;
+    if (rB) {
+      const amt = (pose as unknown as { rHandBlendAmt?: number }).rHandBlendAmt ?? 0;
+      ctx.save(); ctx.globalAlpha *= amt;
+      handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.min(r.contact ? 19 : 16, 0.42 * 50), ink, scale, rB as HandMode, grip);
+      ctx.restore();
+      ctx.save(); ctx.globalAlpha *= 1 - amt;
+      handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.min(r.contact ? 19 : 16, 0.42 * 50), ink, scale, pose.rHand, grip);
+      ctx.restore();
+    } else {
+      handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.min(r.contact ? 19 : 16, 0.42 * 50), ink, scale, pose.rHand, grip); // P1-2 r3: rig scale picks the glyph tier; Phase 1: hands stay ink
+    }
+  }
   // 100-JUDGE PANEL / Phase 1 item 4 — CAST BY SILHOUETTE (report §6
   // Phase 1): "the count host gets rolled sleeves." When the near hand
   // runs a count glyph, the sleeve's cuff ROLLS — a bright ivory band at

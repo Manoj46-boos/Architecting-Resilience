@@ -102,7 +102,11 @@ export const THUMB_VARIANTS: ThumbVariant[] = [
   // three layouts rotate C/D/B/B/D/C so Test & Compare races three REAL
   // compositions instead of two. CTR law: ≤3-4 words per line, one number,
   // one face.
-  { punch: ['OWNED', '≠ ACCESSIBLE'],       sub: "\u2026and can\u2019t touch it.",        badge: { big: '2 in 3', label: 'feel exposed' } },     // C
+  // UP-H (r2 review — the thumbnail earns the click): variant 0 quantifies
+  // the stake — the gap between owned and accessible carries its own
+  // numbers ('$4.2M owned. $140K accessible.' — the report's exact
+  // prescription: the gap IS the thumbnail).
+  { punch: ['OWNED', '≠ ACCESSIBLE'],       sub: '$4.2M owned. $140K accessible.',        badge: { big: '2 in 3', label: 'feel exposed' } },     // C
   { punch: ['LOCKED OUT.'],                 sub: "\u2026but can\u2019t get it.",          badge: { big: '30 DAYS', label: 'custodian out' } },   // D
   { punch: ['TEST THE', 'STRUCTURE.'],      sub: "one fails \u2014 all four wobble.",      badge: { big: '4',       label: 'layers' } },           // B
   { punch: ['ONE MISSING', 'SIGNATURE.'],   sub: "the loan outgrew the collateral.",        badge: { big: '42.9%',  label: 'LTV' } },              // B

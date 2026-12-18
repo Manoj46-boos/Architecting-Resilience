@@ -5,7 +5,7 @@
 
 import { clamp01, easeInOutSine, easeOutBack, easeOutCubic, easeOutQuad } from './easing';
 import { PALETTE, TONE, card, rgba, roundRect, setFont, paintBg, scenePlate, glowBlob, FONT_DISPLAY, FONT_UI, CAPTION_ZONE_TOP, LABEL_FLOOR } from './theme';
-import { bokehField, lightRays, softBloom, sparkles, drawK3D, drawK, kMotifs, floatCoins, impactRing, microShake, camState, strikeScale } from './effects';
+import { bokehField, lightRays, softBloom, sparkles, drawK3D, drawK, kMotifs, floatCoins, impactRing, microShake, camState, strikeScale, sentenceAccent } from './effects';
 import { SceneCtx, declareOnScreenHeadline } from './scene-context';
 import { reactionAt } from './scene-context';
 import { Stickman, POSES, blendPose, take } from './stickman';
@@ -431,9 +431,14 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = on ? PALETTE.goldDisplay : rgba(PALETTE.gold, 0.55);
-      ctx.fillText(String(i + 1).padStart(2, '0'), cx + 26, y0 + chipH / 2 + 1);
+      // UP-A5 (r7 review — the numeral and name shared a fixed 52px slot;
+      // at the phone gate every tab read jammed "02CUSTODY"). The name is
+      // measured off the numeral's own advance + a real 18px track gap.
+      const num = String(i + 1).padStart(2, '0');
+      ctx.fillText(num, cx + 26, y0 + chipH / 2 + 1);
+      const numW = ctx.measureText(num).width;
       ctx.fillStyle = on ? PALETTE.ink : rgba(PALETTE.inkSoft, 0.9);
-      ctx.fillText(nm, cx + 78, y0 + chipH / 2 + 1);
+      ctx.fillText(nm, cx + 26 + numW + 18, y0 + chipH / 2 + 1);
       ctx.restore();
     });
   }
@@ -1103,6 +1108,13 @@ export function quoteCardScene(g: SceneCtx): void {
   bg(g, 0.72, false); // P2-3: typography-forward beat — PHASE-0: furniture OFF
   const soft = !!s.soft;
   const lines = (s.lines as string[]) || [];
+  // F-DIR-5b (r2 review — the 466s dead window on c3-question): the quote
+  // beat had NO content event after 0.7s for its whole 15s window. The
+  // quote block now underline-walks on each sentence's own clock (the
+  // film's sentenceAccent 'walk' grammar) — a reading event per sentence,
+  // closing the retention gap the lint caught at 466.1-468.7s.
+  const quoteRect = { x: 396, y: H * 0.30, w: 980, h: 80 };
+  sentenceAccent(ctx, g.sentenceOnsetT, quoteRect, 'walk');
   // PHASE-0 VISUAL AUDIT (Fix 1 — CAPTION NO LONGER REPEATS THE STATEMENT):
   // the karaoke pill used to print the same words the serif block had just
   // slammed ("Out of five hundred." under "OUT OF FIVE HUNDRED.") — the
@@ -2144,10 +2156,14 @@ export function endScreenScene(g: SceneCtx): void {
   // right). The designed contact exemption goes with it: there is no
   // designed touch on this beat any more, so the render-time contact assert
   // guards the whole frame again.
+  // UP-D (r2 review — the dead 'wave' pose): the end screen's host WAVES —
+  // the goodbye the report asked for, blended into the presenting cycle.
+  const waveP = Math.sin(t / 900) > 0.25 ? POSES.wave : POSES.present;
   const pose = {
-    ...POSES.present,
-    rAU: POSES.present.rAU + Math.sin(t / 900) * 4,
+    ...(Math.sin(t / 900) > 0.25 ? POSES.wave : POSES.present),
+    rAU: (Math.sin(t / 900) > 0.25 ? POSES.wave.rAU : POSES.present.rAU) + Math.sin(t / 900) * 4,
   };
+  void waveP;
   // v9 (report D-02): H*0.70 → H*0.675 — the guard caught this centered
   // figure's shadow grazing the 2-row pill envelope by 16px at the widest
   // captions; a touch more headroom settles it.

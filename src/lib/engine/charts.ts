@@ -1028,7 +1028,7 @@ export function lineChart(ctx: CanvasRenderingContext2D, opts: LineChartOpts): v
       // the connector — retargeted to the FINAL pill edge (§7-D5); it fades
       // WITH the plate under the two-pill rule (rule b)
       ctx.strokeStyle = rgba(tone, 0.75);
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3; // F-ART-2: rule band (was 2.5)
       ctx.setLineDash([4, 5]);
       {
         const pillL = lx2 - tw / 2 - 16;
@@ -1466,7 +1466,13 @@ export function dotGrid(
     // B10 FIX: the gold highlights widen to 2.2x (the report's number) —
     // ~4.8x the area of the committed field dots; the count owns the frame.
     const hiScale = 2.2;
-    const pulse = isHi ? 1 + 0.18 * Math.sin(t / 300 + idx * 1.7) : 1;
+    // F-MG-5b (r2 review — the forever pulse): the highlights blinked on a
+    // sin clock forever — the exact "screensaver" class the B25 fix killed
+    // for endpoint dots. Three decaying pulses over ~1.2s after landing,
+    // then the highlight sits at its committed size (counted, not blinking).
+    const pulse = isHi
+      ? 1 + 0.18 * Math.exp(-Math.max(0, t - 1400) / 500) * Math.sin(Math.max(0, t - 1400) / 190)
+      : 1;
     // FIX 3 (density payloads): 0.62 -> 0.8 — the wall of dots must READ
     // as mass at the 320px feed (the 0.62 register measured 2.2% info — the
     // phone gate read the field as gray mush). The gold highlight dots stay.
