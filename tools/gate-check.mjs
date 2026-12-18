@@ -86,8 +86,15 @@ SCRIPT.forEach((ch, ci) => {
   ch.beats.forEach((b, bi) => {
     splitSentences(b.vo).forEach((text, si) => {
       let words, durMs;
-      const side = path.join(VOICE_DIR, `${ci}-${bi}-${si}.json`);
-      if (fs.existsSync(side)) {
+      // F-QA-2 (r2 review — stale-cache key mismatch): the voice cache is
+      // keyed by FULL-FILM chapter indices; on the CUT the same ci-bi-si
+      // numbers address DIFFERENT sentences, so the sidecar rescale poisoned
+      // the timeline's sentence onsets and the retention law failed on 20
+      // phantom windows. Sidecars only apply when judging the full film —
+      // the cut uses the certified estimator (exactly what renders it).
+      const fullFilmGate = !!process.env.FULL_FILM;
+      const side = fullFilmGate ? path.join(VOICE_DIR, `${ci}-${bi}-${si}.json`) : '';
+      if (fullFilmGate && fs.existsSync(side)) {
         try {
           const j = JSON.parse(fs.readFileSync(side, 'utf8'));
           if (j && Array.isArray(j.words) && j.words.length && j.durationMs > 0) {
