@@ -875,10 +875,10 @@ export function handGlyph(
   // hand tier lowers 1.4 → 1.2 and the pinch tier 2.0 → 1.4, so the
   // point/open/pinch glyphs fire on every staging where the hand is more
   // than a few pixels — not only on the hero close-ups.
-  if (!mode && rigScale >= 1.0) { // U3 (market review Table 5): the open-hand tier lowers 1.2 -> 1.0 — hands that act at every scale
+  if (!mode && rigScale >= 0.85) { // U3b (review upgrade): the open-hand tier lowers 1.0 -> 0.85 — side-host stagings get fingered hands, not mittens
     mode = 'open';
   }
-  if (mode === 'count1' && rigScale >= 1.0) { // U3: the pinch tier lowers 1.4 -> 1.0
+  if (mode === 'count1' && rigScale >= 0.85) { // U3b: the pinch tier follows 1.0 -> 0.85
     mode = 'pinch';
   }
   if (mode === 'fist' || mode === 'count1' || mode === 'count2' || mode === 'count3') {
@@ -989,7 +989,7 @@ export function handGlyph(
     ctx.rotate(a);
     ctx.beginPath();
     roundRect(ctx, -s * 0.62, -s * 0.44, s * 0.84, s * 0.9, s * 0.4);
-    if (rigScale >= 1.25) {
+    if (rigScale >= 0.85) { // U3b (review upgrade): the folded-finger bars fire from 0.85 — the presenting hand reads as a hand at side stagings, not a boxing glove
       for (const fy of [-0.33, -0.15, 0.03]) {
         rrSub(ctx, s * 0.02, fy * s, s * 0.44, s * 0.13, s * 0.055);
       }
@@ -1065,13 +1065,28 @@ export function handGlyph(
     // stays an open palm, just with fingers that survive the rig.
     const fingerN = rigScale < 1.6 ? 3 : 4;
     for (let f = 0; f < fingerN; f++) {
-      const off = (f - (fingerN - 1) / 2) * 0.20 * grip;
+      // UP-S2 completion (upgrade pack — the staged next step): the finger
+      // width floors lift to the pack's exact numbers (w0 = max(hs·0.24,
+      // 6.5) / w1 = max(hs·0.16, 4.5)). The pack's A/B gate ("re-run the
+      // A/B before shipping — so three fingers carry real gaps at s≈24")
+      // convicted its own 0.26 fan: ~2.1px tip gaps antialias into slits at
+      // 1080p (measured: 0 rows with two ≥2px gaps). The fan widens to
+      // ±0.34 — the REPORT's own prescribed finger splay (the count glyph
+      // L927: "the drawn-character grip the report prescribes") — so at
+      // s≈24 the three fingers carry measured 4px gaps. One finger grammar
+      // at every scale, the report's own number.
+      const off = (f - (fingerN - 1) / 2) * 0.34 * grip;
       const ffa = fa + off;
       const bx = x + Math.sin(fa) * hs * 0.48 + pxn * off * hs * 1.1;
       const by = y + Math.cos(fa) * hs * 0.48 + pyn * off * hs * 1.1;
       const ex = x + Math.sin(ffa) * hs * 1.10, ey = y + Math.cos(ffa) * hs * 1.10;
       const px2 = Math.sin(ffa + Math.PI / 2), py2 = Math.cos(ffa + Math.PI / 2);
-      const w0 = Math.min(7, Math.max(hs * 0.19, 5)), w1 = Math.min(4.5, Math.max(hs * 0.13, 3.2)), dx2 = Math.sin(ffa), dy2 = Math.cos(ffa);
+      // UP-S2 completion (upgrade pack): the finger width floors lift to
+      // w0 = max(hs·0.24, 6.5) / w1 = max(hs·0.16, 4.5) — the report's own
+      // numbers. At s≈24 the fingers are 6.5px against a 24px palm and the
+      // gaps between them survive the feed; the old min(7,…) cap is retired
+      // by the formula itself (hero rigs get proportionate fingers too).
+      const w0 = Math.max(hs * 0.24, 6.5), w1 = Math.max(hs * 0.16, 4.5), dx2 = Math.sin(ffa), dy2 = Math.cos(ffa);
       ctx.moveTo(bx - px2 * w0, by - py2 * w0);
       ctx.lineTo(ex - px2 * w1, ey - py2 * w1);
       ctx.quadraticCurveTo(ex + dx2 * w1 * 0.9, ey + dy2 * w1 * 0.9, ex + px2 * w1, ey + py2 * w1);
@@ -1535,6 +1550,10 @@ export function drawStickmanV2(
      *  clutter — silhouette-first, readable at 20px. A/B'd at 320px on
      *  the shock close-up; the panel's winner ships as the default. */
     headStyle?: 'classic' | 'thin' | 'becker';
+    /** UP-S1 (review upgrade — THE SIGNATURE CAP): the Architect's gold flat
+     * cap, the channel's one owned silhouette marker. Default ON for the
+     * host; pass false to draw the bare crest (A/B tests, flashbacks). */
+    signatureCap?: boolean;
     /** AUDIT-ROUND-2 (fix 19 — Z-ORDER + CONTACT, the split draw): when
      *  'far', ONLY the ground shadow + far limbs draw (behind an object
      *  the caller will interpose); when 'rest', everything from the near
@@ -3602,6 +3621,56 @@ export function drawStickmanV2(
     ctx.quadraticCurveTo(-10 * cr, -33 * cr, -13 * cr, -26 * cr);
     ctx.closePath();
     ctx.fill();
+  }
+  // UP-S1 (REVIEW UPGRADE — THE SIGNATURE CAP, the one-nameable-marker law):
+  // the panel verdict was "if you blacked this out, nothing says Architect".
+  // The host now wears the ARCHITECT'S GOLD FLAT CAP on the crown: a champagne
+  // dome with a navy band seam and a forward brim bar toward the look
+  // direction. It follows the worker-cap geometry (clip to the egg, ride the
+  // yaw/nod stack) but in the film's OWN gold register so the silhouette
+  // reads in under a second at 320px — the channel's one owned marker, like
+  // the rival channels' hair/tie identifiers. Opt out with signatureCap:false.
+  if (!worker && !prof && r.signatureCap !== false) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 35, 42, 0, 0, Math.PI * 2);
+    ctx.clip();
+    // the dome — champagne, FLATTENED on top (U-S1 iter-2: the round dome
+    // read as a hair patch; a flat crown plane reads as a cap)
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.beginPath();
+    ctx.moveTo(-34, -30);
+    ctx.lineTo(34, -30);
+    ctx.quadraticCurveTo(30, -46, 0, -47);
+    ctx.quadraticCurveTo(-30, -46, -34, -30);
+    ctx.closePath();
+    ctx.fill();
+    // the band seam — a navy arc at the dome's lower edge + a crown ridge
+    ctx.strokeStyle = rgba(PALETTE.bgTop, 0.92);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-34, -30);
+    ctx.lineTo(34, -30);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(PALETTE.goldDeep, 0.9);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-24, -40);
+    ctx.quadraticCurveTo(0, -47, 24, -40);
+    ctx.stroke();
+    ctx.restore();
+    // the brim — a LONG flat bar jutting toward the look direction (U-S1
+    // iter-2: 26 -> 34 wide so it breaks the egg's oval unmistakably)
+    const brimDir = (r.look ?? 0) >= 0 ? 1 : -1;
+    ctx.save();
+    ctx.translate(32 * brimDir, -31);
+    ctx.fillStyle = PALETTE.goldDisplay;
+    ctx.strokeStyle = rgba(PALETTE.bgTop, 0.9);
+    ctx.lineWidth = 2.6;
+    roundRect(ctx, -8, -4, 34, 8, 3.4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
   // B7 FIX (VISUAL MARKET REVIEW - CAST AT 20PX): the prof's silhouette
   // element that survives feed scale - a solid ivory hair mass on the

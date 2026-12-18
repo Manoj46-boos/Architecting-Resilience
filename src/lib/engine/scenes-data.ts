@@ -1361,15 +1361,8 @@ export function pieChartScene(g: SceneCtx): void {
   // pulls out 30px along its bisector; the presenter's palm rides the
   // pulled wedge's edge (the touch point advances with the same pull
   // progress), so the graphic is operated, not narrated.
-  pieChart(ctx, {
-    cx, cy, r,
-    slices: (s.slices as any[]) || [],
-    p: clamp01(t / 1800),
-    t,
-    pullAt: 2600,
-    donut: !!s.donut,
-    centerBig: s.centerBig as string,
-  });
+  // (UP-DT1 moved the pieChart call below, wrapped in the sentence-pop
+  // transform — see the UP-DT1 note at the pullP declaration.)
   // legend + host on right
   // v10.1 (panel 11 re-review, host-vs-content): the legend used to start at
   // W*0.58 with its % column at +560 — content ran to x≈1763, deep under the
@@ -1412,6 +1405,40 @@ export function pieChartScene(g: SceneCtx): void {
   // hardcoded 1.09 — the palm must stay ON the rim at the new staging.
   // U12: the wedge pull's progress (declared before the touch solve)
   const pullP = easeOutBack(clamp01((t - 2600) / 620));
+  // UP-DT1 (upgrade pack — the dead-time killer, verbatim intent): the
+  // chart's content ARRIVES on its sentences — the same "content arrival
+  // pulses at sentence onsets (same flat list in drawFrame)" the pack
+  // prescribes for the stat cards. The donut pops 2.5% about its own
+  // center at every sentence onset after the entrance sentence and an
+  // impact ring fires at the disc: the 27.7s beat's long caption-only
+  // holds die — each new sentence re-presents the graphic it describes.
+  // (The pop is small enough that the host's palm contact — solved on the
+  // rim outside this transform — stays within its soft contact ellipse.)
+  const sentPop = g.sentenceIndex >= 1
+    ? Math.sin(Math.PI * clamp01(g.sentenceOnsetT / 420)) : 0;
+  ctx.save();
+  if (sentPop > 0.001) {
+    ctx.translate(cx, cy);
+    ctx.scale(1 + 0.025 * sentPop, 1 + 0.025 * sentPop);
+    ctx.translate(-cx, -cy);
+  }
+  pieChart(ctx, {
+    cx, cy, r,
+    slices: (s.slices as any[]) || [],
+    p: clamp01(t / 1800),
+    t,
+    pullAt: 2600,
+    donut: !!s.donut,
+    centerBig: s.centerBig as string,
+  });
+  ctx.restore();
+  if (g.sentenceIndex >= 1 && g.sentenceOnsetT < 380) {
+    // review-pass nit (the independent panel): at r*1.45 the fully-expanded
+    // ring's bottom arc grazed the caption band. Capped to r*1.05 (≈240px
+    // max radius, bottom reach y≈801 — 69px clear of the band at every
+    // alpha) — the pulse stays inside the content zone by construction.
+    impactRing(ctx, cx, cy, g.sentenceOnsetT, 0, r * 1.05, 1.05, PALETTE.gold);
+  }
   const dxs = hxPie + 5 - cx;
   const dys = hyPie - 200 * 1.35 - cy;
   const dl = Math.hypot(dxs, dys) || 1;
@@ -3986,10 +4013,21 @@ export function statCardsScene(g: SceneCtx): void {
       const ncx = hx0 + hw / 2, ncy = hy0 + 232;
       const reFlash = heroP >= 1 && g.speaking
         ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
-      if (reFlash > 0.001) {
+      // UP-DT1 (upgrade pack — the dead-time killer, verbatim intent):
+      // "schedule the statCard/pieChart content arrival pulses at sentence
+      // onsets (same flat list in drawFrame) instead of entrance-only".
+      // The hero content ARRIVES on its sentence: after the entrance
+      // sentence, every sentence onset re-punches the numeral (a 4.5%
+      // pop, the same re-flash transform) and fires an impact ring at it
+      // (below, after the rack). The cold-open strip's ~4s caption-only
+      // holds die — the graphic answers the voice at every sentence.
+      const sentPop = g.sentenceIndex >= 1
+        ? Math.sin(Math.PI * clamp01(g.sentenceOnsetT / 420)) : 0;
+      const popAmp = Math.max(0.03 * reFlash, 0.045 * sentPop);
+      if (popAmp > 0.001) {
         ctx.save();
         ctx.translate(ncx, ncy - 76);
-        ctx.scale(1 + 0.03 * reFlash, 1 + 0.03 * reFlash);
+        ctx.scale(1 + popAmp, 1 + popAmp);
         ctx.translate(-ncx, -(ncy - 76));
         ctx.fillText(heroTxt, ncx, ncy);
         ctx.restore();
@@ -4031,6 +4069,12 @@ export function statCardsScene(g: SceneCtx): void {
   impactRing(ctx, hx0 + hw * 0.35, hy0 + 180, t, 1300, 190);
   if (t > 1300 && t < 2200) {
     sparkles(ctx, hx0 + hw * 0.35, hy0 + 180, t, t - 1300, { count: 9, radius: 150 });
+  }
+  // UP-DT1: the sentence-onset arrival ring — the entrance ring's own
+  // grammar keyed to the sentence clock (drawFrame's flat list). One ring
+  // per spoken sentence after the entrance, centered on the numeral.
+  if (g.sentenceIndex >= 1 && g.sentenceOnsetT < 380) {
+    impactRing(ctx, hx0 + hw / 2, hy0 + 232, g.sentenceOnsetT, 0, 210, 1.05, PALETTE.gold);
   }
   // P3-5: end the hero rack's mid-plane translate
   ctx.restore();

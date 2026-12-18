@@ -406,7 +406,12 @@ function cameraV2(
    * groupIdx%4 rotation would not cover — the character walk-out grammar
    * exists and is rotation-indexed; this guarantees the rotation lands in
    * EVERY chapter, not just wherever the modulo happens to fall. */
-  forceWalkOut = false
+  forceWalkOut = false,
+  /** UP-S3 (review upgrade — THE SENTENCE HEARTBEAT): 0..1 bell at every
+   * sentence end (computed in drawFrame from the flat sentence list). One
+   * visible camera exhale per spoken phrase — the sentence-visual pairing
+   * premium explainer channels run — without the retired nervous tick. */
+  sentPulse = 0
 ): void {
   const p = clamp01(gt / Math.max(1, groupDur));
   // scenes that present a single subject push in; comparison scenes pull out
@@ -523,6 +528,13 @@ function cameraV2(
   // the guaranteed walks, the mid-scene reframe and the scene events.
   let camX = Math.sin(gt / 6100) * 52 * driftK;
   let camY = Math.cos(gt / 7600) * 30 * driftK;
+  // UP-S3: the sentence heartbeat — a 260ms exhale (+0.9% scale, −3px camY)
+  // at each sentence end, bell-shaped, zero at both ends. Amplitudes are
+  // tiny next to the drift (78/48px) so the guard envelope holds; the
+  // perception win is the TIMING — the camera answers the VOICE cadence,
+  // one visible camera event per spoken phrase without the retired tick.
+  camScale *= 1 + 0.009 * sentPulse;
+  camY -= 3 * sentPulse;
   // AUDIT-2 / §10.3 (report Phase 2): THE WHIP-TRUCK — every scene-group
   // entry lands with a fast 300ms camera settle from a displaced start
   // (~40px horizontal + a 3px drop), direction alternating by group
@@ -1009,6 +1021,20 @@ export function drawFrame(
   }
   const activeSent = sIdx >= 0 ? flat[sIdx] : null;
   const prevSent = sIdx >= 1 ? flat[sIdx - 1] : null;
+  // UP-S3 (review upgrade — THE SENTENCE HEARTBEAT): a small camera breath
+  // at every SENTENCE END — the moment the voice's phrase resolves. Each
+  // ending gets a 260ms eased exhale (scale +0.9%, camY −3px, bell-shaped,
+  // exactly zero at both ends): the film's pacing gains one visible camera
+  // event per sentence, the sentence-visual pairing the premium explainer
+  // channels run, without adding any nervous constant motion (their own U10
+  // retirement: the tick fought the drift — THIS rides the VO cadence, so it
+  // breathes WITH the narration, not against it). Pure function of t.
+  let sentPulse = 0;
+  for (const s of flat) {
+    const endLocal = s.endMs - t;
+    const bellT = 1 - Math.abs(endLocal) / 260;
+    if (bellT > 0) sentPulse = Math.max(sentPulse, Math.sin(Math.PI * clamp01(bellT)));
+  }
   // U3/U4 (market review — contact rotation + sentence accents): the
   // 0-based index of the sentence being spoken INSIDE THIS BEAT, and the
   // ms since its onset on the beat clock. sideHost rotates its datum per
@@ -1181,7 +1207,7 @@ export function drawFrame(
     }
   }
   cameraV2(ctx, gt, groupDur, beat.beat.scene.type, beat.chapter, groupIdx, beat.beat.scene.sceneKey,
-    groupIdx === allGroups.length - 1, runT, runDur, isRunEnd, isRunStart, forceWalkOut);
+    groupIdx === allGroups.length - 1, runT, runDur, isRunEnd, isRunStart, forceWalkOut, sentPulse);
   // 1-2% scale punch that decays over 160ms right after each hard cut
   // PANEL-12 / P2-3 (report §14.3): bigText and stampCard land the film's
   // loudest words — their punch amplifies 0.035 → 0.05 so the cut itself

@@ -231,6 +231,27 @@ export function gatedExitScene(g: SceneCtx): void {
     ctx.fillStyle = lg;
     roundRect(ctx, tx + 12, menY, tw - 24, lh, 10);
     ctx.fill();
+    // F-NAV1 (upgrade pack — verbatim): "give the liquid a repeating
+    // hatch texture". The report's own remedy for "the gatedExit NAV tank
+    // still reads as an empty panel at 1080p": a flat champagne slab has
+    // no material — a repeating diagonal hatch (the meniscus/skin's own
+    // navy register at 0.30 alpha, ~3:1 on the gold) makes the column read
+    // as liquid volume. 34px pitch, clipped to the liquid body, riding
+    // the rising level so the hatch IS the fill's grain at every t.
+    if (lh > 24) {
+      ctx.save();
+      roundRect(ctx, tx + 12, menY, tw - 24, lh, 10);
+      ctx.clip();
+      ctx.strokeStyle = rgba('#0F1B30', 0.30);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let hx0 = tx + 12 - lh; hx0 < tx + tw - 12; hx0 += 34) {
+        ctx.moveTo(hx0, ty + th - 12);
+        ctx.lineTo(hx0 + lh, menY);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     // the meniscus — F-11: the level line itself, at full liquid width
     if (lh > 4) {
       // F-11 iter-3 (VLM iter-2: a 36px head-space and a 3.5px line still
@@ -289,16 +310,24 @@ export function gatedExitScene(g: SceneCtx): void {
     // "100%" and parked beside the top tick's own "100%" label (the
     // echoed-number defect the VLM flagged). It reads while the level
     // travels, then hands the number to the scale's own label.
-    const readoutFade = 1 - easeInOutSine(clamp01((t - 1000) / 500));
-    if (fill > 0.02 && readoutFade > 0.01) {
+    // F-NAV1 (upgrade pack — verbatim): "a big % readout locked at the
+    // meniscus (their own F-11 iterations kept it subtle)". The retiring
+    // 44px fade is REPLACED by a 64px display readout that rides the
+    // meniscus and STAYS for the whole beat — the gauge states its number
+    // like the dials do, and the vessel never reads as an empty panel
+    // again. Counts to the honest 85% rest level (F-11 iter-3 below),
+    // parks there, and holds: porcelain inkDeep on the head-space navy
+    // (~10:1), right-anchored 150px in from the tank's right rail so the
+    // 0%/100% tick labels (ending 74px further left of that) keep 12px+
+    // of clear at every fill level.
+    if (fill > 0.02) {
       ctx.save();
-      ctx.globalAlpha = readoutFade;
       ctx.fillStyle = PALETTE.inkDeep;
-      ctx.font = `700 44px ${FONT_DISPLAY}`;
+      ctx.font = `700 64px ${FONT_DISPLAY}`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       const pctTxt = `${Math.round(85 * easeInOutSine(fill))}%`; // F-11 iter-3: counts to the honest 85% rest level (the head-space cap below)
-      ctx.fillText(pctTxt, tx + tw - 140, menY - 22);
+      ctx.fillText(pctTxt, tx + tw - 150, menY - 22);
       ctx.restore();
     }
     ctx.textAlign = 'left';
@@ -1099,7 +1128,16 @@ export function netLiquidScene(g: SceneCtx): void {
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('THE GROSS VALUE OF YOUR LIQUID ASSETS', W * 0.09, H * 0.205);
+    ctx.fillText('THE GROSS VALUE OF YOUR LIQUID ASSETS', W * 0.09, H * 0.185);
+    // F-EB1 iteration (upgrade pack — measured): the pack's eyebrow move to
+    // H*0.225 needs air above it — at 0.205 the gross line's rendered ink ran
+    // to y289 (design caps + aa measure ~30px tall, not the ~26 of the paper
+    // math), and the eyebrow's caps at 0.225 started at y280: a measured
+    // 9-row collision, still 1-row crowding after one 10px yield. The gross
+    // label climbs 0.205 → 0.185 (21.6px — its own label floor band, clear
+    // of the kicker far above), opening a measured ~11px clear to the
+    // eyebrow and ~14px from the eyebrow to the plate. The pack's eyebrow
+    // position ships exactly as prescribed (H*0.225).
     // FLAW FIX (the independent review: "$ \u2014\u2014\u2014 with empty space
     // beneath it... an unfilled placeholder" — the read persisted at the
     // feed). The gross figure now uses the film's OWN established redaction
@@ -1125,7 +1163,11 @@ export function netLiquidScene(g: SceneCtx): void {
     // at x902: 'REMAINDER IS THE PO[INT]' was plated by the panel's rise).
     // Left-aligned to the gross column it ends ~x813, clearing the
     // panel's left edge by ~89px.
-    ctx.fillText('THE REMAINDER IS THE POINT', W * 0.09, H * 0.258);
+    // F-EB1 (upgrade pack — the eyebrow overlap, verbatim): the eyebrow at
+    // y0.258 sat inside the plate band y0.255-0.299 (the pack's own line
+    // numbers). It moves to H*0.225 — clear of the plate's top rail, above
+    // the redaction device it explains.
+    ctx.fillText('THE REMAINDER IS THE POINT', W * 0.09, H * 0.225);
     ctx.strokeStyle = rgba(PALETTE.inkFaint, 0.5);
     ctx.lineWidth = 3;
     ctx.beginPath();
