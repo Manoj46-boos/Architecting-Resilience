@@ -71,8 +71,11 @@ export const SCRIPT: ChapterSpec[] = [
       // opening flag moves to BOTH beats so the cap machinery leaves the
       // choreography alone.
       {
+        // SB-4 (Part 2 §2.3 — A STANDALONE FIRST LINE): the film opened
+        // mid-thought ('But this is…') — grammatically odd as an absolute
+        // first line. The contrarian framing stays; the conjunction goes.
         vo:
-          'But this is not a story about wealthy families simply moving money overseas.',
+          'This is not a story about wealthy families simply moving money overseas.',
         pauseAfter: 300,
         voStyle: 'reveal',
         dropOut: true,

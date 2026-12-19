@@ -295,14 +295,23 @@ export function drawThumbnail(
       // the 320px feed.
       // R7: layout C's bust parks RIGHT-of-center (the giant number owns
       // the left) — the face still fills ~40% of frame height.
-      const fx = layout === 'C' ? W * 0.82 : W * 0.545;
-      const fy = H * 1.24; // head-and-shoulders bust: only the bust crops in
+      // CP-1/U8 (Part 3 — THE FACE ANCHOR): variant 0's bust runs the WRY
+      // reaction — glasses on, ONE brow raised (eyeL 0.3 / eyeR 1.3, the
+      // rig's own skeptical read), face scaled to the certified close-up
+      // register, eyes aimed at the headline he doubts. The face-like anchor
+      // is the strongest CTR lever for finance thumbnails.
+      const v0 = variant === 0 && layout === 'C';
+      // CP-1 panel round: the wry face must CARRY the frame it anchors —
+      // the bust grows (3.3 → 3.9) so the glasses and the one raised brow
+      // read at feed scale; the headline stays the only text (U8's spec).
+      const fx = v0 ? W * 0.78 : (layout === 'C' ? W * 0.82 : W * 0.545);
+      const fy = v0 ? H * 1.34 : H * 1.24; // v0: deeper crop — the face fills the right half
       // U5 (market review Table 5 — ONE FACE FOR THE CAST AND THE THUMBNAIL):
       // the thumbnail renders the FILM RIG at the certified reaction staging —
       // rig 2.65, faceScale 1.8 (the film's own gasp close-up register), not
       // a bespoke poster scale. The click lands on the exact face the first
       // frames show.
-      const SC = 3.3;      // the face-led bust rig — the certified reaction register, larger
+      const SC = v0 ? 3.9 : 3.3;      // v0: the face-led bust rig, larger — the brow reads at the gate
       ctx.save();
       ctx.translate(fx, fy);
       ctx.scale(SC, SC);
@@ -310,9 +319,10 @@ export function drawThumbnail(
         // WR — THE ARCHITECT READS, NOT GASPS: the premium register is the
         // composed assessment (the film's own think/serious staging). The
         // click lands on the same measured character the film opens with.
-        pose: POSES.think,
-        talk: 0.12, jaw2x: 1, faceScale: 1.6,
-        look: -0.25, parallax: false, scarf: true,
+        // CP-1/U8: variant 0's anchor is the WRY face — one raised brow.
+        pose: v0 ? POSES.wry : POSES.think,
+        talk: 0.12, jaw2x: 1, faceScale: v0 ? 2.0 : 1.6,
+        look: v0 ? -0.5 : -0.25, parallax: false, scarf: true,
       }, 7);
       ctx.restore();
       // the contact shadow — astride the seam at the canvas edge
@@ -393,6 +403,40 @@ export function drawThumbnail(
     // corner logo are GONE, and the character bust moves to the right
     // edge so the suit reads. One concept, one face, one number-as-spice.
     {
+      // CP-1/U8 (Part 2 §2.10 / Part 3 U8 — ONE FOCAL POINT): variant 0's
+      // shipped frame was four competing masses (eyebrow stat + headline +
+      // dollar sub + figure — "no single focal point; the character reads
+      // as noise at feed scale"). Variant 0 now carries ONE text (the
+      // headline) and ONE anchor (the face reaction below) — the other
+      // variants keep their eyebrow/sub (different hooks, measured race).
+      if (variant === 0) {
+        // the headline ALONE, one focal mass, the face as the anchor
+        let hSize0 = fitCheck(ctx, v.punch, 210, 96, W * 0.62, FONT_UI);
+        const strokeW0 = Math.max(14, Math.round(hSize0 * 0.085));
+        ctx.save();
+        ctx.translate(76, H * 0.36);
+        ctx.textAlign = 'left';
+        ctx.lineJoin = 'round';
+        ctx.miterLimit = 2;
+        ctx.lineWidth = strokeW0;
+        ctx.strokeStyle = '#0A1426';
+        v.punch.forEach((line, i) => ctx.strokeText(line, 0, i * hSize0 * 1.02));
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(v.punch[0], 0, 0);
+        if (v.punch[1]) {
+          const neq0 = v.punch[1].startsWith('\u2260 ');
+          if (neq0) {
+            ctx.fillStyle = '#E9CB82';
+            ctx.fillText('\u2260', 0, hSize0 * 1.02);
+            const neqW0 = ctx.measureText('\u2260 ').width;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText(v.punch[1].slice(2), neqW0, hSize0 * 1.02);
+          } else {
+            ctx.fillText(v.punch[1], 0, hSize0 * 1.02);
+          }
+        }
+        ctx.restore();
+      } else {
       // the eyebrow — the stat as a small gold line, top-left
       ctx.save();
       ctx.textAlign = 'left';
@@ -457,6 +501,8 @@ export function drawThumbnail(
       ctx.fillText(sub2, 80, H * 0.40 + hSize * 2.06 + 56);
       ctx.restore();
     }
+      } // CP-1: variants 1-5 keep eyebrow+sub
+
   }
 
   // ── NUMBER, ONCE — incomplete and alarming (fix 5 + R7): the badge

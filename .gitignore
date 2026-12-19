@@ -108,3 +108,5 @@ evidence/
 .render-check-build/
 work/
 *.log
+# SD-1/U10: the TTS voice cache (binary audio + sidecars) — regenerated on demand
+voice-cache/

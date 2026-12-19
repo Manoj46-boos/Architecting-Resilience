@@ -145,7 +145,14 @@ export function bigTextScene(g: SceneCtx): void {
   // hook). Pure (sceneKey, stageT) — scrub-safe.
   const hookSk = String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? '');
   const isHook = hookSk === 'c1-distinction';
-  const HOOK_STMT_AT = 2050; // the statement's new landing (ms, staging clock)
+  // UP-HOOK-1 (external visual audit — THE FIRST SECOND): the hook spent
+  // its first ~420ms fading up from near-black, the presenter only arrived
+  // at 420ms and the OWNED ≠ ACCESSIBLE slam landed at ~2.05s. The pre-roll
+  // now compresses ~2.4x: the vault is half-visible from frame 0 (full by
+  // 180ms), the presenter works the wheel from 120ms, the crank completes
+  // by ~1150ms and the statement slams at ~1.35s. Same scene grammar, same
+  // clocks, pure re-time — scrub-safe.
+  const HOOK_STMT_AT = 1350; // the statement's new landing (ms, staging clock)
   const sT = isHook ? g.stageT - HOOK_STMT_AT : g.stageT;
   paintBg(ctx, W, H, t, g.chapterTone);
   // P1-2 (report §12.2): the hard cut lands in a ROOM, not on a lightbox —
@@ -193,9 +200,11 @@ export function bigTextScene(g: SceneCtx): void {
   // skid lines), and the whole assembly dissolves up-and-out (1850-2350ms)
   // as the statement takes the frame. After it dissolves nothing remains —
   // later beats of the staging are the normal statement scene.
-  if (isHook && g.stageT < 2400) {
-    const vp = clamp01(g.stageT / 420);
-    const outP = clamp01((g.stageT - 1850) / 500);
+  if (isHook && g.stageT < 1700) {
+    // UP-HOOK-1: 0-420 → 0-180 fade with a 50% frame-zero floor; the door
+    // is ON screen from frame one. outP window 1850-2350 → 1150-1350.
+    const vp = 0.5 + 0.5 * easeOutCubic(clamp01(g.stageT / 180));
+    const outP = clamp01((g.stageT - 1150) / 200);
     const vAlpha = vp * (1 - easeInOutSine(outP));
     if (vAlpha > 0.01) {
       const vCx = W * 0.40;
@@ -204,10 +213,11 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.save();
       ctx.translate(vCx, vCy);
       ctx.scale(vScale, vScale);
-      drawVaultDoor(ctx, 0, 0, 400, 460, easeInOutSine(clamp01((g.stageT - 400) / 1450)) * Math.PI * 1.5, vAlpha);
+      drawVaultDoor(ctx, 0, 0, 400, 460, easeInOutSine(clamp01((g.stageT - 180) / 970)) * Math.PI * 1.5, vAlpha);
       ctx.restore();
       // the crank presenter — right of the door, reaching the wheel rim
-      if (g.stageT > 420 && g.stageT < 2150) {
+      // UP-HOOK-1: 420-2150 → 120-1250 (in with the door, out before the slam)
+      if (g.stageT > 120 && g.stageT < 1250) {
         const crankPose = { ...POSES.pointL, lAU: -96, lAL: -118, rAU: 14, rAL: 22 };
         drawStickmanV2(ctx, W * 0.60, H * 0.645, 1.3, g.stageT, {
           pose: crankPose,
@@ -592,8 +602,15 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.restore();
     });
   };
-  const SMEAR = (isHook ? sT : g.stageT) >= 340 && (isHook ? sT : g.stageT) < 380; // the frame the block lands (ap completes at 340)
-  drawBlock(SMEAR ? W * 0.015 : 0, SMEAR ? 0.35 : 0); // the motion-blur ghost, UNDER
+  // CP-2 (Part 2 §2.10 — THE TWO-FRAME SMEAR): the smear was a single
+  // 40ms frame — at 30fps plus the platform re-encode the fast slams can
+  // strobe on OLED phones. The smear now spans TWO frames (66ms) with a
+  // decaying ghost (0.35 → 0.16): the strike's arrival reads as mass in
+  // motion at every display cadence.
+  const smearT2 = isHook ? sT : g.stageT;
+  const SMEAR = smearT2 >= 340 && smearT2 < 406;
+  const smearA = SMEAR ? (smearT2 < 380 ? 0.35 : 0.16) : 0;
+  drawBlock(SMEAR ? W * 0.015 : 0, smearA); // the motion-blur ghost, UNDER
   drawBlock(0, 1); // the solid block
   // AUDIT-2 / §10.4: the impact triple's visible members — ring + glow
   // (the micro-shake was applied at the top of the scene).
@@ -982,8 +999,10 @@ export function stampCardScene(g: SceneCtx): void {
     ctx.restore();
     return tw;
   };
-  const SMEAR = t >= 500 && t < 540; // the frame the stamp lands (ap completes at 500)
-  if (SMEAR) drawStamp(W * 0.015, 0.35, true); // the ink-only motion-blur ghost, UNDER
+  // CP-2 (Part 2 §2.10 — THE TWO-FRAME SMEAR): the stamp's smear matches
+  // the block's — two frames, decaying ghost, no single-frame strobe.
+  const SMEAR = t >= 500 && t < 566;
+  if (SMEAR) drawStamp(W * 0.015, t < 540 ? 0.35 : 0.16, true); // the ink-only motion-blur ghost, UNDER
   const tw = drawStamp(0, 1); // the solid stamp (also returns the word width)
   // P3 hero register: the stamp gets the impact ring it never had —
   // HERO.ringScale from the stamp's centre, the same slam grammar the
@@ -1106,6 +1125,17 @@ export function stampCardScene(g: SceneCtx): void {
 export function quoteCardScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g, 0.72, false); // P2-3: typography-forward beat — PHASE-0: furniture OFF
+  // AD-4 (Part 2 §2.1 — THE FLAT-FRAME LIFT): the typography-only quote
+  // frame measured rms 30.5 — a flat navy field with an ink island. The
+  // deep vignette (the wrBg grammar) widens the value spread; the quote
+  // text stays the lit subject.
+  {
+    const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 1.05);
+    vg.addColorStop(0, 'rgba(6,11,21,0)');
+    vg.addColorStop(1, 'rgba(6,11,21,0.58)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
   const soft = !!s.soft;
   const lines = (s.lines as string[]) || [];
   // F-DIR-5b (r2 review — the 466s dead window on c3-question): the quote
@@ -1141,14 +1171,21 @@ export function quoteCardScene(g: SceneCtx): void {
     const bp = clamp01((t - 40) / 600);
     if (bp > 0) {
       ctx.save();
-      ctx.globalAlpha = ap * 0.5 * easeOutCubic(bp);
-      ctx.fillStyle = PALETTE.card;
+      // AD-4 (Part 2 §2.1 — THE FLAT-FRAME LIFT): the sheet was navy glass
+      // at 0.5 — a value whisper the rms-35 triage still read as flat, and
+      // its 'cream paper' comment never matched the drawn color. The
+      // editorial column is now a REAL paper plane (cream at 0.78) up to
+      // the quote block's right edge — the host's corridor keeps its navy
+      // room (the porcelain figure never sits on cream), the quote ink
+      // rides dark on paper.
+      ctx.globalAlpha = ap * 0.78 * easeOutCubic(bp);
+      ctx.fillStyle = '#F2ECDD';
       // FRAME-LEDGER FIX (f362 — LOWER HALF EMPTY ON THE PEACH ROOM): the
       // sheet ended at y 648, leaving 650-780 as bare room under the quote.
       // The editorial column deepens to 728 — the paper plane closes the
       // dead band (68px above the caption pill) and the quote sits on a
       // full column, not a strip.
-      ctx.fillRect(0, 168, W, 560 * easeOutCubic(bp));
+      ctx.fillRect(0, 168, 1420, 560 * easeOutCubic(bp));
       // V8/V1: the sheet's warm top-edge light line — the lit plane reads
       // as an object in the room, not a flat band.
       ctx.globalAlpha = ap * 0.55 * easeOutCubic(bp);
@@ -2158,12 +2195,16 @@ export function endScreenScene(g: SceneCtx): void {
   // guards the whole frame again.
   // UP-D (r2 review — the dead 'wave' pose): the end screen's host WAVES —
   // the goodbye the report asked for, blended into the presenting cycle.
-  const waveP = Math.sin(t / 900) > 0.25 ? POSES.wave : POSES.present;
-  const pose = {
-    ...(Math.sin(t / 900) > 0.25 ? POSES.wave : POSES.present),
-    rAU: (Math.sin(t / 900) > 0.25 ? POSES.wave.rAU : POSES.present.rAU) + Math.sin(t / 900) * 4,
-  };
-  void waveP;
+  // UP-END-1 (external visual audit — THE POSE SNAP): the old ternary
+  // swapped wave/present as a HARD cut every half-cycle — frame dumps
+  // caught the arm teleporting at ~1241.8s and ~1243.6s with no
+  // intermediate frames, then freezing ~1.4s per hold. The mix now rides a
+  // smoothstep of the same sine through blendPose — the wave grows out of
+  // the present pose and settles back, one continuous performance.
+  // Pure f(t) — scrub-safe.
+  const waveMix = clamp01((Math.sin(t / 900) - 0.15) / 0.3);
+  const pose = blendPose(POSES.present, POSES.wave, easeInOutSine(waveMix));
+  pose.rAU += Math.sin(t / 900) * 4;
   // v9 (report D-02): H*0.70 → H*0.675 — the guard caught this centered
   // figure's shadow grazing the 2-row pill envelope by 16px at the widest
   // captions; a touch more headroom settles it.

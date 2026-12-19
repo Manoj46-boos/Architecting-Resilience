@@ -103,6 +103,10 @@ if (stripIdx > -1) {
     sx.font = '700 20px Inter, sans-serif';
     sx.fillText(`f${i + 1}  φ=${ph.toFixed(2)}  (t+${i * 300}ms)`, x0 + 16, y0 + sh + 28);
   });
+  // QC-2 companion: the gates chain runs this against a FRESH CLONE, where
+  // evidence/ does not exist yet — mkdir before write so `npm run gates`
+  // survives its own first run.
+  fs.mkdirSync(path.dirname(stripOut), { recursive: true });
   fs.writeFileSync(stripOut, sheet.toBuffer('image/png'));
   console.log('saved strip', stripOut);
 }

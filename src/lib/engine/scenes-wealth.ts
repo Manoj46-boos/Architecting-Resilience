@@ -36,10 +36,23 @@ import { clamp } from './easing';
 /** The reserve room: vault-navy plate + horizon hairline floor. R6/S5:
  * `furniture:false` lets a scene retire the window prop when it grazes
  * content (fourLayers' card IV — the Part 2 scene report). */
-export function wrBg(g: SceneCtx, plate?: 'up' | 'down' | 'gold' | 'neutral', furniture = true): void {
+export function wrBg(g: SceneCtx, plate?: 'up' | 'down' | 'gold' | 'neutral', furniture = true, deep = false): void {
   const { ctx, W, H, t } = g;
   paintBg(ctx, W, H, t, g.chapterTone);
   scenePlate(ctx, W, H, plate ?? (g.chapterIdx % 2 === 1 ? 'gold' : 'up'), 0.95, chapterFamily(g.chapterIdx), { furniture });
+  // AD-4 (Part 2 §2.1 — THE FLAT-FRAME LIFT): large low-contrast navy
+  // fields with small ink islands read as empty at the phone feed (the
+  // harness's own rms-35 triage floor). The `deep` vignette darkens the
+  // outer field toward midnight — the value spread widens, the content
+  // island stays lit, the flat-frame signature lifts above the floor.
+  // Per-scene opt-in; pure paint, no layout change.
+  if (deep) {
+    const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 1.05);
+    vg.addColorStop(0, 'rgba(6,11,21,0)');
+    vg.addColorStop(1, 'rgba(6,11,21,0.58)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+  }
   // F-BG-3 (r2 review — the identical vault floor): the 23 wealth scenes
   // drew one floor. The receding-line grammar now carries a deterministic
   // per-chapter pitch/depth/horizon — same law (hairline horizon, 3-4
@@ -627,7 +640,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
   // fresh beat clock — the entrances animate once, no mid-beat snap (B18).
   const inFirstLine = !!(g.beat.scene as { opening?: boolean }).opening;
   if (inFirstLine) {
-    wrBg(g, 'gold');
+    wrBg(g, 'gold', true, true); // AD-4: deep vignette — flat-frame lift
     // ── FLAW FIX (Part 2 — the face-shot staging): the figure stood
     // dead-center with ~55% of the right frame empty, the ghost glyph
     // "in limbo", a startled brow, and the caption pill plating his
@@ -649,6 +662,26 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     {
       const chips = ['JURISDICTION', 'CUSTODY', 'PROTECTION', 'LIQUIDITY'];
       const chipX = W * 0.62;
+      // AD-4 (Part 2 §2.1 — THE FLAT-FRAME LIFT): the opening staging's
+      // chip column rides a CREAM plate (the hero data surface) — the four
+      // navy chips read as ink on paper and the frame's value spread
+      // clears the rms-35 triage floor.
+      {
+        const plP = clamp01((t - 200) / 500);
+        if (plP > 0) {
+          ctx.save();
+          ctx.globalAlpha = plP;
+          ctx.fillStyle = '#F2ECDD';
+          roundRect(ctx, chipX - 60, 258, 460, 452, 20);
+          ctx.fill();
+          ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+          ctx.lineWidth = 2.5;
+          roundRect(ctx, chipX - 60, 258, 460, 452, 20);
+          ctx.stroke();
+          registerRect('pq:chipPaper', chipX - 60, 258, 460, 452);
+          ctx.restore();
+        }
+      }
       chips.forEach((c, i) => {
         const cp = clamp01((t - 260 - i * 260) / 420);
         if (cp <= 0) return;
@@ -724,7 +757,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     registerFigure(g.s.sceneKey, `${g.s.sceneKey}-face`, 'participant', 2.30, H, true);
     return; // the wide staging enters on the hard cut at the beat boundary
   }
-  wrBg(g, 'gold');
+  wrBg(g, 'gold', true, true); // AD-4
   // U2: the wide staging's CORE gates read the STAGING clock — the card,
   // rows and question chips build once on the hard cut and HOLD across the
   // wide beats; the per-beat arrivals (dependency card, leaves-out stamp)
@@ -750,6 +783,15 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     ctx.globalAlpha = ap;
     ctx.translate(0, (1 - easeOutCubic(ap)) * 42);
     card(ctx, cx0, cy0, cw, ch, { r: 24 });
+    // AD-4 (Part 2 §2.1 — THE FLAT-FRAME LIFT): the statement's row zone
+    // rides a CREAM inner panel (the hero data surface the value-mass law
+    // asks for) — the five allocation rows read as ink on paper inside
+    // the navy glass card, and the frame's value spread lifts over the
+    // rms-35 triage floor.
+    ctx.fillStyle = '#F2ECDD';
+    roundRect(ctx, cx0 + 26, cy0 + 86, cw - 52, ch - 106, 14);
+    ctx.fill();
+    registerRect('pq:stmtPaper', cx0 + 26, cy0 + 86, cw - 52, ch - 106);
     // title band
     ctx.fillStyle = rgba(PALETTE.gold, 0.16);
     roundRect(ctx, cx0, cy0, cw, 76, 24);
@@ -761,23 +803,22 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     ctx.fillText(String(s.chartTitle ?? 'A CLEAN PORTFOLIO'), cx0 + 34, cy0 + 39);
     // the redaction note — the anonymized identities read as a DESIGN
     // choice, not a template placeholder (Part 2: "generic filler labels")
-    ctx.textAlign = 'right';
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-    // R9: the note stays at the label floor in its SHORT form — the full
-    // 'IDENTITIES REDACTED' (336px at 34) collided with the title even at
-    // the fit-shrink floor (vision-verified); 'REDACTED' (182px) rides the
-    // band clean and echoes the row labels' own word
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-    ctx.fillText('REDACTED', cx0 + cw - 34, cy0 + 39);
+    // SB-3: the 'REDACTED' title-band note retires with the redaction device
+    // — with real categories in the rows, the note was a dangling promise.
     // the asset rows — names anonymized (the chart cannot answer the
     // questions): a redaction bar as the name, the allocation bar and the
     // pct carry the content (R3: rows land within 300ms, staggered 60ms)
+    // SB-3/U12 (Part 2 §2.3 / Part 3 U12 — REAL CATEGORIES): the five rows
+    // shipped as 'REDACTED' plates — viewers could not parse the allocation
+    // the scene exists to show (one reviewer read it as a rendering
+    // placeholder). The rows now carry the real asset classes of a clean
+    // UHNW book; the allocation bars are the content, not a privacy device.
     const rows = [
-      { name: 'ASSET 01', pct: 34, tone: 'gold' },
-      { name: 'ASSET 02', pct: 22, tone: 'up' },
-      { name: 'ASSET 03', pct: 18, tone: 'up' },
-      { name: 'ASSET 04', pct: 16, tone: 'muted' },
-      { name: 'ASSET 05', pct: 10, tone: 'muted' },
+      { name: 'EQUITIES', pct: 34, tone: 'gold' },
+      { name: 'PRIVATE', pct: 22, tone: 'up' },
+      { name: 'BONDS', pct: 18, tone: 'up' },
+      { name: 'PROPERTY', pct: 16, tone: 'muted' },
+      { name: 'CASH', pct: 10, tone: 'muted' },
     ];
     rows.forEach((r, i) => {
       const rp = clamp01((st - i * 60) / 300);
@@ -785,17 +826,12 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
       const ry = cy0 + 116 + i * 78;
       const tn = r.tone === 'gold' ? PALETTE.goldDisplay : r.tone === 'up' ? PALETTE.upVivid : PALETTE.sage;
       ctx.globalAlpha = ap * Math.min(1, rp * 1.4);
-      // anonymized name — a redaction bar (the chart leaves the identity out);
-      // the ROW NUMBER rides the bar's own face at label floor
-      // R9: the word joins the floor (30 -> 34) — the bar widens to the
-      // measured word (150 -> 178) and the allocation bar shifts right
-      // (210 -> 218, width cw-300 -> cw-308) so the row keeps its clearances
-      ctx.fillStyle = rgba(PALETTE.inkFaint, 0.34);
-      roundRect(ctx, cx0 + 34, ry - 3, 206, 30, 6);
-      ctx.fill();
-      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      // the asset class — the real category, label-floor ink (SB-3: the
+      // allocation the scene exists to show is finally parseable)
+      ctx.fillStyle = '#1F2A40'; // dark ink on cream (inkDeep is porcelain)
       ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-      ctx.fillText('REDACTED', cx0 + 44, ry + 13);
+      ctx.textAlign = 'left';
+      ctx.fillText(r.name, cx0 + 44, ry + 13);
       // the allocation bar
       const bw = (cw - 348) * (r.pct / 40);
       ctx.fillStyle = rgba(PALETTE.track, 0.5);
@@ -804,7 +840,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
       ctx.fillStyle = rgba(tn, 0.85);
       roundRect(ctx, cx0 + 240, ry + 2, Math.max(8, (cw - 348) * (r.pct / 40) * easeOutCubic(rp)), 22, 8);
       ctx.fill();
-      ctx.fillStyle = PALETTE.ink;
+      ctx.fillStyle = '#1F2A40'; // dark ink on the cream paper (porcelain-on-cream was invisible)
       ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'right';
       // U4: the number lands WITH its bar — locked to the row's own ease so
@@ -831,7 +867,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
         ctx.font = `700 ${TYPE_FLOOR}px ${FONT_DISPLAY}`;
         const txt = 'WHAT THE CHART LEAVES OUT';
         const tw2 = ctx.measureText(txt).width;
-        ctx.fillStyle = rgba('#F2ECDD', 0.94);
+        ctx.fillStyle = '#1F2A40'; // dark ink on the cream paper (SB-3/AR-4 companion: porcelain-on-cream was invisible)
         roundRect(ctx, -tw2 / 2 - 26, -34, tw2 + 52, 68, 10);
         ctx.fill();
         ctx.strokeStyle = PALETTE.down;
@@ -991,7 +1027,7 @@ const LAYERS = [
 export function fourLayersScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   // S5/window-prop fix: the room window grazed pillar IV — furniture off
-  wrBg(g, 'up', false);
+  wrBg(g, 'up', false, true); // AD-4: deep vignette
   wrKicker(ctx, 'FOUR CONTROLLABLE LAYERS', t);
 
   // FLAW FIX (render-time edge graze, guard-caught 14px on pillar I under
@@ -1065,10 +1101,13 @@ export function fourLayersScene(g: SceneCtx): void {
         ctx.beginPath();
         roundRect(ctx, inset.x, inset.y, inset.w, inset.h, 10);
         ctx.clip();
-        // the emerald wash — F-09: the emerald family only, gold stays on
-        // the chrome (numerals + border); no outlier stratum
+        // AD-4 (Part 2 §2.1 — THE FLAT-FRAME LIFT): the filled stratum now
+        // carries a real VALUE step — cream paper fills in with the wash
+        // (the tower visibly LOADS as the narration names each layer), not
+        // a 0.20 whisper the feed cannot register. The emerald stays on
+        // the accent bar; the names ride ink on cream.
         const fw = inset.w * easeInOutSine(fill);
-        ctx.fillStyle = rgba(PALETTE.up, 0.20);
+        ctx.fillStyle = rgba('#F2ECDD', 0.94 * fill);
         ctx.fillRect(inset.x + inset.w - fw, inset.y, fw, inset.h);
         // the left accent bar
         ctx.fillStyle = rgba(PALETTE.upVivid, 0.85);
@@ -1085,7 +1124,7 @@ export function fourLayersScene(g: SceneCtx): void {
       ctx.setLineDash([]);
       // the roman numeral + the editorial dash (the target read:
       // "I — JURISDICTION & CURRENCY" on one line)
-      ctx.fillStyle = rgba(PALETTE.goldDisplay, fill >= 1 ? 1 : 0.62);
+      ctx.fillStyle = fill >= 1 ? PALETTE.goldDeep : rgba(PALETTE.goldDisplay, 0.62);
       ctx.font = `700 52px ${FONT_DISPLAY}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
@@ -1096,8 +1135,8 @@ export function fourLayersScene(g: SceneCtx): void {
       ctx.fillStyle = fill >= 1 ? PALETTE.upVivid : rgba(PALETTE.ink, 0.66);
       ctx.font = `700 40px ${FONT_UI}`;
       ctx.fillText(onScreenName, inset.x + 132, sy + sh / 2 - 12);
-      // the note
-      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+      // the note — dark register on the cream-filled strata (inkSoft is porcelain)
+      ctx.fillStyle = fill >= 1 ? '#33415C' : rgba(PALETTE.inkSoft, 0.95);
       ctx.font = `600 34px ${FONT_UI}`;
       ctx.fillText(onScreenNote, inset.x + 74, sy + sh / 2 + 25);
       registerRect(`layers:pillar${i}`, x0, sy, tw, sh);
@@ -1191,7 +1230,7 @@ export function threeColumnsScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   // C2.1 (market review — the green window prop is noise): furniture off —
   // the faint top-right window was never referenced by the narration.
-  wrBg(g, 'up', false);
+  wrBg(g, 'up', false, true); // AD-4: deep vignette
   wrKicker(ctx, 'SEPARATE THREE QUESTIONS', t);
   // U2: the columns are CORE staging — the staging clock gates them; the
   // four-beat run never re-lands the card row.
@@ -1387,7 +1426,7 @@ export function threeColumnsScene(g: SceneCtx): void {
 
 export function currencyMatchScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
-  wrBg(g, 'up');
+  wrBg(g, 'up', true, true); // AD-4: deep vignette
   // U3: the verdict chips are the DECLARED presentation surface (the
   // presenter's hand spans onto the mismatch verdict's band as he
   // presents the pair).
@@ -1418,6 +1457,14 @@ export function currencyMatchScene(g: SceneCtx): void {
     ctx.globalAlpha = pp;
     ctx.translate(0, (1 - easeOutCubic(pp)) * 36);
     card(ctx, px, P2.y, pw, H * 0.245, { r: 20 });
+    // AD-4 (Part 2 §2.1 — THE FLAT-FRAME LIFT): the verdict chip's zone
+    // rides a CREAM inner panel (the hero data surface) — the comparison's
+    // answer reads as ink on paper and the frame's value spread clears the
+    // rms-35 triage floor.
+    ctx.fillStyle = '#F2ECDD';
+    roundRect(ctx, px + pw - 460, P2.y + 18, 430, H * 0.245 - 36, 14);
+    ctx.fill();
+    registerRect('cm:verdictPaper' + i, px + pw - 460, P2.y + 18, 430, H * 0.245 - 36);
     // who
     // C2.3: the investor labels leave the dimmest tier — the panels' names
     // and the ASSETS lines carry full ink (they ARE the comparison).
@@ -1562,7 +1609,11 @@ export function complianceStackScene(g: SceneCtx): void {
     roundRect(ctx, dx + 26, dy - 20, dw - 52, 44, 8);
     ctx.fill();
     if (act > 0) {
-      glowBlob(ctx, dx + dw / 2, dy + 22, 130, D.tone === 'down' ? PALETTE.downVivid : D.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.upVivid, actE * 0.22);
+      // U5/AD-1 (Part 3 — the sub-sentence beat): the halo also breathes on
+      // the WORD-ACCENT clock (accentPulse, the statCards grammar) — the
+      // active document answers every content word, not just the onset.
+      const wacc = g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
+      glowBlob(ctx, dx + dw / 2, dy + 22, 130 + wacc * 70, D.tone === 'down' ? PALETTE.downVivid : D.tone === 'gold' ? PALETTE.goldDisplay : PALETTE.upVivid, actE * 0.22 + 0.20 * wacc);
     }
     ctx.fillStyle = '#101B30';
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
@@ -1583,18 +1634,22 @@ export function complianceStackScene(g: SceneCtx): void {
     ctx.lineWidth = 1.6;
     for (let r = 0; r < 3; r++) {
       ctx.beginPath();
-      ctx.moveTo(dx + 34, dy + 212 + r * 34);
-      ctx.lineTo(dx + dw - 34, dy + 212 + r * 34);
+      ctx.moveTo(dx + 34, dy + 212 + r * 48);
+      ctx.lineTo(dx + dw - 34, dy + 212 + r * 48);
       ctx.stroke();
     }
     // the body text rides the rules (dy+212 is the first rule's baseline)
+    // AR-1 (Part 2 §2.2 — THE PHONE-GATE BODY): the 400-weight 42px gray
+    // body collapsed into gray speckle at the 320px twin (only headers
+    // survived). The body rises to the film's 46px READ register at 600
+    // weight in full ink — the payload details survive the feed.
     const bp = clamp01((t - 900 - i * 420) / 560);
     if (bp > 0) {
       ctx.globalAlpha = dp * bp;
-      ctx.fillStyle = '#33415C';
-      ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
-      const bl = wrapText(ctx, D.body, dw - 84, LABEL_FLOOR, 400);
-      bl.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, dy + 212 + li * 34));
+      ctx.fillStyle = '#1F2A40';
+      ctx.font = `600 46px ${FONT_UI}`;
+      const bl = wrapText(ctx, D.body, dw - 84, 46, 600);
+      bl.forEach((ln: string, li: number) => ctx.fillText(ln, dx + dw / 2, dy + 212 + li * 48));
     }
     // the gold seal — F-04 FIX (an empty ring reads as a broken element;
     // VLM: 'unexplained empty gold circle'): the seal now carries a FILED
@@ -1804,12 +1859,18 @@ export function vccUmbrellaScene(g: SceneCtx): void {
     const segEnd = ux - 46;
     // U7: the segregation label joins the 30px tier (was 26) and registers
     // as reading text — the legal-precision label over-clears, always.
-    while (segEnd - segW < 76 && segSize > 30) {
+    // BG-2 (Part 2 §2.8 — THE EDGE-CUT): the 76px left reserve covered the
+    // ±52px drift but NOT the exit whip's ~90px lobe — the label's leading
+    // glyphs crossed the frame bound for ~300ms at the beat exit (3 guard
+    // hits, 17-21px deep, in the shipped master). The reserve doubles to
+    // 130px: every camera state (whip + drift + exit truck) keeps the
+    // label's ink inside the frame.
+    while (segEnd - segW < 130 && segSize > 30) {
       segSize -= 1;
       ctx.font = `700 ${segSize}px ${FONT_UI}`;
       segW = ctx.measureText(segLabel).width;
     }
-    const segX = Math.max(segEnd, 76 + segW);
+    const segX = Math.max(segEnd, 130 + segW);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     ctx.fillText(segLabel, segX, H * 0.40);

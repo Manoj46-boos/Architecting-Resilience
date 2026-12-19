@@ -1146,6 +1146,21 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
         addCoin(L, R, (b.startMs + 2400) / 1000, bgmVolume);
       }
     }
+    // U11 (Part 3 §3.5 — THE SENTENCE POPS ON DATA BEATS): every data-family
+    // beat now re-punches its hero at each sentence onset (U5/AD-1); the
+    // ear gets the same event — a soft card pop at each sentence onset after
+    // the first, at the documented SFX tier under the voice. One sound per
+    // visual event; the data beats' sentences land in the ears too.
+    {
+      const DATA_FAMILIES = new Set(['chartJourney', 'statCards', 'pieChart', 'custodySplit',
+        'complianceStack', 'controlChecklist', 'ltvMath', 'stressTest', 'exposureMap']);
+      for (const b of tl.beats) {
+        if (!DATA_FAMILIES.has(b.beat.scene.type)) continue;
+        for (let si = 1; si < b.sentences.length; si++) {
+          addCardPop(L, R, b.sentences[si].startMs / 1000, bgmVolume * 0.55);
+        }
+      }
+    }
     // card pops — 100-JUDGE PANEL / PHASE 3 item 3.6 (report §6 Phase 3:
     // "card pops re-timed to the CURRENT chip arrivals"). The statCards
     // scene's visual grammar changed and the audio never followed: the

@@ -829,9 +829,15 @@ export class Stickman {
       // the back arm keeps a drawn ~14° bend instead of snapping straight
       // (the old Math.max(0, lAUw) gate left the trailing arm a straight
       // stick — the audit's "the elbows never bend").
-      lAL: lAUw + 14 + 30 * clamp01(lAUw / 40) * (0.7 + 0.3 * swingL) - 4,
+      lAL: lAUw + 14 + 30 * clamp01(lAUw / 40) - 4,
       rAU: rAUw,
-      rAL: rAUw + 14 + 30 * clamp01(rAUw / 40) * (0.7 + 0.3 * swingR) + 4,
+      // CA-1 (Part 2 §2.7 — THE CONSISTENT COUNTER-SWING): the elbow fold
+      // was driven 30% by the SAME-side leg's lift — the lift peaks at
+      // mid-swing (phase .25) while the arm's forward excursion peaks at
+      // toe-off (phase .0), so the fold visibly lagged its own arm. The
+      // fold now rides the ARM's own forward angle alone: the counter-swing
+      // answers the legs on one consistent clock.
+      rAL: rAUw + 14 + 30 * clamp01(rAUw / 40) + 4,
       smile: 0.35,
       browRaise: 0.1,
       lLift: liftL,
@@ -1271,7 +1277,14 @@ export function walkIn(
   // >= 2.2 stride cycles on ANY entrance — one stride on a 240px runway
   // read as a body gliding with a frozen split stride. Long runways keep
   // the natural personality stride.
-  const naturalStride = 168 * (0.92 + 0.16 * seedN) * speed * Math.max(0.1, rigScale);
+  // CA-1 (Part 2 §2.7 — THE PLANT LAW IS EXACT): the naturalStride carried
+  // the cadence personality AND the speed term (±8% stride), but the keyed
+  // table's stance arc is FIXED (calibrated to 168 × rigScale) — any stride
+  // multiplier slides the planted foot by the mismatch (measured 2-4px on
+  // the gilts entrance). The physical stride is now EXACTLY the key arc:
+  // 168 × rigScale. Personality keeps riding the pose amplitude (speed →
+  // root/lift keys) and the cruise wobble — never the planted phase.
+  const naturalStride = 168 * Math.max(0.1, rigScale);
   const runway = Math.abs(to - from);
   const stridePx = Math.min(naturalStride, Math.max(120, runway / 2.2));
   // P10: the cruise wobble rides the CADENCE (the speed term walkPose

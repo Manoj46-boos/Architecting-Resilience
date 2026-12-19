@@ -265,7 +265,7 @@ export const PROP_LEDGER: Record<string, string[]> = {
   // holdCard prop extends to every stat scene - the host carries the
   // numbers he presents (dotGrid keeps the coin stack, its own verb).
   holdCard: ['statCards', 'recessionGauge', 'pieChart', 'fundSplit'],
-  coinStack: ['dotGrid'],
+  coinStack: ['dotGrid', 'cashLike'], // BG-1 (Part 2 §2.8): cashLike's carried stack joins the ledger — the prop drew through a bypassed path and the gate flagged it
 };
 
 export interface PropUsage {

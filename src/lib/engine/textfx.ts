@@ -88,7 +88,14 @@ export function drawCaptions(
   for (const l of lines) {
     if (tMs >= l.start) { prev = active; active = l; }
   }
-  if (!active || tMs > active.end + 260) return;
+  // UP-CAP-1: on close seams the tail extends to the successor +120ms, so
+  // the early-out must respect the same extended tail (the old guard cut
+  // the pill at end+260 and re-created the blank band it was fixing).
+  if (!active) return;
+  let next0: CaptionLine | null = null;
+  for (const l of lines) { if (l.start > active.start) { next0 = l; break; } }
+  const closeSeam0 = next0 ? next0.start - (active.end + 260) <= 300 : false;
+  if (tMs > (closeSeam0 && next0 ? next0.start + 120 : active.end + 260)) return;
   // F-26/F-29 (VFX review — THE SENTENCE SEAM AS A DESIGNED ROLL): the swap
   // used to replace the pill's words wholesale (the "jump" read), while a
   // dissolve that lingered mid-frame at partial alpha read as a render
@@ -99,13 +106,28 @@ export function drawCaptions(
   // tMs — scrub-safe.
   const ROLL_MS = 120; // F-ANI-3 (r2 review — the seam ghost): 200ms kept the elder line at low alpha beside the cascading words for a ~120ms double-text read at the feed. 120ms with the fast-tail clear.
   const seamT = tMs - active.start;
-  const elder = prev && prev.end + 260 > active.start - 60 ? prev : null;
+  // UP-CAP-1 (external visual audit — THE SEAM BLINK): the outgoing pill's
+  // 260ms dissolve completed up to ~130ms BEFORE the next sentence's 120ms
+  // fade-in began, so at every sentence seam the pill went EMPTY for 3-5
+  // frames — a caption "blink" ~180 times across the film, read at the
+  // phone feed as dropped subtitles. When the hand-off gap is small
+  // (<= 300ms) the outgoing pill now HOLDS through the seam and its tail
+  // is re-timed to end 120ms AFTER the successor starts — a true
+  // crossfade, never a blank band. Long TTS pauses keep the intentional
+  // breath. Pure f(tMs) — scrub-safe.
+  let next: CaptionLine | null = null;
+  for (const l of lines) { if (l.start > active.start) { next = l; break; } }
+  const seamGap = next ? next.start - (active.end + 260) : Infinity;
+  const holdThroughSeam = seamGap <= 300;
+  const succTail = holdThroughSeam && next ? next.start + 120 : undefined;
+  const prevHold = prev ? active.start - (prev.end + 260) <= 300 : false;
+  const elder = prev && (prevHold || prev.end + 260 > active.start - 60) ? prev : null;
   const showElder = elder !== null && seamT < ROLL_MS;
 
   // F17: the draw pass is a closure so the ELDER lines (the previous
   // sentence mid-dissolve) render under the active pill at their own
   // envelope — the sentence swap crossfades instead of hard-cutting.
-  const renderCaptionLine = (line: CaptionLine, primary: boolean, rollEnv = 1): void => {
+  const renderCaptionLine = (line: CaptionLine, primary: boolean, rollEnv = 1, succHoldMs?: number): void => {
     const words = line.words;
     const maxRows = Math.max(1, Math.min(2, style.maxRows ?? 2));
     // UP-8 (A-9): the 'full' mode renders the WHOLE current sentence at 40px
@@ -262,7 +284,12 @@ export function drawCaptions(
 
     const rowH = fontSize + 22;
     const totalH = rows.length * rowH + 24;
-    const baseY = style.baseY ?? H - 128; // clear of the 8px progress bar + safe margin
+    // MG-3 (Part 2 §2.9 — THE PILL'S AIR): the pill bottom rode H-128 and the
+    // side-host figure's feet band kissed its clearance line (guard-clean
+    // but visually crowded against the figure and the callouts). The band
+    // drops 16px (H-128 → H-112): +16px of visual air between the figure
+    // and the pill, still 90px+ clear of the 8px progress bar.
+    const baseY = style.baseY ?? H - 112; // clear of the 8px progress bar + safe margin
     // PANEL-10: first row carries the leading mark, last row the trailing one
     // (a single row can carry both).
     const widest = Math.max(
@@ -285,8 +312,12 @@ export function drawCaptions(
     // B26 FIX (VISUAL MARKET REVIEW - LINEAR CLAMPS): the pill's in/out
     // fades were linear clamps - an machine-eased pop. Both phases now ride
     // a sine ease: the dissolve reads as a breath, not a toggle.
+    // UP-CAP-1: when the seam is close the tail is re-timed to the
+    // successor's fade-in (+120ms) — the outgoing sentence crossfades INTO
+    // the incoming one; the pill never goes blank at the seam.
+    const fadeOutEnd = succHoldMs !== undefined ? succHoldMs : line.end + 260;
     const fadeIn = easeInOutSine(clamp01((tMs - line.start) / 120));
-    const fadeOut = 1 - easeInOutSine(clamp01((tMs - line.end) / 260));
+    const fadeOut = 1 - easeInOutSine(clamp01((tMs - line.end) / Math.max(1, fadeOutEnd - line.end)));
     // A-9/UP-8 — TERMINAL-PUNCTUATION AWARENESS: on any pause, scrub or
     // screenshot the pill held its last window indefinitely — a fragment
     // with no terminal punctuation that reads as a truncated render. When
@@ -294,7 +325,7 @@ export function drawCaptions(
     // 200ms after that word: a pause shows the COMPLETED sentence with its
     // period, then breathes out. Pure function of tMs — scrub-safe.
     let termFade = 1;
-    if (lastSpoken >= 0 && lastSpoken === len - 1 && words[lastSpoken] && /[.!\u2049!?…]$/.test(words[lastSpoken].w)) {
+    if (succHoldMs === undefined && lastSpoken >= 0 && lastSpoken === len - 1 && words[lastSpoken] && /[.!\u2049!?…]$/.test(words[lastSpoken].w)) {
       const wEnd = words[lastSpoken].t + words[lastSpoken].d + 200;
       termFade = 1 - easeInOutSine(clamp01((tMs - wEnd) / 260));
     }
@@ -429,7 +460,9 @@ export function drawCaptions(
     const e = 1 - easeOutCubic(clamp01(seamT / ROLL_MS));
     renderCaptionLine(elder, false, e);
   }
-  renderCaptionLine(active, true, 1);
+  // UP-CAP-1: the active pass receives the successor's tail — on close seams
+  // the outgoing sentence holds through the hand-off and crossfades.
+  renderCaptionLine(active, true, 1, succTail);
 }
 
 /** Chapter card — the 2.0s premium reset between sections. */
@@ -522,8 +555,32 @@ export function drawChapterCard(
   // past y0 (the B6 crop class the review logged 'at worst camera'). The
   // baseline moves to 0.37H: the cap clears y12 at every camera state the
   // card rides, and the numeral→CHAPTER gap still reads as one stack.
-  ctx.fillText(String(index).padStart(2, '0'), W / 2, H * 0.37);
+  // AN-3 (Part 2 §2.4 — THE CARD HOLDS WITH LIFE): the 2s hold was a
+  // quiet freeze (numeral + title + rail, nothing moves); five of them
+  // across the film compounded the stillness. Two whisper events now
+  // live inside the hold, both pure f(t): the ghost numeral drifts on a
+  // ±3px parallax breath, and one champagne sheen band crosses the card
+  // at the hold's midpoint (t 0.9-1.6s) — a designed shimmer, not a
+  // static plate. Scrub-safe, guard-invisible (behind every element).
+  const holdDrift = Math.sin((t / Math.max(1, dur)) * Math.PI * 2) * 3;
+  ctx.fillText(String(index).padStart(2, '0'), W / 2 + holdDrift, H * 0.37);
   ctx.restore();
+  // the sheen — one diagonal champagne band, mid-hold
+  {
+    const sp = clamp01((t - 900) / 700);
+    if (sp > 0 && sp < 1) {
+      const sx = -W * 0.25 + easeOutCubic(sp) * W * 1.5;
+      ctx.save();
+      ctx.globalAlpha = a * 0.10;
+      const g = ctx.createLinearGradient(sx - 220, 0, sx + 220, H);
+      g.addColorStop(0, 'rgba(201,162,39,0)');
+      g.addColorStop(0.5, 'rgba(242,236,221,0.55)');
+      g.addColorStop(1, 'rgba(201,162,39,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(sx - 220, 0, 440, H);
+      ctx.restore();
+    }
+  }
   // B6 harness-side assert: the numeral's glyph top must clear the crop.
   // (The draw is the layout contract; this guard trips a build-gate
   // regression the same way the collision guard does.)

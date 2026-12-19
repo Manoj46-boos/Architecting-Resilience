@@ -14,6 +14,8 @@ import {
 } from './theme';
 import { impactRing, sparkles, subjectHalo, microShake, drawK3D, entranceOffset, strikeScale } from './effects';
 import { registerRect, registerText, registerTextContrast, declareHostContact } from './collision';
+import { accentPulse } from './stickman';
+import { resolveProp } from './scene-props';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
 import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
@@ -23,8 +25,35 @@ import { RIG } from './perception';
 
 export function liquidityCalendarScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
-  wrBg(g, 'up');
+  wrBg(g, 'up', true, true); // AD-4: deep vignette — flat-frame lift
   wrKicker(ctx, 'START WITH A LIQUIDITY CALENDAR — THE NEXT 24 MONTHS', t);
+  // AR-2 companion (value-mass): the calendar's hero statement rides a
+  // cream plate (the film's statement grammar) — the 24-month horizon
+  // anchors the frame's bright mass; the spine and markers stay the data.
+  {
+    const calP = clamp01((t - 120) / 500);
+    if (calP > 0) {
+      ctx.save();
+      ctx.globalAlpha = calP;
+      ctx.fillStyle = '#F2ECDD';
+      roundRect(ctx, W * 0.09 - 26, H * 0.155, 640, H * 0.16, 18);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+      ctx.lineWidth = 2.5;
+      roundRect(ctx, W * 0.09 - 26, H * 0.155, 640, H * 0.16, 18);
+      ctx.stroke();
+      registerRect('cal:stmtCard', W * 0.09 - 26, H * 0.155, 640, H * 0.16);
+      ctx.fillStyle = '#1F2A40'; // dark ink on cream
+      ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('THE NEXT 24 MONTHS', W * 0.09, H * 0.21);
+      ctx.fillStyle = '#33415C'; // the body register on cream
+      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.fillText('what must be paid · what may arrive', W * 0.09, H * 0.265);
+      ctx.restore();
+    }
+  }
 
   const tlY = H * 0.44;
   // review fix ("MONTH 24 half-hidden behind the character"): the spine
@@ -747,12 +776,25 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.font = `600 34px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (const tick of [0, 10, 20, 30, 50]) {
+    // MG-2/U12 (Part 2 §2.9 / Part 3 U12 — THE 40% TICK WAS MISSING): the
+    // gauge read 0/10/20/30/50 while the dashed limit — the one value the
+    // scene exists to cross — sat unlabelled. The 40 tick now ships IN the
+    // tick row, in the limit's own copper, one tier heavier than its
+    // neighbours: the axis states the number the narration is about.
+    for (const tick of [0, 10, 20, 30, 40, 50]) {
       const tx = W * 0.10 + W * 0.70 * (tick / 100);
-      ctx.fillText(`${tick}%`, tx, ry + 38);
+      const isLimit = tick === 40;
+      ctx.fillStyle = isLimit ? PALETTE.down : PALETTE.ink;
+      ctx.font = isLimit ? `700 40px ${FONT_UI}` : `600 34px ${FONT_UI}`;
+      ctx.fillText(`${tick}%`, tx, ry + (isLimit ? 34 : 38));
     }
     // the LTV marker travels 30% → 42.9% (driven by the sentence-keyed ltvPhase)
+    // U5/AD-1 (Part 3 — the sub-sentence beat): the marker also breathes on
+    // the word-accent clock — the ratio's diamond answers every content word
+    // between the sentence onsets (the statCards grammar).
+    const waccLTV = g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
     const mx = W * 0.10 + W * 0.70 * ltv;
+    glowBlob(ctx, mx, ry + 15, 70 + 40 * waccLTV, ltv > 0.4 ? PALETTE.downVivid : PALETTE.upVivid, 0.10 + 0.22 * waccLTV);
     ctx.fillStyle = ltv > 0.4 ? PALETTE.downVivid : PALETTE.upVivid;
     ctx.beginPath();
     ctx.moveTo(mx, ry - 12);
@@ -1098,7 +1140,10 @@ export function cashLikeScene(g: SceneCtx): void {
     datum: { x: x0, y: cy, w: cw * 3 + gap * 2, h: chh, hand: 'point' },
     // UP-D (r2 review — the dead prop vocabulary): the presenter carries
     // the scene's own coin stack while he presents the cash-like cards.
-    prop: 'coinStack', propData: { value: '3', label: 'CASH-LIKE' },
+    // BG-1 (Part 2 §2.8): the prop now resolves THROUGH the ledger (the
+    // hard-coded path was the gate's 'bypassed resolveProp' hit).
+    prop: resolveProp('cashLike', 'coinStack', true) ? 'coinStack' : undefined,
+    propData: { value: '3', label: 'CASH-LIKE' },
   });
   // U4/SWEEP: the corrected reach model lands the fingertip ON the run's near
   // (right) edge — the touched cards are the DECLARED contact surface.
@@ -1124,11 +1169,35 @@ export function netLiquidScene(g: SceneCtx): void {
   if (gp > 0) {
     ctx.save();
     ctx.globalAlpha = gp;
-    ctx.fillStyle = rgba(PALETTE.inkSoft, 0.98);
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    // AR-2 (Part 2 §2.2 — THE VALUE-MASS ANCHOR): the frame shipped with no
+    // bright mass (3.15% < the gate's 3.4% floor) — a dark void with text.
+    // The gross statement now sits on a CREAM card (the film's own
+    // statement grammar): the hero value surface anchors the eye from the
+    // beat's first second, and the value-mass gate reads green.
+    // panel round: the plate must FIT the measured copy (the 38-char
+    // headline spans ~760px at the label floor — the first 620px plate let
+    // it run past the edge) and the eyebrow rides full ink on cream.
+    ctx.fillStyle = '#F2ECDD';
+    roundRect(ctx, W * 0.09 - 30, H * 0.148, 850, H * 0.252, 18);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, W * 0.09 - 30, H * 0.148, 850, H * 0.252, 18);
+    ctx.stroke();
+    registerRect('net:grossCard', W * 0.09 - 30, H * 0.148, 850, H * 0.252);
+    // panel round 3: the label shrink-fits the plate's interior (the
+    // 42px line clipped 'ASSETS' past the 850px plate's right edge).
+    ctx.fillStyle = '#1F2A40'; // dark ink on the cream plate (inkSoft is porcelain-on-navy)
+    let glSize = LABEL_FLOOR;
+    ctx.font = `600 ${glSize}px ${FONT_UI}`;
+    const grossTxt = 'THE GROSS VALUE OF YOUR LIQUID ASSETS';
+    while (ctx.measureText(grossTxt).width > 790 && glSize > 34) {
+      glSize -= 1;
+      ctx.font = `600 ${glSize}px ${FONT_UI}`;
+    }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('THE GROSS VALUE OF YOUR LIQUID ASSETS', W * 0.09, H * 0.185);
+    ctx.fillText(grossTxt, W * 0.09, H * 0.185);
     // F-EB1 iteration (upgrade pack — measured): the pack's eyebrow move to
     // H*0.225 needs air above it — at 0.205 the gross line's rendered ink ran
     // to y289 (design caps + aa measure ~30px tall, not the ~26 of the paper
@@ -1152,11 +1221,11 @@ export function netLiquidScene(g: SceneCtx): void {
     // withholding): the redaction word carries full ink (readable at the
     // feed), and a champagne eyebrow above the plate states WHY — the
     // privacy metaphor the film established in the cold open, made legible.
-    ctx.fillStyle = rgba(PALETTE.ink, 0.9);
+    ctx.fillStyle = '#1F2A40'; // dark ink on cream (PALETTE.ink is porcelain)
     ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textBaseline = 'middle';
     ctx.fillText('REDACTED', W * 0.09 + 24, H * 0.283);
-    ctx.fillStyle = rgba(PALETTE.goldDeep, 0.95);
+    ctx.fillStyle = '#1F2A40'; // full dark ink on the cream plate (panel: inkDeep is porcelain — invisible on cream)
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'left';
     // UP-A3 (r7 review — the eyebrow ran to x~1142 UNDER the payoff panel
@@ -1168,7 +1237,7 @@ export function netLiquidScene(g: SceneCtx): void {
     // numbers). It moves to H*0.225 — clear of the plate's top rail, above
     // the redaction device it explains.
     ctx.fillText('THE REMAINDER IS THE POINT', W * 0.09, H * 0.225);
-    ctx.strokeStyle = rgba(PALETTE.inkFaint, 0.5);
+    ctx.strokeStyle = rgba('#8C7B4E', 0.7); // the champagne-toned rule reads on cream
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(W * 0.09, H * 0.345);
@@ -1368,7 +1437,7 @@ export function netLiquidScene(g: SceneCtx): void {
 
 export function stressTestScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
-  wrBg(g, 'down');
+  wrBg(g, 'down', true, true); // AD-4: deep vignette — flat-frame lift
 
   // the structure at centre — four layer slabs around a governance hub
   const hx = W * 0.38, hy = H * 0.42;
@@ -1407,7 +1476,10 @@ export function stressTestScene(g: SceneCtx): void {
     ctx.globalAlpha = hubP;
     // the hub — GOVERNANCE
     glowBlob(ctx, hx, hy, 210, PALETTE.upVivid, 0.18);
-    ctx.fillStyle = rgba('#1B2A45', 0.95);
+    // AD-4 (Part 2 §2.1 — THE FLAT-FRAME LIFT): the hub's disc is CREAM
+    // (the governance core as the frame's value anchor — the one element
+    // every pulse lands on), ink text on paper.
+    ctx.fillStyle = '#F2ECDD';
     ctx.beginPath();
     // FLAW FIX ("hub chord-fit text drops to the 26px floor — below the
     // 34px label floor the code itself mandates"): the hub grows to r=140
@@ -1481,6 +1553,27 @@ export function stressTestScene(g: SceneCtx): void {
       ctx.lineWidth = copper > 0.5 ? 4 : 2.5;
       roundRect(ctx, lx - 120, ly - 44, 240, 88, 12);
       ctx.stroke();
+      // SB-2 (Part 2 §2.3 / Part 3 — THE CHAIN-REACTION PULSE): when an
+      // incident's sentence lands, a PULSE travels down the connector FROM
+      // the stressed slab INTO the governance hub (a bright charge over
+      // ~600ms, then an impact ring AT the core). The static hub-and-spoke
+      // becomes a visible causality chain on the narration clock.
+      const si2 = shockDefs.findIndex((S3) => S3.slab === i);
+      if (si2 >= 0) {
+        const age2 = shockAge(si2);
+        if (age2 >= 0 && age2 < 620) {
+          const u = easeInOutSine(clamp01(age2 / 600));
+          const px2 = endX + (hx + Math.cos(a) * 152 - endX) * u;
+          const py2 = endY + (hy + Math.sin(a) * 152 - endY) * u;
+          glowBlob(ctx, px2, py2, 46, PALETTE.downVivid, 0.5);
+          ctx.fillStyle = PALETTE.downVivid;
+          ctx.beginPath();
+          ctx.arc(px2, py2, 9, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (age2 >= 620 && age2 < 1000) {
+          impactRing(ctx, hx + Math.cos(a) * 170, hy + Math.sin(a) * 170, t, t - (age2 - 620), 90, 1.2, PALETTE.downVivid);
+        }
+      }
       ctx.fillStyle = PALETTE.ink;
       ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.fillText(L, lx, ly - 12);
@@ -1690,12 +1783,16 @@ export function exposureMapScene(g: SceneCtx): void {
       // staging; a one-off format break read as a missing scene half).
       questionRects.push({ x: W * 0.185, y: qy - 8, w: W * 0.60, h: 100 });
       // the number medallion
-      ctx.fillStyle = rgba(PALETTE.gold, 0.16);
+      // U5/AD-1 (Part 3 — the sub-sentence beat): the CURRENT question's
+      // medallion breathes on the word-accent clock — the map answers every
+      // content word between the row onsets.
+      const waccEM = g.sentenceIndex === i && g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
+      ctx.fillStyle = rgba(PALETTE.gold, 0.16 + 0.16 * waccEM);
       ctx.beginPath();
-      ctx.arc(W * 0.135, qy + 52, 40, 0, Math.PI * 2);
+      ctx.arc(W * 0.135, qy + 52, 40 + 4 * waccEM, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.gold, 0.65);
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.65 + 0.3 * waccEM);
+      ctx.lineWidth = 3 + 2 * waccEM;
       ctx.stroke();
       ctx.fillStyle = PALETTE.goldDisplay;
       ctx.font = `700 52px ${FONT_DISPLAY}`;

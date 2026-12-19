@@ -10,10 +10,11 @@ import { SceneCtx, declareOnScreenHeadline, activeSentenceText, wordOnsetMs } fr
 import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, easeInOutCubic, window4, hash01, hashStr } from './easing';
 import {
   PALETTE, rgba, mixHex, paintBg, scenePlate, chapterFamily, card,
-  roundRect, glowBlob, FONT_DISPLAY, FONT_UI, TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP,
+  roundRect, glowBlob, FONT_DISPLAY, FONT_UI, TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP, setFont,
 } from './theme';
 import { impactRing, sparkles, subjectHalo, microShake, drawK3D, strikeScale, entranceOffset } from './effects';
 import { registerRect, registerText, registerTextContrast, declareHostContact } from './collision';
+import { accentPulse } from './stickman';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
 import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
@@ -171,6 +172,72 @@ export function custodySplitScene(g: SceneCtx): void {
     cardRects.push({ x: cx, y: cy, w: cw, h: chh });
   });
 
+  // SB-1 (Part 2 §2.3 / Part 3 — THE IDEA IS SHOWN, NOT TOLD): the
+  // deposit-vs-custody distinction was two text cards and a VS medallion —
+  // a typographic metaphor. The scene now also draws the OWNERSHIP CHAIN
+  // the distinction actually is, as two legible top-band rows at the label
+  // floor (right of the watermark lockup, clear of the room rail, the
+  // kicker and the cards): card A — YOU →(a claim)→ THE BANK →(holds)→
+  // YOUR DEPOSIT; card B — YOU →(own)→ YOUR ASSET ←(safekept, segregated)←
+  // THE BANK. The ACTIVE row lights in its tone and carries the traveling
+  // champagne charge sweep on the sentence clock (which doubles as the
+  // family's sentence-beat, U5).
+  {
+    const chnP = clamp01((st - 1500) / 700);
+    if (chnP > 0) {
+      // Panel rounds 2-3: two stacked rows crowded the kicker and the cards
+      // at phone scale. ONE chain row now carries the whole idea — the
+      // DEPOSIT chain while the sentence speaks of deposits, the CUSTODY
+      // chain while it speaks of custody — swapping on the sentence seam
+      // with a 400ms crossfade (the swap IS the family's sentence beat,
+      // U5), with the champagne charge sweep riding the active row.
+      const rowA = { txt: 'YOU —a claim→ THE BANK —holds→ YOUR DEPOSIT', tone: PALETTE.downVivid };
+      const rowB = { txt: 'YOU —own→ YOUR ASSET ← safekept ← THE BANK', tone: PALETTE.upVivid };
+      const xC = 526;
+      // which row owns the pill: the sentence's own content decides; the
+      // seam crossfades the swap over 400ms (the beat's visual event).
+      // the seam is a SLIDE SWAP (panel rounds 3-4: a same-position
+      // crossfade double-printed both rows' glyphs). The outgoing row
+      // slides left + out over 200ms; the incoming slides in from the
+      // right — the texts never share a pixel.
+      const seamT = clamp01(g.sentenceOnsetT / 400);
+      const outK = clamp01(seamT / 0.5) * (1 - clamp01((seamT - 0.5) / 0.5));
+      const slideOut = -60 * outK;
+      const slideIn = 60 * (1 - easeOutCubic(clamp01((seamT - 0.5) / 0.5)));
+      ctx.save();
+      setFont(ctx, 42, 700);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const drawRow = (R2, alpha, dx) => {
+        if (alpha <= 0.02) return;
+        ctx.globalAlpha = chnP * alpha;
+        ctx.fillStyle = R2.tone;
+        ctx.fillText(R2.txt, xC + dx, 130);
+        const w2 = ctx.measureText(R2.txt).width;
+        // the charge sweep — travels the live row on the sentence clock
+        const u = (g.sentenceOnsetT % 1600) / 1600;
+        const sw = 150 * easeInOutSine(u);
+        const sx2 = xC + Math.max(0, (w2 - 150)) * u;
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.9);
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx2, 156);
+        ctx.lineTo(sx2 + sw, 156);
+        ctx.stroke();
+      };
+      // the ACTIVE sentence's row holds; the previous row exits through the
+      // slide; no same-position crossfade ever overlaps two texts.
+      if (focusA) { drawRow(rowA, 1, 0); if (seamT < 1) drawRow(rowB, 1 - seamT, slideOut); }
+      else if (focusB) { drawRow(rowB, 1, 0); if (seamT < 1) drawRow(rowA, 1 - seamT, slideOut); }
+      else drawRow(rowA, 0.9, 0);
+      // guard: unregistered BY DESIGN (the kicker's own class) — the row
+      // rides the camera like every scene text in the top band; a fixed
+      // rect would collide with the fixed room-rail under the chapter hero
+      // pushes (the same reason wrKicker never registers).
+      ctx.restore();
+    }
+  }
   // the vs divider — crop-verify fix: the badge centered at W*0.5 sat ON
   // card 2's body text; it now centers on the actual gap between the cards
   const dp = clamp01((st - 700) / 600);
@@ -228,17 +295,32 @@ export function custodySplitScene(g: SceneCtx): void {
 
 export function productLayersScene(g: SceneCtx): void {
   const { ctx, W, H, t } = g;
-  wrBg(g, 'down');
+  wrBg(g, 'down', true, true); // AD-4: deep vignette — flat-frame lift
   wrKicker(ctx, 'THE EXPOSURE HIDDEN INSIDE THE PRODUCT', t);
 
   // the single balance card
   const bp = clamp01((t - 180) / 620);
-  const bx = W * 0.075, by = H * 0.21, bw = W * 0.30, bh = H * 0.42;
+  // AR-2 companion (value-mass): the balance card grows a step
+  // (0.42H -> 0.44H) — the cream hero surface keeps the frame's bright
+  // anchor safely over the data-family floor at every state.
+  const bx = W * 0.075, by = H * 0.21, bw = W * 0.30, bh = H * 0.44;
   if (bp > 0) {
     ctx.save();
     ctx.globalAlpha = bp;
     ctx.translate(0, (1 - easeOutCubic(bp)) * 36);
     card(ctx, bx, by, bw, bh, { r: 18 });
+    // AR-2 companion (value-mass): the balance statement rides a CREAM
+    // inner window (the private-bank statement strip) — the hero data
+    // surface the value-mass gate asks for, and the figure reads as ink
+    // on paper inside the navy glass card.
+    ctx.fillStyle = '#F2ECDD';
+    roundRect(ctx, bx + 26, by + 92, bw - 52, 152, 12);
+    ctx.fill();
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, bx + 26, by + 92, bw - 52, 152, 12);
+    ctx.stroke();
+    registerRect('prod:stmtWindow', bx + 26, by + 92, bw - 52, 152);
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'left';
@@ -259,16 +341,19 @@ export function productLayersScene(g: SceneCtx): void {
     const spinTxt = spinP > 0 && spinP < 1
       ? `$ ${Math.floor(t / 90) % 10}.${Math.floor(t / 45) % 10}`
       : '$ ———';
-    ctx.fillText(spinTxt, bx + 32, by + 150);
-    // a single clean line
+    ctx.fillStyle = '#1F2A40'; // dark ink on the cream statement window (inkDeep is porcelain)
+    ctx.fillText(spinTxt, bx + 42, by + 168);
+    // a single clean line (below the cream window, on the glass)
     ctx.strokeStyle = rgba(PALETTE.upVivid, 0.7);
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(bx + 32, by + 236);
-    ctx.lineTo(bx + 32 + (bw - 64) * easeOutCubic(clamp01((t - 700) / 800)), by + 236);
+    ctx.moveTo(bx + 32, by + 268);
+    ctx.lineTo(bx + 32 + (bw - 64) * easeOutCubic(clamp01((t - 700) / 800)), by + 268);
     ctx.stroke();
-    ctx.fillStyle = PALETTE.inkSoft;
-    ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+    // AR-1 (Part 2 §2.2 — THE PHONE-GATE BODY): the body line rises to the
+    // 46px READ register at 600 weight — it survives the 320px twin.
+    ctx.fillStyle = '#1F2A40';
+    ctx.font = `600 46px ${FONT_UI}`;
     ctx.fillText('one balance, one line, one number', bx + 32, by + bh - 52);
     ctx.restore();
     registerRect('prod:balance', bx, by, bw, bh);
@@ -502,14 +587,22 @@ export function at1TimelineScene(g: SceneCtx): void {
   const noteTop = (cy0: number, ch0: number, wl0: string[], nl0: string[]) =>
     Math.max(cy0 + 78 + wl0.length * 38 + 34, cy0 + ch0 - 44 - (nl0.length - 1) * 36);
   events.forEach((E, i) => {
+    // AR-4 (Part 2 §2.2 — THE DEAD MID-WALL): the October card waited for
+    // its spoken word (~6s in), leaving a dead mid-wall band beside the
+    // March card. The chronology now reads from the FIRST seconds: all
+    // three axis NODES (dot + date tag) arrive with the axis itself
+    // (staggered 200ms from 1.65s), so the composition is complete at the
+    // entrance; the CARDS still land on their own spoken words.
+    const nodeP = clamp01((t - (1650 + i * 200)) / 320);
     const ep = clamp01((t - E.t0) / 620);
-    if (ep <= 0) return;
+    if (ep <= 0 && nodeP <= 0) return;
+    const nodeOnly = ep <= 0;
     const ex = tlX0 + (tlX1 - tlX0) * E.x;
     ctx.save();
-    ctx.globalAlpha = ep;
+    ctx.globalAlpha = nodeOnly ? nodeP : ep;
     // the node
     const tn = E.tone === 'down' ? PALETTE.down : E.tone === 'up' ? PALETTE.upVivid : PALETTE.goldDisplay;
-    const pop = easeOutBack(ep);
+    const pop = easeOutBack(nodeP);
     ctx.fillStyle = tn;
     ctx.beginPath();
     if (E.pending) {
@@ -546,6 +639,9 @@ export function at1TimelineScene(g: SceneCtx): void {
     // to 480 wide / 240 (above) & 180 (below); the WHAT and NOTE each own
     // their rows at the label floor; the below card carries WHAT only (its
     // note was the third restatement of the caveat chip — de-triple-stated)
+    // AR-4: the stem + card still ride the SPOKEN word (ep) — only the node
+    // arrives early.
+    if (ep <= 0) { ctx.restore(); return; }
     const above = i % 2 === 0;
     // F-2.3 (WR-1 report — THE MASTHEAD RAN THROUGH THE APPEAL PANEL): the
     // appeal card's top sat 6.6px under the certificate's bottom edge — with
@@ -766,12 +862,16 @@ export function controlChecklistScene(g: SceneCtx): void {
     ctx.translate(ent.dx, ent.dy);
     card(ctx, cx, cy, cw, chh, { r: 16, settle: { t, landT: 120 + i * 210 } });
     // the number medallion
-    ctx.fillStyle = rgba(PALETTE.gold, 0.16);
+    // U5/AD-1 (Part 3 — the sub-sentence beat): the ACTIVE card's medallion
+    // breathes on the word-accent clock (accentPulse) — the checklist
+    // answers every content word between the sentence onsets.
+    const waccCC = SI === C.sent && g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
+    ctx.fillStyle = rgba(PALETTE.gold, 0.16 + 0.14 * waccCC);
     ctx.beginPath();
-    ctx.arc(cx + 62, cy + 62, 38, 0, Math.PI * 2);
+    ctx.arc(cx + 62, cy + 62, 38 + 4 * waccCC, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = rgba(PALETTE.gold, 0.6);
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = rgba(PALETTE.gold, 0.6 + 0.3 * waccCC);
+    ctx.lineWidth = 2.5 + 2 * waccCC;
     ctx.stroke();
     // the checkmark — VFX-ROUND-3 / UP-A2: the green check used to stamp the
     // card's top-right corner ON the title glyphs ("PROVISIONS✓", "RE|AL"
@@ -1776,10 +1876,13 @@ export function counselQuestionsScene(g: SceneCtx): void {
       'What is this structure intended to protect against?',
       'What will it not protect against?',
     ];
-    ctx.fillStyle = '#33415C';
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-    const typed = wrapText(ctx, Q[i], L.w - 68, LABEL_FLOOR, 600);
-    typed.slice(0, 2).forEach((ln: string, li: number) => ctx.fillText(ln, lx + 34, ly + 292 + li * 40));
+    // AR-1 (Part 2 §2.2 — THE PHONE-GATE BODY): the typed question body
+    // rises to the 46px READ register in full ink — the request the letter
+    // exists to make survives the 320px twin.
+    ctx.fillStyle = '#1F2A40';
+    ctx.font = `600 46px ${FONT_UI}`;
+    const typed = wrapText(ctx, Q[i], L.w - 68, 46, 600);
+    typed.slice(0, 2).forEach((ln: string, li: number) => ctx.fillText(ln, lx + 34, ly + 292 + li * 46));
     ctx.strokeStyle = rgba('#8C8474', 0.35);
     ctx.lineWidth = 1.5;
     ctx.beginPath();

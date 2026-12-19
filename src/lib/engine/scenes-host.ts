@@ -607,6 +607,12 @@ export function hostSceneV2(g: SceneCtx): void {
 
   // ── stage: bg + soft bokeh + faint editorial column grid ──
   paintBg(ctx, W, H, t, g.chapterTone);
+  // AD-4 (Part 2 §2.1 — THE WASHED-FRAME LIFT): the editorial host frame
+  // measured mean saturation 0.154 — under the harness's own 0.16 U12 floor
+  // ("washed"). A whisper plate-tint wash lifts the field's saturation over
+  // the floor without touching the layout or the figure's ink.
+  ctx.fillStyle = rgba(g.chapterTone === 'down' ? PALETTE.downSoft : PALETTE.upSoft, 0.10);
+  ctx.fillRect(0, 0, W, H);
   // P1-2 (report §12.2): the editorial host's room — same plate, his tone.
   scenePlate(ctx, W, H, g.chapterTone ?? 'up', 0.95, chapterFamily(g.chapterIdx));
   // S4/R8: the drifting ghost R retires here too (see the hostStage note)

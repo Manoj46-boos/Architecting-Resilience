@@ -1199,7 +1199,13 @@ export function kWipe(
   const p = tMs / dur;
   // easeInOut through the frame; alpha peaks mid-sweep
   const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-  const a = Math.sin(p * Math.PI) * 0.09;
+  // AD-2 (Part 2 §2.1 / Part 3 §3.5 — THE SWEEP THAT READS): the sweep's
+  // peak alpha was 0.09 — a whisper no viewer ever saw; the brand beat
+  // did not punctuate (the report: "a signature transition viewers cannot
+  // see is not a signature"). The letterform now rides a readable 0.55
+  // peak with a SOLID champagne leading edge — a real 300ms letterform
+  // wipe (the call site re-times to 300ms), visible at the 320px gate.
+  const a = Math.sin(p * Math.PI) * 0.55;
   const cx = -W * 0.35 + e * W * 1.7;
   ctx.save();
   ctx.globalAlpha = a;
@@ -1228,6 +1234,15 @@ export function kWipe(
   ctx.beginPath();
   ctx.moveTo(cx2, cy - s * 0.9);
   ctx.lineTo(cx2, cy + s * 0.9);
+  ctx.stroke();
+  // AD-2: the leading edge — a solid champagne bar at the sweep's front
+  // (the wipe's own leading line, the part the eye actually follows)
+  ctx.globalAlpha = Math.min(0.85, a * 1.6);
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(cx + s * 1.18, cy - s * 0.98);
+  ctx.lineTo(cx + s * 1.18, cy + s * 0.98);
   ctx.stroke();
   ctx.restore();
 }

@@ -39,6 +39,41 @@ import { notePropDraw } from './scene-props';
 
 const D2R = Math.PI / 180;
 
+// ── §3.4 (Part 3 — the CHANNEL BIBLE, one source of truth) ──────────────────
+// The Architect's identity contract: proportion, outfit, expressions,
+// gesture vocabulary, walk personality, blink cadence and the contact law
+// pinned in ONE data block so every episode draws the same person. It is
+// data, not new machinery — the engine's existing constants, declared
+// together. The blink block above is the first consumer
+// (ARCHITECT_BIBLE.blink); the walk seed matches the walker call sites' 11.
+export const ARCHITECT_BIBLE = {
+  name: 'The Architect',
+  proportionHeads: 4.5, ink: 'porcelain', // never #000 on navy
+  outfit: ['navySuit', 'champagneTie', 'pocketSquare', 'rLapelPin'],
+  blink: { cadenceMs: 2800, jitter: 0.15, curve: 'raisedCosine' },
+  walk: { seed: 11, stridePx: 168, personality: 'committed' },
+  expressions: ['surprise', 'concerned', 'squint', 'wry', 'delighted', 'deadpan'],
+  gestures: ['present', 'pointR', 'count2', 'grip', 'tap', 'bracket', 'think', 'wave'],
+  contactLaw: 'every narrated datum gets a grip or tap within one sentence',
+} as const;
+
+// §3.4 (Part 3 — MOTION_TOKENS): the film's motion dialect as one table so
+// future scenes cannot invent a fifth easing dialect. The values are the
+// engine's existing shipped constants — the spring (200/24) the caption
+// pill and gestures ride, the strike settle (340ms) the slams use, the
+// impact-ring life (380ms), the accent windows and the sentence pop (9%,
+// UP-BEAT-3). Declared together; consumed by the scenes that already ship
+// these numbers.
+export const MOTION_TOKENS = {
+  spring: [200, 24] as [number, number],
+  strikeMs: 340,
+  ringMs: 380,
+  accentWindowMs: [60, 160] as [number, number],
+  sentPop: 0.09,
+  wordAccent: 0.045,
+  countUpMs: [400, 900] as [number, number],
+} as const;
+
 /**
  * PHASE 3 (Composition & value) — the figure's drawn-bbox tracker. One
  * figure at a time: drawStickmanV2 resets it at entry, the joint/anchor
@@ -812,8 +847,13 @@ export function handGlyph(
   s: number, col: string,        // glyph size unit (16 near / 12 far at the call sites)
   rigScale = 1,                  // P1-2 r3: the figure's rig scale — picks the glyph tier
   mode: HandMode = undefined,    // P1-2: explicit glyph override (fist / countN)
-  grip = 1                       // PANEL ACCEPTANCE (audit FIX 5): the re-grip flex
+  grip = 1,                      // PANEL ACCEPTANCE (audit FIX 5): the re-grip flex
                                  // 0.84..1.16 — finger splay breathes on a slow clock
+  far = false                    // CD-2 (Part 2 §2.5): the FAR hand rides a
+                                 // distance-proportionate palm floor (14px, not the
+                                 // near hand's 24) — at phone scale the 24px floor
+                                 // put a near-hand-sized ball on the thin far arm
+                                 // and the glyph read as a bloated unclosed limb.
 ): void {
   const a = forearmAngle * D2R;
   // FP0 (Verdict P0 — SCREEN-SPACE HAND FLOORS): hands were sized in fixed
@@ -833,7 +873,10 @@ export function handGlyph(
   // the contact verbs fire. The palm floor rises to 24px screen space and
   // the fingertip to 16px (below) — the smallest hand that reads as a
   // hand WITH a gesture at a side rig, per the report's own floors.
-  s = Math.max(s, 24 / Math.max(0.5, rigScale));
+  // CD-2 (Part 2 §2.5): the FAR hand floors at 14px instead — the contact
+  // floors belong to the acting (near) hand; a distance-proportionate far
+  // palm reads as a hand held slightly back, not a swollen limb.
+  s = Math.max(s, (far ? 14 : 24) / Math.max(0.5, rigScale));
   // P1-2 (100-judge audit, Table 3 — HANDS): the FIST + COUNT glyphs.
   // "Featureless mitts in every pose" / "a withered claw" — and the
   // count poses had nothing to count WITH. The fist: a rounded mass + a
@@ -1044,7 +1087,7 @@ export function handGlyph(
     // A3 FIX (100-JUDGE PANEL REPORT §2.1): the open-hand palm lifts to the
     // 24px floor (riding the same screen-space floor as the palm glyph) —
     // proportionate at every staging.
-    const hs = Math.max(s, 24 / 1.04);
+    const hs = Math.max(s, (far ? 14 : 24) / 1.04);
     ctx.save();
     ctx.translate(x + Math.sin(fa) * hs * 0.30, y + Math.cos(fa) * hs * 0.30);
     ctx.rotate(fa);
@@ -2113,13 +2156,13 @@ export function drawStickmanV2(
       if (lB) {
         const amt = (pose as unknown as { lHandBlendAmt?: number }).lHandBlendAmt ?? 0;
         ctx.save(); ctx.globalAlpha *= amt;
-        handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, lB as HandMode, grip);
+        handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, lB as HandMode, grip, true); // CD-2: far = distance-proportionate floor
         ctx.restore();
         ctx.save(); ctx.globalAlpha *= 1 - amt;
-        handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip);
+        handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip, true); // CD-2: far = distance-proportionate floor
         ctx.restore();
       } else {
-        handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip); // PHASE-1: the far hand runs the same mitten glyph — one hand language at every scale
+        handGlyph(ctx, farHand.ex, farHand.ey, farAL, 15, farInk, scale, pose.lHand, grip, true); // CD-2: far = distance-proportionate floor // PHASE-1: the far hand runs the same mitten glyph — one hand language at every scale
       }
     }
     // AUDIT-2 / 0.1: the far shoe steps with its limb (farInk) — depth,
@@ -3302,9 +3345,19 @@ export function drawStickmanV2(
     const dirX = farHandRef.ex >= cx ? 1 : -1;
     const restX = cx + dirX * Math.min(74, 46 * scale + 18);
     const restY = groundY - 34;
+    // CR-2 (Part 2 §2.6 — THE CASE ANSWERS THE WALK): the carry swing was a
+    // free-running 340ms sine — the case never answered the walk's own bob
+    // (a block riding the hand, zero secondary motion). The swing now rides
+    // the WALK's own phase clock, delayed ~0.05 of a stride pair (≈1.5
+    // frames at cruise) — the wrist's lag: the case trails the bob, then
+    // settles with it. Pure f(walkPhase) — scrub-safe.
+    const wp = r.walkPhase !== undefined ? ((r.walkPhase % 1) + 1) % 1 : (t / 680 + seed * 0.31) % 1;
+    const lagPairs = 0.05;
+    const bobAt = (ph: number): number => Math.sin(ph * Math.PI * 2 * 2);
+    const swing = bobAt(wp - lagPairs) * 0.09 * (1 - setE);
+    const carryBob = bobAt(wp - lagPairs) * 3 * (1 - setE);
     const propX = farHandRef.ex + (restX - farHandRef.ex) * setE;
-    const propY = farHandRef.ey + 2 + (restY - farHandRef.ey - 2) * setE;
-    const swing = Math.sin(t / 340 + seed * 2.2) * 0.09 * (1 - setE);
+    const propY = farHandRef.ey + 2 + (restY - farHandRef.ey - 2) * setE + carryBob;
     ctx.save();
     // the prop hangs FROM the hand (handle at the grip) while carried —
     // the case body starts at the hand line so the carry reads held,
@@ -3790,7 +3843,17 @@ export function drawStickmanV2(
   // (raised cosine into full closure), hold ~1, open over ~2 — a pure
   // function of t, phase-shifted per seed so two hosts never blink in
   // unison. The pop is gone; the lid lives.
-  const bt = (t + seed * 700) % 4200;
+  // CD-1/U9 (Part 2 §2.5 / Part 3 U9 — the 4.2s cadence was unwinking:
+  // a 9s close-up showed at most one blink, frequently zero): the cadence
+  // tightens to 2.8s with ±15% per-cycle jitter (ARCHITECT_BIBLE.blink),
+  // so a 5.6s close-up reliably shows TWO blinks. The jitter is a
+  // deterministic hash of the cycle index — pure f(t), scrub-safe.
+  const blinkPeriod = (cyc: number): number =>
+    ARCHITECT_BIBLE.blink.cadenceMs * (1 + ARCHITECT_BIBLE.blink.jitter * (2 * hash01(cyc * 7.13 + seed * 3.1) - 1));
+  const btRaw = t + seed * 700;
+  let btAcc = 0, btCyc = 0;
+  while (btAcc + blinkPeriod(btCyc) <= btRaw) { btAcc += blinkPeriod(btCyc); btCyc++; }
+  const bt = btRaw - btAcc;
   let closed = 0;
   if (bt < 60) closed = 0.5 * (1 - Math.cos((bt / 60) * Math.PI));
   else if (bt < 90) closed = 1;

@@ -328,6 +328,21 @@ function hostSmall(
       groundY2 = seatY !== undefined ? lerp(groundY, seatY, easeOutCubic(sitP)) : groundY;
     }
   }
+  // CA-3 (Part 2 §2.7 — THE WEIGHT SHIFT): the present pose held 7+ s with
+  // only micro-oscillation; the narration moved between the hero stat and
+  // the supporting pills and the body never answered. Each sentence onset
+  // now eases the body onto the other foot (a ±2° lean + pelvis tilt over
+  // 620ms, alternating by sentence index) — a readable weight shift that
+  // never moves the feet band or the contact solve. Pure f(t).
+  if (!sitAt) {
+    const altW = g.sentenceIndex % 2 === 0 ? 1 : -1;
+    const shiftK = easeInOutSine(clamp01(g.sentenceOnsetT / 620));
+    pose = {
+      ...pose,
+      lean: (pose.lean ?? 0) + altW * 2 * shiftK,
+      pelvisTilt: (pose.pelvisTilt ?? 0) + altW * 2.2 * shiftK,
+    };
+  }
   if (shelf) {
     // PHASE 2 (audit §6 — OWNED FURNITURE AT FUNCTIONAL ALPHA): the shelf
     // was whisper-register (0.10/0.16) — "designed texture that cannot
@@ -908,6 +923,17 @@ export function chartJourneyScene(g: SceneCtx): void {
         // U18 + R9 (the type-floor sweep): the journey chips ran 26px -
         // under the floor for a feed-critical scene. They now ship at the
         // LABEL floor itself (the plate follows the text).
+        // MG-1 (Part 2 §2.9 / Part 3 §3.5 — THE COUNTING CALLOUT): the
+        // callout values (peak/low/now) popped in as STATIC text and never
+        // animated — "the LTV scene proves the grammar; the callouts never
+        // count up". On the chip's own entry the numeric now COUNTS from 0
+        // over 900ms (the engine's own countUp/parseNumericLabel), so the
+        // annotation sentence carries a visible data event, not a decal.
+        const chipParsed = parseNumericLabel(c.txt);
+        const chipTxt = chipParsed
+          ? countUp(c.when, 900, t, 0, chipParsed.value, (v) => formatNumericLabel(chipParsed, v))
+          : c.txt;
+        c.txt = chipParsed ? chipTxt : c.txt; // keep the measured geometry in sync as it grows
         setFont(ctx, 34, 700);
         const tw = ctx.measureText(c.txt).width;
         const plateW = Math.max(colW, tw + 44);
@@ -1203,7 +1229,7 @@ export function chartJourneyScene(g: SceneCtx): void {
     // py from the padded min/max) so the fist lands exactly on the stroke;
     // it is gated on the draw-on progress so he never grips ink that is
     // not there yet, and clamped to the arm's natural cone.
-    let gripJ: { x: number; y: number; hand: 'fist' } | undefined;
+    let gripJ: { x: number; y: number; hand: 'palm' } | undefined;
     let flagXJ = 0, flagYJ = 0; // U12: the grip-solved endpoint
     if (phaseJ === undefined) {
       // U8: the walker parked at the card's edge grips the line's ENDPOINT
@@ -1245,8 +1271,20 @@ export function chartJourneyScene(g: SceneCtx): void {
         // annotationTxt crossings); a planted fist that is not ON the stroke
         // is not contact anyway. When the line sits high, the walker
         // presents instead — contact exists where the line actually is.
-        gripJ = gyJ >= 420 && gyJ <= 505
-          ? { x: gripXJ, y: gyJ, hand: 'fist' as const } // U8: the fist lands on the line's endpoint
+        // CA-2/U7 (Part 2 §2.7 / Part 3 §3.4 — THE GRIP THAT TOUCHES): the
+        // fist glyph's mass stopped ~2px short of the stroke and read as a
+        // hover ("no visible grip"). The report's own prescription: the
+        // contact draws as a PALM — the point glyph's extended index finger
+        // lands ON the endpoint itself. Same solve, same clamps.
+        // CA-2/U7 round 2 (the market panel caught it): the 420-505 band
+        // made the gilts endpoint (y≈367, a HIGH line) unreachable — the
+        // walker presented at nothing on exactly the flagged beat. The
+        // reach band widens to y 360..610: still clear of the annotation
+        // pills (they clamp ABOVE the parked crown ~281-334; a hand at
+        // y>=360 keeps >=42px of air), the title band (170-246) and the
+        // floor limit. Contact now fires where the line actually is.
+        gripJ = gyJ >= 360 && gyJ <= 610
+          ? { x: gripXJ, y: gyJ, hand: 'palm' as const } // U8 + CA-2: the fingertip lands on the line's endpoint
           : undefined;
       }
     }
@@ -1317,6 +1355,22 @@ export function chartJourneyScene(g: SceneCtx): void {
         const endYJ = flagYJ;
         const endXJ = flagXJ;
         const poleH = 44 * flagP;
+        // AD-1/U5 (Part 2 §2.1 / Part 3 §3.5 — THE SENTENCE-BEAT ON THE
+        // DATA): after the entrance, every sentence onset RE-PUNCHES the
+        // endpoint flag (a 9% pop, the statCards grammar) and fires an
+        // impact ring at it — the chart answers the voice between the
+        // annotation chips, and no sentence window reads as stillness.
+        const sentPopJ = g.sentenceIndex >= 1 && flagP >= 1
+          ? Math.sin(Math.PI * clamp01(g.sentenceOnsetT / 420)) : 0;
+        if (sentPopJ > 0.02) {
+          ctx.save();
+          ctx.translate(endXJ, endYJ);
+          ctx.scale(1 + 0.09 * sentPopJ, 1 + 0.09 * sentPopJ);
+          ctx.translate(-endXJ, -endYJ);
+        }
+        if (sentPopJ > 0.02) {
+          impactRing(ctx, endXJ, endYJ - 44, g.t, g.sentenceOnsetT, 40 + 14 * sentPopJ, 1, PALETTE.gold);
+        }
         ctx.save();
         ctx.strokeStyle = rgba(PALETTE.ink, 0.9);
         ctx.lineWidth = 3.5;
@@ -1336,6 +1390,7 @@ export function chartJourneyScene(g: SceneCtx): void {
         ctx.lineWidth = 1.6;
         ctx.stroke();
         ctx.restore();
+        if (sentPopJ > 0.02) ctx.restore(); // AD-1: close the pop scale
       }
     }
     // PHASE 1 SCALE LAW: the axis walker registers as a participant — he
@@ -1417,9 +1472,10 @@ export function pieChartScene(g: SceneCtx): void {
   const sentPop = g.sentenceIndex >= 1
     ? Math.sin(Math.PI * clamp01(g.sentenceOnsetT / 420)) : 0;
   ctx.save();
+  // UP-BEAT-3: donut pop 2.5% → 5% — the re-presentation reads at the gate.
   if (sentPop > 0.001) {
     ctx.translate(cx, cy);
-    ctx.scale(1 + 0.025 * sentPop, 1 + 0.025 * sentPop);
+    ctx.scale(1 + 0.05 * sentPop, 1 + 0.05 * sentPop);
     ctx.translate(-cx, -cy);
   }
   pieChart(ctx, {
@@ -3854,7 +3910,13 @@ export function statCardsScene(g: SceneCtx): void {
   // host corridor: the gold dot = the headline number, emerald = secured,
   // copper = exposed. The semantics stay; the clash read goes.
   {
-    const lp = clamp01((t - 1200) / 600);
+    // AR-3 (Part 2 §2.2 — THE DANGLING LEGEND): the key rode beats whose
+    // cards carry NO semantic tones at all — a UI promise with no referent
+    // ("leftover chrome"). The legend now draws ONLY when the beat's cards
+    // actually use the secured/exposed tones the key names.
+    const _cardsAR3 = (s.cards as any[]) || [];
+    const hasTones = _cardsAR3.some((c) => c && (c.tone === 'up' || c.tone === 'down'));
+    const lp = hasTones ? clamp01((t - 1200) / 600) : 0;
     if (lp > 0) {
       ctx.save();
       ctx.globalAlpha = lp;
@@ -4023,7 +4085,13 @@ export function statCardsScene(g: SceneCtx): void {
       // holds die — the graphic answers the voice at every sentence.
       const sentPop = g.sentenceIndex >= 1
         ? Math.sin(Math.PI * clamp01(g.sentenceOnsetT / 420)) : 0;
-      const popAmp = Math.max(0.03 * reFlash, 0.045 * sentPop);
+      // UP-BEAT-3 (external visual audit — AMPLIFY THE BEAT): the 4.5%
+      // sentence pop and the 3% word accents measured ~5-7px at the 320px
+      // phone gate — too subtle to register as visual events, so long
+      // sentences still read as stillness. The sentence pop doubles to 9%
+      // (≈17px at the gate) and the word accent rises to 4.5% — the beat
+      // becomes visible without ever breaking the premium restraint band.
+      const popAmp = Math.max(0.045 * reFlash, 0.09 * sentPop);
       if (popAmp > 0.001) {
         ctx.save();
         ctx.translate(ncx, ncy - 76);

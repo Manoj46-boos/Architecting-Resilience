@@ -8,7 +8,7 @@
 import { clamp01, easeInQuad, easeInOutSine, easeOutCubic, hash01 , hashStr } from './easing';
 import { PALETTE, paintBg, rgba, FONT_DISPLAY, FONT_UI, setFont, drawRoomRail, drawChapterRoom, getRoomFamily, setRoomFamily, setWashChapter, setRoomLook } from './theme';
 import { wrapText } from './charts';
-import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, dofPass, chapterAccent, drawK3D, entranceOffset } from './effects'; // F-BG-2: fgBokeh import removed with the dead function
+import { drawGrain, lightVignette, bokehField, scalePunch, camState, guardCamState, kWipe, dofPass, chapterAccent, drawK3D, entranceOffset, impactRing } from './effects'; // F-BG-2: fgBokeh import removed with the dead function; U11: impactRing for the 30/60/90% re-hooks
 import { drawParticles, emitterKindFor } from './particles';
 import { drawCaptions, drawChapterCard, drawChapterLabel, drawProgressBar, drawWatermark } from './textfx';
 import { Timeline, beatAt } from './timeline';
@@ -874,9 +874,13 @@ function chapterEntry(ctx: CanvasRenderingContext2D, W: number, H: number, gt: n
     ctx.fillStyle = '#0B1526';
     ctx.fillRect(x, 0, W - x, H);
   } else {
-    // R-sweep — the brand's own sweep opens the chapter (a lighter, faster
-    // pass of the chapter-card transition)
-    kWipe(ctx, W, H, gt * 1.6, DUR * 1.6);
+    // R-sweep — the brand's own sweep opens the chapter.
+    // AD-2 (Part 2 §2.1 / Part 3 §3.5 — THE 300MS LETTERFORM WIPE): the
+    // sweep ran at 832ms with a 0.09-alpha whisper — invisible; the brand
+    // beat never punctuated. The wipe now runs the report's own 300ms at
+    // kWipe's energized register (0.55 peak + the solid leading edge),
+    // and the residual veil thins with it.
+    kWipe(ctx, W, H, gt, 300);
     ctx.globalAlpha = 0.24 * fade;
     ctx.fillStyle = '#0B1526';
     ctx.fillRect(0, 0, W, H);
@@ -1231,6 +1235,27 @@ export function drawFrame(
     ctx.translate(960, 540);
     ctx.scale(punch, punch);
     ctx.translate(-960, -540);
+  }
+  // U11 (Part 3 — THE RE-HOOKS AT 30/60/90%): the retention research's
+  // interest peaks ride the 25/50/75 marks and the re-hooks belong at
+  // 30/60/90. At each mark the camera takes a 360ms 1.8% push and a gold
+  // ring fires at frame center — a pattern interrupt inside whatever scene
+  // is live (the interrupt the chapter cards carry at their own seams).
+  // Pure f(tMs) — scrub-safe, guard-exempt (the same punch class the cut
+  // punches ride).
+  {
+    const durMS0 = tl.durationMs;
+    for (const mk of [0.3, 0.6, 0.9]) {
+      const age = tMs - durMS0 * mk;
+      if (age >= 0 && age < 360) {
+        const hp = 1 + 0.018 * Math.sin((age / 360) * Math.PI);
+        ctx.translate(960, 540);
+        ctx.scale(hp, hp);
+        ctx.translate(-960, -540);
+        impactRing(ctx, 960, 540, tMs, durMS0 * mk, 300, 1.4, PALETTE.gold);
+        break;
+      }
+    }
   }
   // F-10 / UP-PACE (VFX review — RETENTION-DRIVEN PACING): the film's cuts
   // average ~18s and its long holds freeze into tableaus where only the
