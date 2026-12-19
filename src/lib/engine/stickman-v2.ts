@@ -165,11 +165,32 @@ function armIk(
   const base = Math.atan2(dx, dy);
   const cosA = Math.max(-1, Math.min(1, (lenU * lenU + d * d - lenL * lenL) / (2 * lenU * d)));
   const A = Math.acos(cosA);
-  const aU = base + bend * A;
+  let aU = base + bend * A;
+  // U2 (December 2026 review, Part 3 — THE ELBOW CLAMP): the solved elbow
+  // never rises above the shoulder line (6px grace). Above-shoulder
+  // elbows were the review's scarecrow silhouette; the hand target is
+  // still reached — the forearm absorbs the difference.
+  aU = clampElbowAU(aU, lenU);
   const ex = sx + Math.sin(aU) * lenU;
   const ey = sy + Math.cos(aU) * lenU;
   const aL = Math.atan2(tx - ex, ty - ey);
   return { aU: (aU * 180) / Math.PI, aL: (aL * 180) / Math.PI };
+}
+
+/** U2 (Part 3 — THE ELBOW CLAMP): the exported law. An upper-arm angle is
+ *  legal only while its elbow sits on or below the shoulder line + 6px
+ *  grace: cos(aU) >= grace / lenU. Returns the clamped angle (degrees,
+ *  the rig's own convention). */
+export const ELBOW_GRACE_PX = 6;
+export function clampElbowAU(aU: number, lenU: number): number {
+  const maxDeg = (Math.acos(Math.min(1, ELBOW_GRACE_PX / Math.max(1, lenU))) * 180) / Math.PI;
+  return Math.sign(aU || 1) * Math.min(Math.abs(aU), maxDeg);
+}
+/** Report-parity helper: clamp an elbow POINT under a shoulder point. */
+export function clampElbowBelowShoulder(sh: { x: number; y: number }, elbow: { x: number; y: number }): { x: number; y: number } {
+  const maxY = sh.y + ELBOW_GRACE_PX;
+  if (elbow.y < maxY) elbow.y = maxY;
+  return elbow;
 }
 
 /**
@@ -185,7 +206,7 @@ export function talkAt(t: number, wordTimes: number[]): number {
   let lastWordEnd = -1e9;
   for (const wt of wordTimes) {
     const a = t - wt;
-    if (a >= -20 && a <= 260) {
+    if (a >= -30 && a <= 300) {
       const p = a < 0 ? 0 : a / 260;
       // 100-JUDGE REPORT (fix R10 — THE HELD GAPE): the old envelope peaked
       // at p≈0.87 — 226ms INTO each word — so the mouth was widest just as
@@ -193,7 +214,12 @@ export function talkAt(t: number, wordTimes: number[]): number {
       // gasped through narration. The envelope now peaks at ~96ms (the
       // articulation lands with the syllable onset) and returns to zero for
       // the last ~70ms of every word slot — real inter-word closure.
-      const env = Math.sin(Math.PI * Math.min(1, p * 1.35));
+      // F-16 (December 2026 review — THE SILENT MOUTH): the narrow
+      // per-word window closed the mouth on ~27% of sampled frames while
+      // the narration ran — a lip-sync bug on the hook's held face. The
+      // articulation window widens (a <= 300ms, peak ~106ms) so the mouth
+      // is open through the audible word and closes only in the gap.
+      const env = Math.sin(Math.PI * Math.min(1, p * 1.18));
       open = Math.max(open, env);
     }
     if (wt + 260 <= t) lastWordEnd = Math.max(lastWordEnd, wt + 260);
@@ -335,7 +361,7 @@ function drawMouthV2(
   // shapes of mush. The mouth now runs FOUR open registers only — the
   // closed line, the small-open slot, the wide-open jaw, the round-O —
   // mapped by viseme class, then the proven 4-shape talk envelope below.
-  if (viseme !== 'X' && talk > 0.15) {
+  if (viseme !== 'X' && talk > 0.08) { // F-16: the gate drops 0.15 -> 0.08 — sampled mid-sentence frames catch the open viseme, not the rest crescent
     // C1 FIX: every open register caps at ~60% of its former height so the
     // talking mouth stays the face's SECOND mass behind the eyes.
     // U8 FIX (VISUAL MARKET REVIEW - FEED-SCALE FACE ACT): below rig 1.2
@@ -356,8 +382,11 @@ function drawMouthV2(
       case 'C': // wide-open register (EH)
       case 'H': // wide-open register (AH) — full jaw drop
         {
-          const rw = w * (viseme === 'H' ? 0.9 : 1.0);
-          const rh = h * (viseme === 'H' ? 1.05 : 0.8) * jawX;
+          // F-16 panel round 2: the openness SCALES with the talk envelope
+          // (jaw rides the voice) and the shapes enlarge ~30% so the
+          // articulation reads at the rigs the film stages.
+          const rw = w * 1.3 * (viseme === 'H' ? 0.9 : 1.0);
+          const rh = h * 1.3 * (viseme === 'H' ? 1.05 : 0.8) * jawX * (0.45 + 0.55 * Math.min(1, talk * 1.4));
           ctx.fillStyle = col;
           ctx.beginPath();
           ctx.ellipse(mx, 15, rw, rh, 0, 0, Math.PI * 2);
@@ -876,7 +905,14 @@ export function handGlyph(
   // CD-2 (Part 2 §2.5): the FAR hand floors at 14px instead — the contact
   // floors belong to the acting (near) hand; a distance-proportionate far
   // palm reads as a hand held slightly back, not a swollen limb.
-  s = Math.max(s, (far ? 14 : 24) / Math.max(0.5, rigScale));
+  // U2 (December 2026 review, Part 3 — THE HAND-SCALE FIX): the 24px near
+  // floor shipped WHITE MITTS at mid rigs (the review: "hands read as
+  // white mitts roughly half the width of the head — the single biggest
+  // register-breaker"). The near floor drops to 14px (same as the far
+  // hand — ONE hand register at every scale); the glyph unit itself is
+  // clamped at the call sites to min(13, 0.26·head) with a 9px absolute
+  // floor, so the palm is ~a quarter of the head, never half of it.
+  s = Math.max(s, 14 / Math.max(0.5, rigScale));
   // P1-2 (100-judge audit, Table 3 — HANDS): the FIST + COUNT glyphs.
   // "Featureless mitts in every pose" / "a withered claw" — and the
   // count poses had nothing to count WITH. The fist: a rounded mass + a
@@ -1016,8 +1052,13 @@ export function handGlyph(
     const tipW = Math.max(s * 0.16, 16);
     const distW = Math.max(s * 0.27, 15.5);
     const proxW = Math.max(s * 0.36, 17);
-    const knX = x + Math.sin(a) * s * 0.80, knY = y + Math.cos(a) * s * 0.80;
-    const tiX = x + Math.sin(a) * s * 1.48, tiY = y + Math.cos(a) * s * 1.48;
+    // U2 (December 2026 review — THE POINT GLYPH IS A FINGER, NOT A BATON):
+    // the extended index capped at ~52px SCREEN length — at hero rigs the
+    // old s*1.48 chain rendered a 90px+ conductor's stick. The taper
+    // widths and the fingertip floor keep the finger readable.
+    const reachK = Math.min(1.48, 52 / Math.max(1, s * Math.max(0.4, rigScale)));
+    const knX = x + Math.sin(a) * s * reachK * 0.54, knY = y + Math.cos(a) * s * reachK * 0.54;
+    const tiX = x + Math.sin(a) * s * reachK, tiY = y + Math.cos(a) * s * reachK;
     taper(ctx, x + Math.sin(a) * s * 0.06, y + Math.cos(a) * s * 0.06,
       knX, knY, proxW, distW, col); // proximal phalanx
     taper(ctx, knX, knY, tiX, tiY, distW, tipW, col); // distal phalanx
@@ -1087,7 +1128,12 @@ export function handGlyph(
     // A3 FIX (100-JUDGE PANEL REPORT §2.1): the open-hand palm lifts to the
     // 24px floor (riding the same screen-space floor as the palm glyph) —
     // proportionate at every staging.
-    const hs = Math.max(s, (far ? 14 : 24) / 1.04);
+    // F-15 panel round 2 (THE MITTEN'S TRUE SOURCE): the open glyph kept
+    // its own 24px screen floor — the call-site unit clamp never reached
+    // it, so open hands rendered at mitten scale whatever the pose did.
+    // The floor drops to the same 15px register the call sites now clamp
+    // to (0.26 x head), and the fan spread keeps the finger gaps readable.
+    const hs = Math.max(s, (far ? 14 : 15) / 1.04);
     ctx.save();
     ctx.translate(x + Math.sin(fa) * hs * 0.30, y + Math.cos(fa) * hs * 0.30);
     ctx.rotate(fa);
@@ -1118,7 +1164,11 @@ export function handGlyph(
       // L927: "the drawn-character grip the report prescribes") — so at
       // s≈24 the three fingers carry measured 4px gaps. One finger grammar
       // at every scale, the report's own number.
-      const off = (f - (fingerN - 1) / 2) * 0.34 * grip;
+      // F-15 panel round 3: at the small palms the 0.34 fan sat UNDER the
+      // finger width — the union filled solid and the hand read as a smooth
+      // mitten. The fan widens to 0.44 and the finger floors narrow so the
+      // gaps survive at every rig.
+      const off = (f - (fingerN - 1) / 2) * 0.44 * grip;
       const ffa = fa + off;
       const bx = x + Math.sin(fa) * hs * 0.48 + pxn * off * hs * 1.1;
       const by = y + Math.cos(fa) * hs * 0.48 + pyn * off * hs * 1.1;
@@ -1129,7 +1179,7 @@ export function handGlyph(
       // numbers. At s≈24 the fingers are 6.5px against a 24px palm and the
       // gaps between them survive the feed; the old min(7,…) cap is retired
       // by the formula itself (hero rigs get proportionate fingers too).
-      const w0 = Math.max(hs * 0.24, 6.5), w1 = Math.max(hs * 0.16, 4.5), dx2 = Math.sin(ffa), dy2 = Math.cos(ffa);
+      const w0 = Math.max(hs * 0.20, 4.5), w1 = Math.max(hs * 0.14, 3.2), dx2 = Math.sin(ffa), dy2 = Math.cos(ffa); // F-15 r3: fingers narrow under the wider fan — gaps read at every palm size
       ctx.moveTo(bx - px2 * w0, by - py2 * w0);
       ctx.lineTo(ex - px2 * w1, ey - py2 * w1);
       ctx.quadraticCurveTo(ex + dx2 * w1 * 0.9, ey + dy2 * w1 * 0.9, ex + px2 * w1, ey + py2 * w1);
@@ -1624,7 +1674,15 @@ export function drawStickmanV2(
      *  true). The hand rect registers as guard cls 'contact' — scenes that
      *  let the body stand near registered content declare the touched
      *  object with collision.declareHostContact(). */
-    contact?: { x: number; y: number; hand?: 'palm' | 'point' | 'fist' | 'count1' | 'count2' | 'count3'; bend?: 1 | -1; shadow?: boolean; easeAt?: number };
+    contact?: {
+      x: number; y: number;
+      hand?: 'palm' | 'point' | 'fist' | 'count1' | 'count2' | 'count3';
+      bend?: 1 | -1; shadow?: boolean; easeAt?: number;
+      /** U8 (December 2026 review): the DUAL-CONTACT brace — the far arm
+       *  solves onto this second target (fist by default, 70% reach) while
+       *  the near arm keeps its own solve; the body leans into the datum. */
+      second?: { x: number; y: number; hand?: 'palm' | 'point' | 'fist' | 'count1' | 'count2' | 'count3'; bend?: 1 | -1; easeAt?: number };
+    };
     /** 100-JUDGE PANEL / PHASE 2 item 2 — THE POINTING-HAND CLEARANCE RULE
      *  (report §6 Phase 2: "the pointing hand terminates 40-60px from its
      *  target's bounding box, never inside it"). A SCENE-SPACE rect the
@@ -1909,7 +1967,12 @@ export function drawStickmanV2(
   ctx.scale(r.flip ? -scale : scale, scale);
   // v6 idle life: a 2.4s breath sway (±0.23°) around the ground contact —
   // the freeze between sentences read as a mannequin without it.
-  ctx.rotate(Math.sin(t / 2400 + seed * 1.7) * 0.004);
+  // F-23 (December 2026 review — IDLE LIFE VISIBLE AT FEED SCALE): the
+  // 0.004/0.003 rad sways were sub-1% transforms, invisible at 426px —
+  // the idle figure read as STUCK on the phone. The breath rises to
+  // ±0.63° (a visible shoulder-line breathe) and the slow settle to
+  // ±0.52°; both stay far under the walk/gesture registers.
+  ctx.rotate(Math.sin(t / 2400 + seed * 1.7) * 0.011);
   // v10 (panel CHAR-2): WEIGHT SHIFT — a slow 4.6s hip settle.
   // A7 FIX (100-JUDGE PANEL REPORT §2.1 — THE WEIGHT STORY): the previous
   // idle was a sine stack — correct in kind, sub-perceptual in sum (≤3px of
@@ -1938,7 +2001,7 @@ export function drawStickmanV2(
   const weight = stanceDir * AMP.weightShift * idleK * holdK;
   const counter = stanceDir * idleK * holdK;
   ctx.translate(weight, 0);
-  ctx.rotate(Math.sin(t / 6200 + seed * 0.9) * 0.003);
+  ctx.rotate(Math.sin(t / 6200 + seed * 0.9) * 0.009);
   // the pose-level contrapposto offsets (applied on a COPY — callers'
   // pose objects are never mutated)
   // PANEL ACCEPTANCE (audit FIX 5 — THE RE-GRIP): a slow 3.1s finger flex
@@ -2130,7 +2193,7 @@ export function drawStickmanV2(
     const counterSmear = (r.smear ?? 0) * 0.40;
     const farAU = pose.lAU + counterSmear * 8;   // small upward counter
     const farAL = pose.lAL - counterSmear * 12;  // small outward counter
-    const farHand = limb2(ctx, neckX - 4 + Math.sin(shT) * -4, neckY + 3 + Math.sin(shT) * 9 - (pose.shoulderDrop ?? 0) * 0.6, farAU, farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92); // iter-3: elbow mass
+    const farHand = limb2(ctx, neckX - 4 + Math.sin(shT) * -4, neckY + 3 + Math.sin(shT) * 9 - (pose.shoulderDrop ?? 0) * 0.6, clampElbowAU(farAU, U_ARM), farAL, U_ARM, L_ARM, IKr.armFar[0], IKr.armFar[1], IKr.armFar[2], farInk, 0, 0.92); // iter-3: elbow mass // U2: the elbow clamp rides the far arm
     farHandRef = farHand;
     bbTouch(farHand.ex, farHand.ey, 18); // PHASE 3 bbox: far hand glyph
     // 100-JUDGE PANEL REPORT (fix A3 — THE ROLLED SLEEVE, far arm): the
@@ -2472,7 +2535,12 @@ export function drawStickmanV2(
       // UP-7/F-5.1 (WR-1 — the pin was still read as "not visibly delivered
       // at 1080p"): floors rise one register (units 10, under-stroke 6.4,
       // stroke 2.8) so the R reads on the 1080p frame, not only in code.
-      const ps = Math.max(10, 6 / Math.max(0.3, scale * 0.56));
+      // F-17 (December 2026 review — THE SIGNATURE DETAILS DO NOT READ):
+      // the 10-unit floor is still invisible at the rigs the film actually
+      // stages (~8px of screen). The floor rises to 15 units with a
+      // champagne disc plate under the R — the monogram reads at 1080p on
+      // every host frame, not only at editorial close-ups.
+      const ps = Math.max(15, 9 / Math.max(0.3, scale * 0.56));
       const pinPath = () => {
         // WR: the lapel pin is the R monogram — stem, bowl, leg
         ctx.beginPath();
@@ -2484,6 +2552,13 @@ export function drawStickmanV2(
         ctx.moveTo(px, py + ps * 0.3);
         ctx.lineTo(px + ps * 1.05, py + ps);
       };
+      // the plate — a champagne disc under the R (the detail the eye catches)
+      // F-17 panel round 2: the plate reads at 0.5 alpha and 1.25x radius
+      // — the monogram catches the eye at every host staging.
+      ctx.fillStyle = rgba('#E9CB82', 0.5);
+      ctx.beginPath();
+      ctx.arc(px + ps * 0.42, py, ps * 1.25, 0, Math.PI * 2);
+      ctx.fill();
       // deep under-stroke: the champagne pin reads ON the navy waistcoat
       ctx.strokeStyle = rgba('#0E1728', 0.9);
       ctx.lineWidth = 6.4;
@@ -2854,6 +2929,44 @@ export function drawStickmanV2(
       hsx - 30 * scale, hsy - 30 * scale, 60 * scale, 60 * scale,
       'contact'
     );
+    // ── U8 (December 2026 review, Part 3 — THE DUAL-CONTACT SOLVE) ──────
+    // contact.second: the FAR arm braces on a second target (fist, 70%
+    // reach) while the near arm keeps its solve — the big reveals get a
+    // hand braced on the card edge and a fingertip on the datum, and the
+    // body LEANS into the datum (weight arrives with the touch, the
+    // report's "points at, holds, balances" contract at two hands).
+    if (r.contact.second) {
+      const t2x = ((r.contact.second.x - cx) / scale) * flipS;
+      const t2y = (r.contact.second.y - groundY) / scale;
+      const shFx = shX2 - 10, shFy = shY2 + 2;
+      const rigDistF = Math.hypot(t2x - shFx, t2y - shFy) || 1;
+      const natF = (U_ARM + L_ARM) * 0.70; // the brace keeps a deep bend
+      let t2x2 = t2x, t2y2 = t2y;
+      if (rigDistF > natF) {
+        t2x2 = shFx + ((t2x - shFx) / rigDistF) * natF;
+        t2y2 = shFy + ((t2y - shFy) / rigDistF) * natF;
+      }
+      const ikF = armIk(shFx, shFy, t2x2, t2y2, U_ARM, L_ARM, -(r.contact.second.bend ?? 1));
+      // the brace eases in on the same clock as the near hand (or 480ms
+      // from scene contact when the brace has no own easeAt)
+      const easeBrace = r.contact.second.easeAt !== undefined
+        ? easeOutCubic(clamp01((t - r.contact.second.easeAt) / 480))
+        : 1;
+      pose.lAU = lerp2(pose.lAU, ikF.aU, easeBrace);
+      pose.lAL = lerp2(pose.lAL, ikF.aL, easeBrace);
+      pose.lHand = r.contact.second.hand ?? 'grip';
+      // the lean — the torso tips INTO the near datum, proportional to its
+      // reach fraction (the F-20 lean vocabulary's contact path)
+      pose.lean = (pose.lean ?? 0) + 4.5 * easeBrace * clamp01(rigDist / ((U_ARM + L_ARM) * 0.94));
+      // the brace hand registers too (a contact rect like the near hand)
+      const hFx = shFx + Math.sin(pose.lAU * D2R) * U_ARM + Math.sin(pose.lAL * D2R) * L_ARM;
+      const hFy = shFy + Math.cos(pose.lAU * D2R) * U_ARM + Math.cos(pose.lAL * D2R) * L_ARM;
+      registerRect(
+        `brace@${Math.round(cx + flipS * hFx * scale)},${Math.round(groundY + hFy * scale)}`,
+        cx + flipS * hFx * scale - 30 * scale, groundY + hFy * scale - 30 * scale,
+        60 * scale, 60 * scale, 'contact'
+      );
+    }
   }
   // ── 100-JUDGE PANEL / PHASE 2 item 2 — POINTAT, the clearance solve ──
   // The near arm is solved so the fingertip TERMINATES on the target rect's
@@ -3110,7 +3223,7 @@ export function drawStickmanV2(
     }
     ctx.restore();
   }
-  const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, pose.rAU, pose.rAL, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92); // iter-3: elbow mass
+  const hand = limb2(ctx, neckX + 4 + Math.sin(shT) * 4, neckY + 3 - Math.sin(shT) * 9 + shDrop, clampElbowAU(pose.rAU, U_ARM), pose.rAL, U_ARM, L_ARM, IKr.armNear[0], IKr.armNear[1], IKr.armNear[2], nearArmCol, 0, 0.92); // iter-3: elbow mass // U2: the elbow clamp rides the near arm
   bbTouch(hand.ex, hand.ey, 18); // PHASE 3 bbox: near hand glyph
   // C3 FIX (near arm): the bronze cuff band is retired with the far one —
   // two tones, one silhouette (see the far-arm note above).
@@ -3165,13 +3278,13 @@ export function drawStickmanV2(
     if (rB) {
       const amt = (pose as unknown as { rHandBlendAmt?: number }).rHandBlendAmt ?? 0;
       ctx.save(); ctx.globalAlpha *= amt;
-      handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.min(r.contact ? 19 : 16, 0.42 * 50), ink, scale, rB as HandMode, grip);
+      handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.max(9, Math.min(13, 0.26 * 50)), ink, scale, rB as HandMode, grip);
       ctx.restore();
       ctx.save(); ctx.globalAlpha *= 1 - amt;
-      handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.min(r.contact ? 19 : 16, 0.42 * 50), ink, scale, pose.rHand, grip);
+      handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.max(9, Math.min(13, 0.26 * 50)), ink, scale, pose.rHand, grip);
       ctx.restore();
     } else {
-      handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.min(r.contact ? 19 : 16, 0.42 * 50), ink, scale, pose.rHand, grip); // P1-2 r3: rig scale picks the glyph tier; Phase 1: hands stay ink
+      handGlyph(ctx, hand.ex, hand.ey, pose.rAL, Math.max(9, Math.min(13, 0.26 * 50)), ink, scale, pose.rHand, grip); // P1-2 r3: rig scale picks the glyph tier; Phase 1: hands stay ink
     }
   }
   // 100-JUDGE PANEL / Phase 1 item 4 — CAST BY SILHOUETTE (report §6
@@ -3519,7 +3632,7 @@ export function drawStickmanV2(
   let jawOpen = 0;
   {
     let vmPre: import('./stickman-v2').Viseme = 'X';
-    if (r.talk && (r.talk > 0.15) && (r as any).wordTexts && (r as any).wordTimes) {
+    if (r.talk && (r.talk > 0.08) && (r as any).wordTexts && (r as any).wordTimes) { // F-16: 0.15 -> 0.08
       vmPre = visemeAt((r as any).beatT ?? 0, (r as any).wordTimes ?? [], (r as any).wordTexts ?? []);
     }
     const openShape = vmPre === 'C' || vmPre === 'E' || vmPre === 'F' || vmPre === 'H';
@@ -4226,7 +4339,7 @@ export function drawStickmanV2(
   // transform stack; this block draws the mouth shape itself.
   {
     let vm: import('./stickman-v2').Viseme = 'X';
-    if (r.talk && (r.talk > 0.15) && (r as any).wordTexts && (r as any).wordTimes) {
+    if (r.talk && (r.talk > 0.08) && (r as any).wordTexts && (r as any).wordTimes) { // F-16: 0.15 -> 0.08
       vm = visemeAt((r as any).beatT ?? 0, (r as any).wordTimes ?? [], (r as any).wordTexts ?? []);
     }
     // B4 RE-SPEC (Visual Quality Audit §3.1 — THE NEUTRAL SHOCK): the

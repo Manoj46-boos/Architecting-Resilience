@@ -52,7 +52,7 @@ export interface CollisionViolation {
    *  v10.1 (panel 11 re-review): 'host' — a side-host body envelope plating
    *  scene content (statCards host over the 12.4% card, aiDatacenter host
    *  in the scrolling rack field). */
-  kind: 'pill' | 'fixed' | 'edge' | 'text' | 'host' | 'cardPad' | 'hand' | 'captionClearance' | 'contrast';
+  kind: 'pill' | 'fixed' | 'edge' | 'text' | 'host' | 'cardPad' | 'hand' | 'captionClearance' | 'contrast' | 'overflow';
 }
 
 /** PHASE-0 (panel report §7-D6): the ONE bottom-padding floor for text that
@@ -751,6 +751,55 @@ export function collectViolations(): CollisionViolation[] {
           depth: Math.round(Math.min(ox, oy)),
           kind: 'text',
         });
+      }
+    }
+  }
+
+  // ── BUG-C (December 2026 review — TEXT OUT OF ITS BOX) ──────────────────
+  // The containment pass: every registered reading-text rect that sits
+  // INSIDE a content rect (the container holds the text's centre) must be
+  // fully contained with >= 6px of padding on every side. A label that
+  // crosses its own card/chip/plate edge — the report's "text placed out
+  // of boxes" — is a shipped defect, not a near-miss.
+  {
+    const containers = g.content.filter((r0) => r0.cls === 'content');
+    for (const t0 of g.texts) {
+      if ((t0 as { contrastOnly?: boolean }).contrastOnly) continue;
+      const t = t0.screen
+        ? { x: t0.x, y: t0.y, w: t0.w, h: t0.h }
+        : cam
+          ? { x: (t0.x - 960) * cam.scale + 960 + cam.dx, y: (t0.y - 540) * cam.scale + 540 + cam.dy, w: t0.w * cam.scale, h: t0.h * cam.scale }
+          : { x: t0.x, y: t0.y, w: t0.w, h: t0.h };
+      const cxT = t.x + t.w / 2, cyT = t.y + t.h / 2;
+      for (const c0 of containers) {
+        if (c0.id === t0.id) continue;
+        const c = cam
+          ? { x: (c0.x - 960) * cam.scale + 960 + cam.dx, y: (c0.y - 540) * cam.scale + 540 + cam.dy, w: c0.w * cam.scale, h: c0.h * cam.scale }
+          : { x: c0.x, y: c0.y, w: c0.w, h: c0.h };
+        if (cxT < c.x || cxT > c.x + c.w || cyT < c.y || cyT > c.y + c.h) continue;
+        // same-element twin skip: a container no larger than 2x the text's
+        // own area is the label's own plate/fitted twin (sceneTitle vs
+        // fitText's fitted rect, a chip vs its measured band) — the pair
+        // describes ONE element, not a label escaping its box. Real
+        // out-of-container overflows (the report's BUG-C) sit inside cards
+        // far larger than the label.
+        if (c.w * c.h <= t.w * t.h * 2) continue;
+        // the container holds the text's centre — enforce the padding
+        const over = Math.max(
+          c.x - t.x, t.x + t.w - (c.x + c.w),
+          c.y - t.y, t.y + t.h - (c.y + c.h)
+        );
+        if (over > 6) {
+          out.push({
+            frame: g.frame,
+            id: t0.id,
+            rect: { x: t.x, y: t.y, w: t.w, h: t.h },
+            pill: { x: c.x, y: c.y, w: c.w, h: c.h },
+            depth: Math.round(over),
+            kind: 'overflow',
+          });
+          break;
+        }
       }
     }
   }

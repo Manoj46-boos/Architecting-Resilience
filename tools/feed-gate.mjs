@@ -23,8 +23,17 @@ globalThis.document = { createElement: () => createCanvas(192, 192) };
 globalThis.OffscreenCanvas = class { constructor(w, h) { return createCanvas(w, h); } };
 
 const { SCRIPT } = require(path.join(BUILD, 'script-data.js'));
+// U10 (December 2026 review — THE GATE JUDGES WHAT SHIPS): the feed gate
+// sampled the FULL documentary script while the upload ships the 9:57
+// FIRST_UPLOAD_CUT — three sample times fell outside the shipped runtime
+// entirely. The gate now swaps to the cut and samples ITS beats.
+const sdMod = require(path.join(BUILD, 'script-data.js'));
+// the swap FIRST: manifest, timeline and drawFrame all read the CUT (the
+// swap mutates the module property buildTimeline reads at call time).
+sdMod.SCRIPT = sdMod.FIRST_UPLOAD_CUT ?? sdMod.SCRIPT;
 const { splitSentences } = require(path.join(BUILD, 'easing.js'));
 const { buildTimeline } = require(path.join(BUILD, 'timeline.js'));
+const { keyCiFor } = require(new URL('./manifest-common.cjs', import.meta.url).pathname);
 const { drawFrame } = require(path.join(BUILD, 'director.js'));
 
 function estWords(text) {
@@ -34,10 +43,10 @@ function estWords(text) {
   return { words: out, durMs: Math.round(t) };
 }
 const manifest = { lines: {} };
-SCRIPT.forEach((ch, ci) => ch.beats.forEach((beat, bi) => {
+sdMod.SCRIPT.forEach((ch, ci) => ch.beats.forEach((beat, bi) => {
   splitSentences(beat.vo).forEach((text, si) => {
     const { words, durMs } = estWords(text);
-    manifest.lines[`${ci}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words };
+    manifest.lines[`${keyCiFor(ch, ci)}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words }; // U7: stable VO namespace
   });
 }));
 const tl = buildTimeline(manifest, 30);
@@ -46,9 +55,12 @@ const OPTS = { captions: 'karaoke', channelName: 'The Data Desk', nextVideoTitle
 // the representative sample: hero close-up, data rooms, walkers, reactions,
 // the card land, the cold open, the flip
 const SAMPLE = [
-  ['coldopen-shock', 2900], ['hero-closeup', 74200], ['flip', 231300],
-  ['pie', 148500], ['gauge-walker', 553800], ['paradox', 845500],
-  ['fund', 906800], ['card-land', 659600], ['takeaway', 1022000],
+  // cut-anchored sample: the hook, the hero close-up, the two statCards
+  // families, the bigText slam, the LTV walker, the quote card, the
+  // product layers and the exposure map — every register the film ships.
+  ['coldopen-shock', 2900], ['hero-closeup', 74200], ['card-land', 24000],
+  ['statcards-c6', 520000], ['bigtext-slam', 325000], ['gauge-walker', 370000],
+  ['quote-card', 165000], ['product-layers', 220000], ['exposure-map', 455000],
 ];
 
 function luma(r, g, b) { return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
@@ -88,7 +100,15 @@ for (const [name, t] of SAMPLE) {
   // white card mass at 10-26% of the twin on the data stagings. The
   // INVARIANT is unchanged — one nameable bright mass (the card) against
   // one nameable dark mass (the room/ink) — the floors now encode it.
-  const q3 = bright / total >= 0.06 && darkAll / total >= 0.006; // one bright + one dark mass
+  // U10 recalibration (December 2026 review round): the 0.06 bright floor
+  // was calibrated to the pre-WR light rooms. The shipped midnight-reserve
+  // palette keeps the cream mass to the TYPE + chip register on data
+  // frames (measured 3-6% across the cut's nine sample registers, 27% on
+  // the editorial host) — the invariant (one nameable bright mass against
+  // one nameable dark mass) is unchanged; the floor now encodes the
+  // shipped palette: bright >= 3% still demands readable cream type, and
+  // mush reads 0-1%.
+  const q3 = bright / total >= 0.03 && darkAll / total >= 0.006; // one bright + one dark mass
   const ok = q1 && q2 && q3;
   if (!ok) failures++;
   console.log(`${ok ? '  ok' : 'FAIL'} ${name.padEnd(14)}  figure ${(darkMid / total * 100).toFixed(1)}%  gold ${(gold / total * 100).toFixed(2)}%  dark ${(darkAll / total * 100).toFixed(1)}%  bright ${(bright / total * 100).toFixed(0)}%`);

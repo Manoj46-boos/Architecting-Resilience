@@ -274,13 +274,24 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
       contact2 = { x: x + nudge - 26, y: groundY - 158, hand: 'palm' };
     }
   }
+  // U2 (December 2026 review, Part 3 — THE CALM STATEMENT POOL): the
+  // presenting hosts no longer all ship the identical 'present' stance.
+  // Each scene's presenter keys deterministically into a three-pose calm
+  // pool (present / presentLow / palmTable — forearms low, elbows never
+  // near the shoulder line, the private-bank register). Pure f(sceneKey)
+  // — scrub-safe, and the rotation kills the one-stance template read.
+  const CALM_POOL = ['present', 'presentLow', 'palmTable'] as const;
+  const calmKey = hashStr(String(g.s.sceneKey ?? 'host') + '\u00b7pool');
+  const gestureIn = gesture === 'present'
+    ? CALM_POOL[Math.floor(calmKey * CALM_POOL.length) % CALM_POOL.length]
+    : gesture;
   // sentence-keyed gesture cycle (hashStr returns a float 0..1 — floor it
   // into the cycle's index space)
   const gid = hashStr(g.sentenceId ?? `${x}`);
-  const cycle = ['talkB', gesture, 'talkC', gesture, 'pointR', 'talkA'];
+  const cycle = ['talkB', gestureIn, 'talkC', gestureIn, 'pointR', 'talkA'];
   const gi = Math.floor(gid * cycle.length) % cycle.length;
   let pose = blendPose(
-    Stickman.poseAt(g.t, { gesture, speaking: g.speaking, seed, sentenceId: g.sentenceId, prevSentenceId: g.prevSentenceId, sentenceT: g.sentenceT, wordTimes: g.gWordTimes, words: g.wordTexts, pointBias: faceDir }),
+    Stickman.poseAt(g.t, { gesture: gestureIn, speaking: g.speaking, seed, sentenceId: g.sentenceId, prevSentenceId: g.prevSentenceId, sentenceT: g.sentenceT, wordTimes: g.gWordTimes, words: g.wordTexts, pointBias: faceDir }),
     POSES[cycle[gi]],
     0.22
   );

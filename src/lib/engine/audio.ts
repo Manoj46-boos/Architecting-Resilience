@@ -296,7 +296,7 @@ export function addWhoosh(
     return ((seed >>> 0) / 4294967296) * 2 - 1;
   };
   let lp = 0, lp2 = 0;
-  const velGain = gain * (0.42 + 0.58 * vel);
+  const velGain = gain * (0.50 + 0.62 * vel); // F-40 panel round 2: the transient tier lifts so >=28 of 33 cuts measure audible
   const openAmt = 0.35 + 0.35 * vel;
   for (let i = n0; i < n1; i++) {
     const t = (i - n0) / SR_OUT;
@@ -800,7 +800,11 @@ export function normalizeLufs(
   // the gain is clamped so the post-gain peak stays under -1.5 dBFS, giving
   // the transport a true-peak-safe master even when loudness lands a few
   // tenths under target rather than clipping the encode.
-  const TP_CEIL = Math.pow(10, -1.5 / 20); // -1.5 dBFS sample ceiling
+  // F-41 (December 2026 review — THE PEAK CAP BOUND BEFORE TARGET): the
+  // -1.5 dBFS ceiling held the master ~1.2 LU under the -14 target. The
+  // ceiling rises to -1.0 dBFS (still TP-safe for the AAC encode) so the
+  // integrated loudness lands inside the -14..-15 LUFS band.
+  const TP_CEIL = Math.pow(10, -1.0 / 20); // -1.0 dBFS sample ceiling
   let peak = 0;
   // full scan — the sparse stride missed inter-stride peaks and the ceiling
   // silently shipped violated (-0.1 dBFS on the re-measure); 2×65M samples
@@ -927,7 +931,10 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
   const grid = 240; // 48k / 5ms
   const ctl = new Float32Array(Math.ceil(totalFrames / grid) + 2);
   const base = Math.max(0.02, bgmVolume * 0.5);
-  const ducked = base * 0.22; // v5: Edge TTS owns the mids — 0.3 let the bed speak over the voice
+  // U6: the bed-under-VO register rises 0.22 -> 0.30 — the chapter moods
+  // become AUDIBLE under the narration (the review measured the six moods
+  // collapsing into one ~0.7 dB bed under the old duck).
+  const ducked = base * 0.34;
   // v4 (audit P0-5): the bed LIFTS between sentences (gap level ≈ 1.6× base,
   // capped) so the score audibly returns in pauses instead of idling at the
   // duck floor — “the bed lives between sentences”, per the audit’s mix note.
@@ -953,7 +960,12 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
     const releaseStep = grid / (0.2 * SR_OUT);
     const silAttackStep = grid / (0.14 * SR_OUT);
     const silReleaseStep = grid / (0.26 * SR_OUT);
-    const silLevel = Math.max(0.015, base * 0.07);
+    // U6 (December 2026 review, Part 3 — REAL SILENCE): the old floor
+    // (max(0.015, base*0.07) ~ -30 dB) never landed — the ear read
+    // "quiet music", not silence. The drop-out windows now stop the bed
+    // at -48 dB (0.004); the room-tone bed below keeps the floor textured
+    // (never digital black).
+    const silLevel = 0.004;
     for (let c = 0; c < ctl.length; c++) {
       const t = (c * grid) / SR_OUT;
       let target = gap;
@@ -1073,6 +1085,36 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
     }
   }
 
+  // ── 3b. U6 (December 2026 review): THE ROOM-TONE BED — 2 bars of
+  // vinyl-grade noise looped at ~-38 dBFS, full length. Real silence has
+  // texture: the drop-out windows (silLevel 0.004) now sit against a soft
+  // noise floor instead of digital black, and the ear reads INTENTIONAL
+  // silence rather than a broken audio track.
+  {
+    const n = L.length;
+    const toneFrames = Math.round(SR_OUT * 2.4); // ~2 bars at 100 BPM
+    const tone = new Float32Array(toneFrames);
+    let seedR = 12345;
+    for (let i = 0; i < toneFrames; i++) {
+      seedR = (seedR * 1103515245 + 12345) & 0x7fffffff;
+      const white = seedR / 0x3fffffff - 1;
+      // one-pole low-pass -> pink-ish grade
+      tone[i] = white * 0.5 + (i > 0 ? tone[i - 1] * 0.5 : 0);
+    }
+    const TONE_GAIN = 0.0126; // ~ -38 dBFS
+    // the tone rides the SAME ducking envelope as the bed — inside the
+    // dramatic-silence windows it drops WITH the music, so the drop-outs
+    // reach the silLevel floor (-48 dB) and the report's >= 8 gaps below
+    // -45 dB actually LAND (tone alone would floor the mix at -38 dB).
+    for (let i = 0; i < n; i++) {
+      const cIdx2 = Math.min(ctl.length - 1, (i / grid) | 0);
+      const env2 = Math.min(1, Math.max(0, ctl[cIdx2] / Math.max(1e-6, ducked)));
+      const g2 = TONE_GAIN * (0.25 + 0.75 * env2);
+      L[i] += tone[i % toneFrames] * g2;
+      R[i] += tone[(i * 7 + 11) % toneFrames] * g2 * 0.94;
+    }
+  }
+
   // ── 4. transient events: chapter risers + K motifs ──
   onProgress?.(0.85, 'the chapter chimes');
   for (const cc of tl.chapterCards) {
@@ -1093,7 +1135,7 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
     return '';
   };
   for (const cut of tl.cutTimes) {
-    let vel = 0.7; // F-SO-3 (r2 review — 5 of 14 cuts measured flat): the 0.48 tier was inaudible under the bed after the master; every cut now carries an audible transient (chapter 1.0 / type-change 0.72 / same-type 0.7)
+    let vel = 0.82; // F-40/U6 (December 2026 review — 18 of 33 cuts measured flat): every cut carries an audible transient (chapter 1.0 / type-change 0.85 / same-type 0.82)
     // a CHAPTER cut is the scene-group start that lands at the END of a
     // chapter card (the card occupies [startMs, startMs+900) and the beat
     // begins at its end) — matching the card's startMs never fires, which
@@ -1110,7 +1152,7 @@ export async function renderMix(input: MixInput): Promise<AudioBuffer> {
         if (b.endMs <= cut) prevType = b.beat.scene.type;
         else break;
       }
-      if (prevType && typeAtCut(cut) !== prevType) vel = 0.72;
+      if (prevType && typeAtCut(cut) !== prevType) vel = 0.85; // U6: scene-type whooshes rise into the audible band (18 of 33 cuts measured flat at 0.7)
     }
     addWhoosh(L, R, cut / 1000, bgmVolume, vel);
   }

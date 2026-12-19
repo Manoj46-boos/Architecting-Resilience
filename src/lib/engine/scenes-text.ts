@@ -46,6 +46,12 @@ function drawVaultDoor(
   hDoor: number,
   wheelAngle: number,
   alpha: number,
+  // U1 (December 2026 review, Part 3 — THE HOOK SWINGS, IT NEVER FADES):
+  // 0 = closed, 1 = fully open. The door panel compresses around its LEFT
+  // hinge with a skew (cheap 3D swing) while the champagne interior widens
+  // behind it. The wall recess stays put — it is the frame the door
+  // swings in.
+  swing = 0,
 ): void {
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -57,31 +63,55 @@ function drawVaultDoor(
   ctx.lineWidth = 3;
   roundRect(ctx, cx - wDoor / 2 - 46, cy - hDoor / 2 - 40, wDoor + 92, hDoor + 80, 26);
   ctx.stroke();
-  // the door plate
+  // THE INTERIOR — the champagne reserve glow, widening as the door opens
+  if (swing > 0) {
+    const ig = ctx.createLinearGradient(cx - wDoor / 2, 0, cx + wDoor / 2, 0);
+    ig.addColorStop(0, 'rgba(233,203,130,0.62)');
+    ig.addColorStop(1, 'rgba(233,203,130,0.10)');
+    ctx.fillStyle = ig;
+    roundRect(ctx, cx - wDoor / 2, cy - hDoor / 2, wDoor * swing + 4, hDoor, 22);
+    ctx.fill();
+    // the door's opening edge — a champagne light bar on the swing side
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 3.5;
+    ctx.globalAlpha = alpha * (0.4 + 0.5 * swing);
+    ctx.beginPath();
+    ctx.moveTo(cx - wDoor / 2 + wDoor * swing, cy - hDoor / 2);
+    ctx.lineTo(cx - wDoor / 2 + wDoor * swing, cy + hDoor / 2);
+    ctx.stroke();
+    ctx.globalAlpha = alpha;
+  }
+  // the door panel — swung around its left hinge: width compresses to 38%,
+  // a 0.16 skew reads as the panel receding in 3D
+  ctx.save();
+  ctx.translate(cx - wDoor / 2, 0);
+  ctx.transform(1 - 0.62 * swing, 0, 0.16 * swing, 1, 0, 0);
+  ctx.translate(wDoor / 2, 0);
+  const dCx = 0, dCy = cy;
   ctx.fillStyle = '#16233B';
-  roundRect(ctx, cx - wDoor / 2, cy - hDoor / 2, wDoor, hDoor, 22);
+  roundRect(ctx, dCx - wDoor / 2, dCy - hDoor / 2, wDoor, hDoor, 22);
   ctx.fill();
   // the gold riveted border
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 11;
-  roundRect(ctx, cx - wDoor / 2, cy - hDoor / 2, wDoor, hDoor, 22);
+  roundRect(ctx, dCx - wDoor / 2, dCy - hDoor / 2, wDoor, hDoor, 22);
   ctx.stroke();
   // eight rivets — corners + edge midpoints
   ctx.fillStyle = PALETTE.goldDisplay;
   for (const [rx, ry] of [
     [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1],
   ]) {
-    const px = cx + rx * (wDoor / 2 - 26) + (rx === 0 ? 0 : 0);
-    const py = cy + ry * (hDoor / 2 - 26);
+    const px = dCx + rx * (wDoor / 2 - 26) + (rx === 0 ? 0 : 0);
+    const py = dCy + ry * (hDoor / 2 - 26);
     ctx.beginPath();
     ctx.arc(px, py, 7, 0, Math.PI * 2);
     ctx.fill();
   }
   // the four-spoke wheel (rotates with wheelAngle)
-  const wy = cy - hDoor * 0.14;
+  const wy = dCy - hDoor * 0.14;
   const r = wDoor * 0.185;
   ctx.save();
-  ctx.translate(cx, wy);
+  ctx.translate(dCx, wy);
   ctx.rotate(wheelAngle);
   ctx.strokeStyle = '#93A9BD';
   ctx.lineWidth = 13;
@@ -110,26 +140,27 @@ function drawVaultDoor(
   ctx.stroke();
   ctx.restore();
   // the keyhole escutcheon below the wheel
-  const ky = cy + hDoor * 0.24;
+  const ky = dCy + hDoor * 0.24;
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 6;
-  roundRect(ctx, cx - 58, ky - 78, 116, 156, 16);
+  roundRect(ctx, dCx - 58, ky - 78, 116, 156, 16);
   ctx.stroke();
   ctx.fillStyle = 'rgba(10, 16, 28, 0.85)';
-  roundRect(ctx, cx - 58, ky - 78, 116, 156, 16);
+  roundRect(ctx, dCx - 58, ky - 78, 116, 156, 16);
   ctx.fill();
   ctx.fillStyle = '#0A101C';
   // the teardrop keyhole
   ctx.beginPath();
-  ctx.arc(cx, ky - 22, 20, 0, Math.PI * 2);
+  ctx.arc(dCx, ky - 22, 20, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(cx - 11, ky - 8);
-  ctx.lineTo(cx + 11, ky - 8);
-  ctx.lineTo(cx + 5, ky + 44);
-  ctx.lineTo(cx - 5, ky + 44);
+  ctx.moveTo(dCx - 11, ky - 8);
+  ctx.lineTo(dCx + 11, ky - 8);
+  ctx.lineTo(dCx + 5, ky + 44);
+  ctx.lineTo(dCx - 5, ky + 44);
   ctx.closePath();
   ctx.fill();
+  ctx.restore(); // the swing transform
   ctx.restore();
 }
 
@@ -150,9 +181,20 @@ export function bigTextScene(g: SceneCtx): void {
   // at 420ms and the OWNED ≠ ACCESSIBLE slam landed at ~2.05s. The pre-roll
   // now compresses ~2.4x: the vault is half-visible from frame 0 (full by
   // 180ms), the presenter works the wheel from 120ms, the crank completes
-  // by ~1150ms and the statement slams at ~1.35s. Same scene grammar, same
-  // clocks, pure re-time — scrub-safe.
-  const HOOK_STMT_AT = 1350; // the statement's new landing (ms, staging clock)
+  // by ~1150ms and the statement slams through the SWUNG-OPEN door at
+  // ~1.35s (U1: readable by 1.35s, fully opaque).
+  // F-08 panel round 3: the landing moves to 950 — the alpha ramp (sT 20..220)
+  // then completes by ~1.17 s and the strike settles by 1.29 s, so the slam is
+  // >=90% opaque across the whole 1.2-1.35 s window the report's U-07 names.
+  const HOOK_STMT_AT = 950; // the statement's landing (ms, staging clock)
+  // U9 (December 2026 review, Part 3 — A SECOND BIGTEXT GRAMMAR): the
+  // slam staged ONE layout 14+ times. Three variants rotate BY CHAPTER
+  // (never by hash — the report's own law): A = underline + ghost
+  // numeral (the cold open keeps it); B = the full-width kicker rail,
+  // numeral retired; C = the staggered split (line 1 left column, line 2
+  // right column, vertical rule between). The slam reads as three
+  // different statements, not one repeated stamp.
+  const btVariant = isHook ? 'A' : (['A', 'B', 'C'][Math.abs(g.chapterIdx ?? 0) % 3] as 'A' | 'B' | 'C');
   const sT = isHook ? g.stageT - HOOK_STMT_AT : g.stageT;
   paintBg(ctx, W, H, t, g.chapterTone);
   // P1-2 (report §12.2): the hard cut lands in a ROOM, not on a lightbox —
@@ -200,59 +242,63 @@ export function bigTextScene(g: SceneCtx): void {
   // skid lines), and the whole assembly dissolves up-and-out (1850-2350ms)
   // as the statement takes the frame. After it dissolves nothing remains —
   // later beats of the staging are the normal statement scene.
-  if (isHook && g.stageT < 1700) {
-    // UP-HOOK-1: 0-420 → 0-180 fade with a 50% frame-zero floor; the door
-    // is ON screen from frame one. outP window 1850-2350 → 1150-1350.
+  if (isHook && g.stageT < 1600) {
+    // U1 (December 2026 review — LAND THE HOOK): the vault door no longer
+    // dissolves — it SWINGS OPEN on its left hinge (1150-1570ms) while the
+    // champagne interior widens behind it, and the statement slams through
+    // the opening (alpha ramp 1130-1390). The metaphor PAYS: the vault
+    // opens, and the thesis was inside it.
     const vp = 0.5 + 0.5 * easeOutCubic(clamp01(g.stageT / 180));
-    const outP = clamp01((g.stageT - 1150) / 200);
-    const vAlpha = vp * (1 - easeInOutSine(outP));
-    if (vAlpha > 0.01) {
-      const vCx = W * 0.40;
-      const vCy = H * 0.47 - outP * 60;
-      const vScale = 1 + outP * 0.14;
+    const SWING = easeInOutSine(clamp01((g.stageT - 1150) / 420));
+    const vCx = W * 0.40;
+    const vCy = H * 0.47;
+    const vScale = 1 + SWING * 0.06;
+    ctx.save();
+    ctx.translate(vCx, vCy);
+    ctx.scale(vScale, vScale);
+    drawVaultDoor(ctx, 0, 0, 400, 460, easeInOutSine(clamp01((g.stageT - 180) / 970)) * Math.PI * 1.5, vp, SWING);
+    ctx.restore();
+    // the impact ring rides the door swing completion (the report's U1 ring)
+    if (g.stageT >= 1570 && g.stageT < 1900) {
+      impactRing(ctx, vCx, vCy, g.stageT, 1570, 250, 2.2, PALETTE.gold);
+    }
+    // the crank presenter — right of the door, reaching the wheel rim
+    // UP-HOOK-1: 420-2150 → 120-1250 (in with the door, out before the slam)
+    if (g.stageT > 120 && g.stageT < 1250) {
+      const crankPose = { ...POSES.pointL, lAU: -96, lAL: -118, rAU: 14, rAL: 22 };
+      drawStickmanV2(ctx, W * 0.60, H * 0.645, 1.3, g.stageT, {
+        pose: crankPose,
+        alpha: vp,
+        look: -0.7,
+        parallax: true,
+        contact: { x: vCx + 74 * vScale, y: vCy - 460 * vScale * 0.14 - 62, hand: 'palm' },
+      }, 41);
+      // the crank's motion language: trailing arcs on the wheel + skid
+      // lines on the floor behind the presenter (the one-light smear the
+      // count host's landings already speak)
       ctx.save();
-      ctx.translate(vCx, vCy);
-      ctx.scale(vScale, vScale);
-      drawVaultDoor(ctx, 0, 0, 400, 460, easeInOutSine(clamp01((g.stageT - 180) / 970)) * Math.PI * 1.5, vAlpha);
-      ctx.restore();
-      // the crank presenter — right of the door, reaching the wheel rim
-      // UP-HOOK-1: 420-2150 → 120-1250 (in with the door, out before the slam)
-      if (g.stageT > 120 && g.stageT < 1250) {
-        const crankPose = { ...POSES.pointL, lAU: -96, lAL: -118, rAU: 14, rAL: 22 };
-        drawStickmanV2(ctx, W * 0.60, H * 0.645, 1.3, g.stageT, {
-          pose: crankPose,
-          alpha: vAlpha,
-          look: -0.7,
-          parallax: true,
-          contact: { x: vCx + 74 * vScale, y: vCy - 460 * vScale * 0.14 - 62, hand: 'palm' },
-        }, 41);
-        // the crank's motion language: trailing arcs on the wheel + skid
-        // lines on the floor behind the presenter (the one-light smear the
-        // count host's landings already speak)
-        ctx.save();
-        ctx.globalAlpha = vAlpha * 0.5;
-        ctx.strokeStyle = '#93A9BD';
-        ctx.lineWidth = 6;
-        ctx.lineCap = 'round';
-        const wy = vCy - 460 * vScale * 0.14;
-        for (let k = 0; k < 3; k++) {
-          const a0 = (g.stageT / 180 + k * 0.7) % (Math.PI * 2);
-          ctx.beginPath();
-          ctx.arc(vCx, wy, 84 * vScale, a0, a0 + 0.5);
-          ctx.stroke();
-        }
-        ctx.strokeStyle = rgba(PALETTE.inkSoft, 0.5);
-        ctx.lineWidth = 4;
-        for (let k = 0; k < 3; k++) {
-          const lx = W * 0.60 + 60 + k * 26;
-          const ly = H * 0.645 + 26 + (k % 2) * 8;
-          ctx.beginPath();
-          ctx.moveTo(lx, ly);
-          ctx.lineTo(lx + 44, ly);
-          ctx.stroke();
-        }
-        ctx.restore();
+      ctx.globalAlpha = vp * 0.5;
+      ctx.strokeStyle = '#93A9BD';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      const wy = vCy - 460 * vScale * 0.14;
+      for (let k = 0; k < 3; k++) {
+        const a0 = (g.stageT / 180 + k * 0.7) % (Math.PI * 2);
+        ctx.beginPath();
+        ctx.arc(vCx, wy, 84 * vScale, a0, a0 + 0.5);
+        ctx.stroke();
       }
+      ctx.strokeStyle = rgba(PALETTE.inkSoft, 0.5);
+      ctx.lineWidth = 4;
+      for (let k = 0; k < 3; k++) {
+        const lx = W * 0.60 + 60 + k * 26;
+        const ly = H * 0.645 + 26 + (k % 2) * 8;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx + 44, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
   // F-24 (VFX review — the recurring dead bottom-left floor): statement
@@ -266,7 +312,7 @@ export function bigTextScene(g: SceneCtx): void {
   // pill band. 0.34 alpha — a visible whisper (the VLM read 0.14 as empty
   // floor), never a competing mass.
   {
-    const gnAlpha = clamp01((g.stageT - 500) / 700) * 0.34;
+    const gnAlpha = btVariant === 'B' ? 0 : clamp01((g.stageT - 500) / 700) * 0.34;
     if (gnAlpha > 0 && lines.length) {
       ctx.save();
       ctx.globalAlpha = gnAlpha;
@@ -475,7 +521,12 @@ export function bigTextScene(g: SceneCtx): void {
     // same staging hold the words instead of re-slamming them).
     const strike = strikeScale(isHook ? sT : g.stageT, 340);
     lines.forEach((ln, i) => {
-      const ap = clamp01(((isHook ? sT : g.stageT) - 80) / 260);
+      // F-08 panel round 2: the hook's slam must be >=90% opaque by 1.35 s
+      // (the panel measured ~70-80% at 1.35). The hook's alpha ramp
+      // steepens: onset sT-20, full at sT 220 (stageT 1270).
+      const ap = isHook
+        ? clamp01(((sT) - 20) / 220)
+        : clamp01((g.stageT - 80) / 260);
       if (ap <= 0 || alphaMul <= 0) return;
       ctx.save();
       ctx.globalAlpha = ap * alphaMul;
@@ -496,7 +547,9 @@ export function bigTextScene(g: SceneCtx): void {
       // 0.30H (cap top ~0.21H); line 2 to 0.49H; underline 0.62H; host
       // 0.672H. Top gap ~0.21H < 20% bar. A statement beat starts high and
       // heavy — the top-heavy stack is also the correct editorial read.
-      ctx.translate(W / 2, H * 0.30 + i * 190);
+      // U9: variant C staggers the two lines into opposing columns
+      const lineCx = btVariant === 'C' ? (i === 0 ? W * 0.32 : W * 0.68) : W / 2;
+      ctx.translate(lineCx, H * 0.30 + i * 190);
       ctx.scale(scale, scale);
       if (i === 0) {
         setFont(ctx, size, 700, FONT_DISPLAY);
@@ -628,7 +681,21 @@ export function bigTextScene(g: SceneCtx): void {
   // baseline), wipes under the words, and its end-cap stays the palm's
   // contact target (the B4-certified bracket).
   const up2 = clamp01(((isHook ? sT : g.stageT) - 1500) / 700);
-  if (up2 > 0) {
+  if (up2 > 0 && btVariant === 'C') {
+    // variant C's connector — one vertical gold rule between the
+    // staggered columns (the underline's job, new geometry)
+    ctx.save();
+    ctx.globalAlpha = up2 * 0.9;
+    ctx.strokeStyle = PALETTE.gold;
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.5, H * 0.30 + 60);
+    ctx.lineTo(W * 0.5, H * 0.30 + 60 + 240 * easeOutCubic(up2));
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (up2 > 0 && btVariant !== 'C') {
     ctx.save();
     ctx.globalAlpha = up2;
     ctx.strokeStyle = PALETTE.gold;
@@ -651,6 +718,28 @@ export function bigTextScene(g: SceneCtx): void {
     ctx.lineTo(W / 2 - 280 + w, H * 0.53);
     ctx.stroke();
     ctx.restore();
+  }
+  // U9: variant B — THE KICKER RAIL. The full-width champagne rule with a
+  // gold tick rides ABOVE the statement (the numeral is retired in B): a
+  // second grammar the eye reads as a different statement family.
+  if (btVariant === 'B') {
+    const railP = clamp01(((isHook ? sT : g.stageT) - 1200) / 600);
+    if (railP > 0) {
+      ctx.save();
+      ctx.globalAlpha = railP;
+      ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.9);
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.10, H * 0.125);
+      ctx.lineTo(W * 0.10 + W * 0.80 * easeOutCubic(railP), H * 0.125);
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.gold;
+      ctx.beginPath();
+      ctx.arc(W * 0.10 + W * 0.80 * easeOutCubic(railP), H * 0.125, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
   // A-2/UP-1.2 — THE UNDERLINE RE-IGNITES at the same 55% seam: the rule
   // re-wipes in display gold with a small ring at the end-cap — the second

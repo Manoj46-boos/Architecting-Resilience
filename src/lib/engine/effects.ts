@@ -122,7 +122,13 @@ export function drawGrain(ctx: CanvasRenderingContext2D, W: number, H: number, a
   // the same trap the report flagged in lightRays); overlay of a
   // 128±64-centred tile at these alphas lands the grain at
   // perceptible-but-barely AND makes the three-tile flicker measurable.
-  ctx.globalCompositeOperation = 'overlay';
+  // BUG-B panel round 3: overlay is ALSO a near-no-op on the film's DARK
+  // rooms (2·base·blend with base ~0.1 quantizes to <1/255 — the dark
+  // holds rendered pair-identical). The composite switches to 'screen'
+  // (adds a whisper of the tile's own light on dark ground, where the
+  // midnight-reserve palette lives) and the alpha register drops to keep
+  // the same felt intensity on light plates.
+  ctx.globalCompositeOperation = 'screen';
   const pat = ctx.createPattern(tile as CanvasImageSource, 'repeat');
   if (pat) {
     ctx.fillStyle = pat;
@@ -1469,6 +1475,24 @@ export function impactRing(
   const age = t - t0;
   if (age < 0 || age > 380) return;
   const p = age / 380;
+  // F-31 (December 2026 review — RINGS NEVER STAMP ON TEXT): the AT1
+  // overturn ring swept across the event card's copy; the stress rings
+  // crossed the CUSTODY/PROTECTION pills. The ring's radius now CLAMPS to
+  // the nearest registered content rect (minus 26px clearance) — the
+  // celebration stops at the text's own boundary instead of printing
+  // through it.
+  let rMax = r * scale;
+  try {
+    // late import cycle break: guardRects is stable at call time
+    const { guardRects } = require('./collision') as { guardRects: () => Array<{ x: number; y: number; w: number; h: number; cls?: string }> };
+    for (const gr of guardRects()) {
+      if (gr.cls && gr.cls !== 'content') continue;
+      const dx = Math.max(gr.x - cx, 0, cx - (gr.x + gr.w));
+      const dy = Math.max(gr.y - cy, 0, cy - (gr.y + gr.h));
+      const dist = Math.hypot(dx, dy);
+      if (dist < rMax) rMax = Math.max(40, dist - 26);
+    }
+  } catch { /* guard not yet wired in this context */ }
   // re-review calibration: the first pass fired at 0.55 peak alpha and
   // read "near-invisible against the pale plate" — the ring opens to 0.85
   // with a thicker decaying stroke so the slam COMMUNICATES.
@@ -1477,7 +1501,7 @@ export function impactRing(
   ctx.strokeStyle = col;
   ctx.lineWidth = Math.max(2.5, 22 * (1 - p)) * (scale > 1 ? 1.4 : 1);
   ctx.beginPath();
-  ctx.arc(cx, cy, r * scale * (0.22 + 0.78 * easeOutCubic(p)), 0, Math.PI * 2);
+  ctx.arc(cx, cy, Math.min(r * scale * (0.22 + 0.78 * easeOutCubic(p)), rMax), 0, Math.PI * 2);
   ctx.stroke();
   // the hero echo — a second ring one beat behind, half weight: the slam
   // propagates instead of popping once (dossier P3: the hero moment must
@@ -1487,7 +1511,7 @@ export function impactRing(
     ctx.globalAlpha = (1 - p2) * 0.45;
     ctx.lineWidth = Math.max(2, 14 * (1 - p2));
     ctx.beginPath();
-    ctx.arc(cx, cy, r * scale * (0.22 + 0.78 * easeOutCubic(p2)) * 1.25, 0, Math.PI * 2);
+    ctx.arc(cx, cy, Math.min(r * scale * (0.22 + 0.78 * easeOutCubic(p2)) * 1.25, rMax), 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();

@@ -9,7 +9,7 @@
 import { SceneCtx, declareOnScreenHeadline, activeSentenceText, wordOnsetMs } from './scene-context';
 import { clamp01, easeOutCubic, easeOutBack, easeInOutSine, easeInOutCubic, window4, hash01, hashStr } from './easing';
 import {
-  PALETTE, rgba, mixHex, paintBg, scenePlate, chapterFamily, card,
+  PALETTE, rgba, mixHex, paintBg, scenePlate, chapterFamily, card, READ_FLOOR,
   roundRect, glowBlob, FONT_DISPLAY, FONT_UI, TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP, setFont,
 } from './theme';
 import { impactRing, sparkles, subjectHalo, microShake, drawK3D, strikeScale, entranceOffset } from './effects';
@@ -18,6 +18,7 @@ import { accentPulse } from './stickman';
 import { registerHeroObject } from './composition';
 import { sourceTag, wrapText } from './charts';
 import { wrBg, sideHost, qChip, wrKicker } from './scenes-wealth';
+import { resolveProp } from './scene-props';
 
 // ── the two contracts: a deposit vs a custodied security ─────────────────────
 
@@ -61,7 +62,96 @@ export function custodySplitScene(g: SceneCtx): void {
   const spoken = activeSentenceText(g.beat, g.sentenceIndex).toLowerCase(); // UP-C r3: window-proof
   const focusA = /deposit|creditor|balance sheet/.test(spoken);
   const focusB = /custod|segregated|client|ownership/.test(spoken);
-  cards.forEach((C, i) => {
+  if (s.swiss) {
+    // ── U9 (December 2026 review, Part 3 — A DISTINCT SWISS STAGING) ────
+    // The chapter's third custody beat stopped sharing the two-card
+    // template: two BANK slabs at the top pour into ONE neutral-
+    // jurisdiction column below — the argument (where the assets SIT
+    // decides the estate) becomes the composition. The FINMA chips are
+    // promoted into the column at the READ floor (>= 26px, F-27).
+    const swP = clamp01((st - 220) / 700);
+    if (swP > 0) {
+      const banks = [
+        { x: W * 0.125, head: 'A BANK DEPOSIT', tone: PALETTE.down, sub: 'a claim against the bank' },
+        { x: W * 0.535, head: 'A CUSTODIED SECURITY', tone: PALETTE.up, sub: 'an ownership interest' },
+      ];
+      const bw2 = W * 0.265, bh2 = 132; // F-32 probe: bank B ends 0.80W — 60px clear of the host's body envelope
+      const colX = W * 0.415, colY = H * 0.455, colW2 = W * 0.17, colH = H * 0.185;
+      ctx.save();
+      ctx.globalAlpha = swP;
+      banks.forEach((B, i) => {
+        const bp2 = clamp01((st - 220 - i * 360) / 700);
+        if (bp2 <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = swP * bp2;
+        card(ctx, B.x, H * 0.24, bw2, bh2, { r: 18, tint: B.tone, settle: { t: st, landT: 220 + i * 360 } });
+        ctx.fillStyle = B.tone === 'down' ? PALETTE.down : PALETTE.upVivid;
+        ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(B.head, B.x + 30, H * 0.24 + 46);
+        ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
+        ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+        ctx.fillText(B.sub, B.x + 30, H * 0.24 + 96);
+        ctx.restore();
+        registerRect(`swiss:bank${i}`, B.x, H * 0.24, bw2, bh2);
+        // the pour — each bank's assets drop INTO the jurisdiction column
+        ctx.save();
+        ctx.globalAlpha = swP * bp2 * 0.8;
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.75);
+        ctx.lineWidth = 4;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(B.x + bw2 / 2, H * 0.24 + bh2 + 6);
+        ctx.lineTo(B.x + bw2 / 2 + (colX + colW2 / 2 - B.x - bw2 / 2) * 0.5, colY - 8);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      });
+      // the column — the neutral jurisdiction the estate question answers
+      const colP2 = clamp01((st - 1000) / 700);
+      if (colP2 > 0) {
+        ctx.save();
+        ctx.globalAlpha = swP * colP2;
+        ctx.fillStyle = '#F2ECDD';
+        roundRect(ctx, colX, colY, colW2, colH, 16);
+        ctx.fill();
+        ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+        ctx.lineWidth = 3.5;
+        roundRect(ctx, colX, colY, colW2, colH, 16);
+        ctx.stroke();
+        ctx.fillStyle = '#1F2A40';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+        ctx.fillText('A NEUTRAL', colX + colW2 / 2, colY + 44);
+        ctx.fillText('JURISDICTION', colX + colW2 / 2, colY + 92);
+        // the FINMA verdict — promoted to the READ floor (F-27/U9)
+        // the FINMA verdict — promoted to the READ floor (F-27/U9), fitted
+        // to the column's own width (never below the 26px floor)
+        let finmaSize = 34;
+        ctx.font = `700 ${finmaSize}px ${FONT_UI}`;
+        while (ctx.measureText('FINMA: OUTSIDE THE ESTATE').width > colW2 - 22 && finmaSize > 26) {
+          finmaSize -= 2;
+          ctx.font = `700 ${finmaSize}px ${FONT_UI}`;
+        }
+        ctx.fillStyle = PALETTE.upVivid;
+        ctx.fillText('FINMA: OUTSIDE THE ESTATE', colX + colW2 / 2, colY + colH - 56);
+        let retSize = 30;
+        ctx.font = `600 ${retSize}px ${FONT_UI}`;
+        while (ctx.measureText('returned \u2260 instant access').width > colW2 - 22 && retSize > 26) {
+          retSize -= 2;
+          ctx.font = `600 ${retSize}px ${FONT_UI}`;
+        }
+        ctx.fillStyle = '#33415C';
+        ctx.fillText('returned \u2260 instant access', colX + colW2 / 2, colY + colH - 24);
+        ctx.restore();
+        registerRect('swiss:column', colX, colY, colW2, colH);
+        cardRects.push({ x: colX, y: colY, w: colW2, h: colH });
+      }
+      ctx.restore();
+    }
+  } else cards.forEach((C, i) => {
     const cp = clamp01((st - 220 - i * 360) / 700);
     if (cp <= 0) return;
     const cx = x0 + i * (cw + W * 0.03);
@@ -148,7 +238,7 @@ export function custodySplitScene(g: SceneCtx): void {
       // inside the certified card.
       let chipSz = 30;
       ctx.font = `600 ${chipSz}px ${FONT_UI}`;
-      while (ctx.measureText(ch).width > colW && chipSz > 24) {
+      while (ctx.measureText(ch).width > colW && chipSz > 26) { // F-27/U4: the chip floor is the READ floor (26)
         chipSz -= 2;
         ctx.font = `600 ${chipSz}px ${FONT_UI}`;
       }
@@ -695,7 +785,7 @@ export function at1TimelineScene(g: SceneCtx): void {
     }
     ctx.restore();
     registerRect(`at1:ev${i}`, cx2, cardY, cw, chh);
-    if (i === 1 && t > E.t0 && t < E.t0 + 300) impactRing(ctx, ex, tlY, t, E.t0, 140, 1.6, tn);
+    if (i === 1 && t > E.t0 && t < E.t0 + 300) impactRing(ctx, ex, tlY, t, E.t0, 150, 1.8, tn);
   });
   // VFX-ROUND-5 / U-NEXT-1a (THE OVERTURN'S OWN EVENT): at the spoken word
   // 'overturned' (beat clock 13106 — the true word onset), the October
@@ -706,7 +796,27 @@ export function at1TimelineScene(g: SceneCtx): void {
     const OVERTURN_AT = wAt('overturned') >= 0 ? wAt('overturned') : 13106; // F-ANI-1a: rides the spoken word
     if (t > OVERTURN_AT && t < OVERTURN_AT + 760) {
       const exOct = tlX0 + (tlX1 - tlX0) * events[1].x;
-      impactRing(ctx, exOct, tlY, t, OVERTURN_AT, 200, 1.9, PALETTE.downVivid);
+      // F-22 (December 2026 review — THE CLIMAX REACTION SHOT UNDER-PERFORMS):
+      // a $17B wipe-out earned a "ghost ring" — one faint expanding circle.
+      // The overturn now fires the film's biggest impact stack: a double
+      // ring (the strike + a 140ms echo), a 480ms micro-shake, and a
+      // copper flash on the timeline rail — the biggest story beat reads
+      // as the biggest event.
+      impactRing(ctx, exOct, tlY, t, OVERTURN_AT, 265, 2.6, PALETTE.downVivid);
+      impactRing(ctx, exOct, tlY, t, OVERTURN_AT + 200, 195, 1.7, PALETTE.down); // F-22 r3: the echo separates so both rings read
+      // the rail flash — a 260ms copper flare on the overturned node itself
+      {
+        const fl = clamp01(1 - (t - OVERTURN_AT) / 260);
+        if (fl > 0) {
+          ctx.save();
+          ctx.globalAlpha = 0.55 * fl;
+          ctx.fillStyle = PALETTE.downVivid;
+          ctx.beginPath();
+          ctx.arc(exOct, tlY, 34 + 26 * (1 - fl), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
     }
   }
 
@@ -856,8 +966,16 @@ export function controlChecklistScene(g: SceneCtx): void {
     if (cp <= 0) return;
     const cx = W * 0.095 + col * (cw + W * 0.03);
     const cy = H * 0.145 + row * (chh + H * 0.03);
+    // F-13 (December 2026 review — ONE LAYOUT FOR 40 s): the ACTIVE card
+    // carries a SPOTLIGHT while its sentence is live — a warm glow + an
+    // 8px lift — and the landed cards settle back to a calm wash. The eye
+    // always knows which control the narration owns; the 40 s grid reads
+    // as four shots, not one.
+    const focusK = SI === C.sent ? clamp01(SO / 320) : 0;
+    if (focusK > 0) glowBlob(ctx, cx + cw / 2, cy + chh / 2, cw * 0.72, PALETTE.gold, 0.13 * focusK);
     ctx.save();
-    ctx.globalAlpha = cp;
+    ctx.globalAlpha = cp * (SI > C.sent && focusK === 0 ? 0.94 : 1);
+    if (focusK > 0) ctx.translate(0, -8 * focusK);
     const ent = entranceOffset(cp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 44); // UP-E
     ctx.translate(ent.dx, ent.dy);
     card(ctx, cx, cy, cw, chh, { r: 16, settle: { t, landT: 120 + i * 210 } });
@@ -969,7 +1087,14 @@ export function controlChecklistScene(g: SceneCtx): void {
   // pops, which never collide.
   sideHost(g, W * 0.85, {
     gesture: 'count2', seed: 33, rig: 1.45, faceDir: 'left', // UP-D
-    datum: { x: 1440, y: 240, w: 24, h: 420, hand: 'point' },
+    // F-32 (December 2026 review — THE HOST ON CARD 04): the parking datum
+    // sat at x=1440 — 28px INSIDE card 04's plate (854..1468): the solved
+    // arm and shoulder crossed the card's text block every frame of the
+    // 40s beat. The datum moves to the certified-free strip between card
+    // 04's right edge and the host's station (x 1505 — 37px clear of the
+    // plate, inside the arm's 171px span), so the hand PRESENTS the grid
+    // without ever standing on its text.
+    datum: { x: 1505, y: 260, w: 24, h: 400, hand: 'point' },
     walk: true,
     // F-CA-4 (r2 review — the 38s park): the fixed datum stays (the
     // collision law owns it), but the host's head TRACKS the ticking card
@@ -1494,6 +1619,34 @@ export function legitLineScene(g: SceneCtx): void {
         ctx.stroke();
         ctx.fillText(`YR ${yr}`, yx, by + 34);
       }
+      // U8 (December 2026 review, Part 3 — THE DRAGGED LOOK-BACK MARKER):
+      // the ten-year limit is not just a terminus — a gold HANDLE rides
+      // the band from the claim node to YR-10 while the look-back sentence
+      // speaks (eased 1600ms), shading the challenged window behind it.
+      // The presenter's near arm GRIPS the handle (the sideHost contact
+      // below solves onto it) — the lawyer physically drags the statute's
+      // window along the years.
+      const dragP = easeInOutCubic(clamp01((t - 2200) / 1600));
+      const dragX = bx0 + (bx1 - bx0 - 34) * dragP;
+      if (dragP > 0 && dragP < 1) {
+        // the challenged window trails the handle
+        ctx.fillStyle = rgba(PALETTE.down, 0.14);
+        roundRect(ctx, bx0 + 12, by - 5, dragX - bx0 - 12, 10, 5);
+        ctx.fill();
+        // the handle — a gold grip diamond riding the band
+        ctx.save();
+        ctx.translate(dragX, by);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = PALETTE.goldDisplay;
+        roundRect(ctx, -11, -11, 22, 22, 4);
+        ctx.fill();
+        ctx.strokeStyle = rgba('#0F1B30', 0.85);
+        ctx.lineWidth = 3;
+        roundRect(ctx, -11, -11, 22, 22, 4);
+        ctx.stroke();
+        ctx.restore();
+        void dragX;
+      }
       // the 10-year marker
       const mp = clamp01((t - 2200) / 560);
       if (mp > 0) {
@@ -1592,6 +1745,16 @@ export function legitLineScene(g: SceneCtx): void {
   declareHostContact('line:side0', 'line:side1', 'line:side0t', 'line:side1t', 'card@874,178', 'qchip:NOT AUTOMATICALLY INVALID@500', 'qchip:NOT AUTOMATICALLY SAFE AT YEAR TEN@500');
   sideHost(g, W * 0.875, {
     gesture: 'pointL', seed: 42, rig: 1.45, faceDir: 'left',
+    // U8: during the drag window the near arm solves ONTO the moving
+    // handle — the arm, the head yaw and the contact shadow chase the
+    // dragged marker frame by frame (the enacted look-back).
+    ...((() => {
+      const by0 = H * 0.60, bx00 = W * 0.095, bx10 = W * 0.73;
+      const dg = easeInOutCubic(clamp01((t - 2200) / 1600));
+      return dg > 0 && dg < 1
+        ? { contact: { x: bx00 + (bx10 - bx00 - 34) * dg, y: by0, hand: 'fist' as const } }
+        : {};
+    })()),
     datum: { x: W * 0.60, y: H * 0.60 - 62, w: W * 0.12, h: 92, hand: 'point' }, // B-w4: the aim tracks the lifted look-back band
     headYawChase: -0.4, lookChase: -0.4,
   });
@@ -1794,6 +1957,11 @@ export function caseFileScene(g: SceneCtx): void {
   declareHostContact('case:stampT');
   sideHost(g, W * 0.855, {
     gesture: 'serious', seed: 45, rig: 1.45, faceDir: 'left',
+    // F-25 (December 2026 review — THE PROP LEDGER PUT TO WORK): the
+    // case-file presenter carries the document the scene is about — the
+    // held-paper verb (ledger-routed, drawn at the near hand with its gold
+    // seal band).
+    prop: resolveProp('caseFile', 'holdCard', true) ? 'holdCard' : undefined,
     // B7 companion (the old datum rect sat ~20px off the folder): the host
     // presents the FILE ITSELF — the folder's near edge, inside reach — and
     // the verdict stamp stays the declared presentation surface below it.
@@ -1919,7 +2087,7 @@ export function counselQuestionsScene(g: SceneCtx): void {
       ctx.lineTo(lx + L.w - 34, sigy + 30);
       ctx.stroke();
       ctx.fillStyle = '#51617A';
-      ctx.font = `600 24px ${FONT_UI}`;
+      ctx.font = `600 ${READ_FLOOR}px ${FONT_UI}`; // F-27/U4: was 24 — under the phone floor
       ctx.textAlign = 'right';
       ctx.textBaseline = 'alphabetic';
       ctx.fillText('COUNSEL — IN WRITING', lx + L.w - 34, sigy + 56);
@@ -2012,6 +2180,8 @@ export function counselQuestionsScene(g: SceneCtx): void {
 
   sideHost(g, W * 0.878, {
     gesture: 'count3', seed: 48, rig: 1.38, faceDir: 'left', // UP-D
+    // F-25: counsel's presenter holds the request letter (ledger-routed).
+    prop: resolveProp('counselQuestions', 'holdCard', true) ? 'holdCard' : undefined,
     // C4.5 FIX (the old datum spanned BOTH letters — the presenter's
     // fingertip landed ON card B's border and z-fought it): the hand walks
     // the two letters in narration order, touching each one's near edge on

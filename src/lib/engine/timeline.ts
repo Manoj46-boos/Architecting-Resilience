@@ -19,6 +19,14 @@ export interface SentenceSeg {
 
 export interface TimelineBeat {
   chapter: number;
+  /** U7 (December 2026 review): the beat's ORIGINAL full-script chapter
+   *  (parsed from the sceneKey prefix c1..c6). The cut re-orders chapters,
+   *  but the room families, chapter tones, wash tints and value planes were
+   *  authored for the six-chapter journey — keying them on the CUT position
+   *  mismatched rooms to content (custody rendered the port room,
+   *  liquidity the vault). The manifest keys stay CUT-local (ci-bi-si —
+   *  the voice cache is keyed there); everything visual keys here. */
+  origChapter: number;
   chapterTitle: string;
   beatIndex: number;
   beat: BeatSpec;
@@ -103,6 +111,14 @@ export function gapAfter(sentence: string): number {
   return gap;
 }
 
+/** U7: the beat's original full-script chapter from its sceneKey prefix
+ *  ('c3-segregation' -> 2). Beats of the synthetic cut chapters (the
+ *  cut-liquidity assembly) carry their source chapter's prefix. */
+function origChapterOf(beat: BeatSpec): number {
+  const m = /^c(\d)/.exec(String(beat.scene?.sceneKey ?? ''));
+  return m ? Number(m[1]) - 1 : 0;
+}
+
 export function buildTimeline(manifest: AudioManifest, fps: number): Timeline {
   const beats: TimelineBeat[] = [];
   const chapterCards: Timeline['chapterCards'] = [];
@@ -134,7 +150,13 @@ export function buildTimeline(manifest: AudioManifest, fps: number): Timeline {
         .filter(Boolean);
       // sentence segmentation happens upstream (client sends per-sentence ids);
       // here we discover them from the manifest by beat-prefixed ids.
-      const prefix = `${ci}-${bi}-`;
+      // U7: the VO key namespace rides the chapter's voiceKeyCi pin (the
+      // reorder keeps the cache keys stable); the timeline looks lines up
+      // by the SAME namespace every manifest builder writes.
+      const keyCi = Number.isFinite((chapter as { voiceKeyCi?: number }).voiceKeyCi)
+        ? (chapter as { voiceKeyCi?: number }).voiceKeyCi!
+        : ci;
+      const prefix = `${keyCi}-${bi}-`;
       const sentIdxs: number[] = [];
       let k = 0;
       while (manifest.lines[`${prefix}${k}`]) {
@@ -162,6 +184,7 @@ export function buildTimeline(manifest: AudioManifest, fps: number): Timeline {
       const beatDur = BEAT_LEAD_IN + speakDur + pause + (isEndScreen ? END_SCREEN_HOLD : 0);
       beats.push({
         chapter: ci,
+        origChapter: origChapterOf(beat),
         chapterTitle: chapter.title,
         beatIndex: bi,
         beat,

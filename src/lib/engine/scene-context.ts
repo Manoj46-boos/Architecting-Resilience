@@ -202,7 +202,10 @@ export const REACTIONS: Record<string, ReactionSpec> = {
   // face window) moves onto the SPOKEN word 'overturned' — 0.69 of the
   // beat (beat clock ~13.1s) with a longer 2600ms hold so the shock take
   // reads as held, not flicked.
-  'c3-at1': { atFrac: 0.69, durMs: 2600, amp: AMP.reactionAmp.paradox * 0.30, px: 1612, py: 500 },
+  // F-22 (December 2026 review — the climax earns a legible camera push):
+  // 0.30x -> 0.36x — verified below by the left-column clearance probe; the
+  // push rides ON the spoken word with the 2600ms held shock take.
+  'c3-at1': { atFrac: 0.69, durMs: 2600, amp: AMP.reactionAmp.paradox * 0.36, px: 1612, py: 500 },
   'c5-ltv': { atFrac: 0.62, durMs: AMP.reactionWindowMs, amp: AMP.reactionAmp.fund * 0.18, px: 1651, py: 500 },
   // U-3 (VFX review — "one reaction take per chapter on the payoff line;
   // only 3 scenes use it"): chapters 1, 2 and 4 had no take. Three windows

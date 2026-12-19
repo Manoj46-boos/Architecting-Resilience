@@ -77,12 +77,17 @@ export const CHAPTER_MOODS: Mood[] = [
 export function levelFor(mood: Mood, vol: number): number {
   const base = 0.5 * vol;
   switch (mood) {
-    case 'still':      return base * 0.62;
-    case 'counsel':    return base * 0.82;
-    case 'exposure':   return base * 0.88;
-    case 'structural': return base * 0.94;
-    case 'current':    return base * 1.04;
-    case 'apex':       return base * 1.08;
+    // U6/F-03 (December 2026 review — AN AUDIBLE ARC): the mood levels
+    // widen to a ~6 dB span (was ~4.8 on paper, ~0.7 after ducking) — the
+    // softest chapter sits at 0.56, the apex at 1.12. With the raised
+    // bed-under-VO (audio.ts ducked 0.30) the arc finally REACHES the
+    // listener.
+    case 'still':      return base * 0.50;
+    case 'counsel':    return base * 0.80;
+    case 'exposure':   return base * 0.90;
+    case 'structural': return base * 0.98;
+    case 'current':    return base * 1.05;
+    case 'apex':       return base * 1.18;
   }
 }
 

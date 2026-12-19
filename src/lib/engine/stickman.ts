@@ -168,6 +168,13 @@ export const POSES: Record<string, Pose> = {
   // heroPresent: the signature-scene stance — weight back on the near leg,
   // right arm sweeping high to the K, left hand low and open.
   heroPresent: { ...base(), lean: 7, headTilt: -3, rootY: -2, lLU: -9, lLL: 6, rLU: 11, rLL: -7, lAU: -18, lAL: 14, rAU: 72, rAL: 98, browRaise: 0.25, smile: 0.55 },
+  // U2 (December 2026 review, Part 3 — THE CALM STATEMENT REGISTER): the
+  // statement chapters route to two calm hero poses — the gesture energy
+  // matches the private-bank voice (forearms low, elbows never near the
+  // shoulder line, a settled lean). The flailing heroPresent stays for
+  // energy chapters only.
+  presentLow: { ...base(), lean: 2, headTilt: -2, rootY: -1, lLU: -6, lLL: 4, rLU: 8, rLL: -5, lAU: -14, lAL: 8, rAU: 34, rAL: 52, browRaise: 0.12, smile: 0.42 },
+  palmTable: { ...base(), lean: 1, headTilt: -1, lAU: -20, lAL: -14, rAU: 26, rAL: 38, shoulderDrop: 0.04, browRaise: 0.08, smile: 0.38 },
   // heroPoint: conviction — full-body point up-right, free hand parked on
   // the hip, chin up.
   // heroPoint: conviction — full-body point up-right, free hand parked on
@@ -600,11 +607,16 @@ export class Stickman {
           // PHASE 3: the hero strike rides ON TOP of the two-tier accent —
           // the tier-1 envelope drives the 2.4x increment, the whisper tier
           // stays at the ambient register (motion contrast, not louder noise).
-          rAL: pose.rAL + accent * 44 + full * 44 * (HERO.strikeMul - 1) + arc * 20,
-          lAU: pose.lAU - accent * 26 - full * 26 * (HERO.strikeMul - 1) - arc * 14,
-          lean: pose.lean + (accent * 2 + arc * 1.2),
+          // F-21 (December 2026 review — GESTURE ENERGY vs VOICE REGISTER):
+          // the 44° strikes + 20° arcs read "upbeat explainer" against a
+          // private-bank narration. The strike band drops to 24° (statement
+          // gestures stay <= ~25°), arcs to 12°, the counter-arm to 14° —
+          // the body language now whispers counsel, never shouts.
+          rAL: pose.rAL + accent * 24 + full * 24 * (HERO.strikeMul - 1) + arc * 12,
+          lAU: pose.lAU - accent * 14 - full * 14 * (HERO.strikeMul - 1) - arc * 8,
+          lean: pose.lean + (accent * 1.2 + arc * 0.8),
           headTilt: pose.headTilt - accent * 1.6,
-          shoulderTilt: (pose.shoulderTilt ?? 0) + accent * 6 + full * 4,
+          shoulderTilt: (pose.shoulderTilt ?? 0) + accent * 3.5 + full * 2.5,
           // PANEL ACCEPTANCE (audit FIX 5 — THE HEAD LEAD): the head answers
           // the voice INSIDE the sentence — a small yaw into the presenting
           // side on every accent, on top of the content-bias yaw. The body
@@ -612,7 +624,7 @@ export class Stickman {
           // PHASE 3 (hero register): on tier-1 strikes the head LEADS the
           // take by HERO.headLeadDeg — the head-lead take the audit lists
           // as one of the three body-action hero events.
-          headYaw: (pose.headYaw ?? 0) + accent * 3.5 + full * HERO.headLeadDeg,
+          headYaw: (pose.headYaw ?? 0) + accent * 2.5 + full * HERO.headLeadDeg,
           // F-CD-1 (r2 review — the face that never acts): the brow scalar
           // now rides the same word-accent pulse the forearm rides — every
           // content-word strike lifts the brows ~35% of their range for

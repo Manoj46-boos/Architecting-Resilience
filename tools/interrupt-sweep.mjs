@@ -15,6 +15,7 @@ const BUILD = path.join(REPO, '.render-check-build');
 const { SCRIPT } = require(path.join(BUILD, 'script-data.js'));
 const { splitSentences } = require(path.join(BUILD, 'easing.js'));
 const { buildTimeline } = require(path.join(BUILD, 'timeline.js'));
+const { keyCiFor } = require(new URL('./manifest-common.cjs', import.meta.url).pathname);
 
 function estWords(text) {
   const words = text.split(/\s+/).filter(Boolean);
@@ -26,7 +27,7 @@ const manifest = { lines: {} };
 SCRIPT.forEach((ch, ci) => ch.beats.forEach((beat, bi) => {
   splitSentences(beat.vo).forEach((text, si) => {
     const { words, durMs } = estWords(text);
-    manifest.lines[`${ci}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words };
+    manifest.lines[`${keyCiFor(ch, ci)}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words }; // U7: stable VO namespace
   });
 }));
 const tl = buildTimeline(manifest, 30);

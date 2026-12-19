@@ -50,4 +50,46 @@ function rebalanceToCertified(manifest, buildTimeline, fps, useCut) {
   return tl;
 }
 
-module.exports = { CERTIFIED_FRAMES, CERTIFIED_MS, estWords, rebalanceToCertified };
+/** U7 (December 2026 review): the VO-cache key namespace for a chapter —
+ *  its voiceKeyCi pin (the reorder keeps every cached mp3/sidecar key
+ *  stable) or its cut-array position. ONE law, every manifest builder. */
+function keyCiFor(chapter, ci) {
+  return Number.isFinite(chapter && chapter.voiceKeyCi) ? chapter.voiceKeyCi : ci;
+}
+
+/** U5 (December 2026 review, Part 3 — MEASURED SLOTS, NOT ESTIMATE SLOTS):
+ *  when the Edge sidecar carries real per-line durations, the slot IS the
+ *  measured duration — the voice plays at its natural rate (atempo ~1.0)
+ *  instead of being atempo-stretched into a word-count estimate
+ *  (the review measured p10 0.78 — a line in ten audibly rushed). */
+function measuredOrEstimate(text, sidecar) {
+  if (sidecar && sidecar.durationMs > 0 && Array.isArray(sidecar.words) && sidecar.words.length) {
+    const realMs = sidecar.durationMs < 50 ? Math.round(sidecar.durationMs * 1000) : sidecar.durationMs;
+    if (realMs > 250) {
+      return { words: sidecar.words, durMs: realMs, measured: true };
+    }
+  }
+  return { ...estWords(text), measured: false };
+}
+
+/** U5: absorb the (target - actual) runtime across the beats' pauseAfter
+ *  values (per-iteration change capped at +/-18%, floor 180ms) — the
+ *  residual lands in the pauses, never in the voice. Falls back to the
+ *  caller's own rebalance when pauses cannot close the gap. */
+function rebalanceByPauses(tl, buildTimeline, fps, manifest, targetFrames) {
+  const targetMs = (targetFrames / fps) * 1000 - 16;
+  for (let iter = 0; iter < 3; iter++) {
+    const diff = targetMs - tl.durationMs;
+    if (Math.abs(diff) <= 33) break;
+    const voSum = Object.values(manifest.lines).reduce((a, l) => a + l.durationMs, 0);
+    const gapTotal = Math.max(1, tl.durationMs - voSum);
+    const k = 1 + Math.max(-0.18, Math.min(0.18, diff / gapTotal));
+    for (const b of tl.beats) {
+      b.beat.pauseAfter = Math.max(180, Math.round((b.beat.pauseAfter ?? 350) * k));
+    }
+    tl = buildTimeline(manifest, fps);
+  }
+  return tl;
+}
+
+module.exports = { CERTIFIED_FRAMES, CERTIFIED_MS, estWords, rebalanceToCertified, keyCiFor, measuredOrEstimate, rebalanceByPauses };

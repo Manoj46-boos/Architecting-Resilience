@@ -104,7 +104,7 @@ const VOICE_DIR = path.join(REPO, 'voice-cache');
 // model lives in ONE place (tools/manifest-common.cjs) shared with the
 // upload gate, so gate timing, mix timing and render timing can never
 // disagree. See that file for the measured rationale.
-const { estWords, rebalanceToCertified, CERTIFIED_FRAMES } = require(path.join(REPO, 'tools', 'manifest-common.cjs'));
+const { estWords, rebalanceToCertified, rebalanceByPauses, keyCiFor, measuredOrEstimate, CERTIFIED_FRAMES } = require(path.join(REPO, 'tools', 'manifest-common.cjs'));
 
 async function buildManifest(SCRIPT) {
   // VERIFICATION FIX (found re-verifying the panel fixes in the final film):
@@ -127,7 +127,7 @@ async function buildManifest(SCRIPT) {
       const beat = SCRIPT[ci].beats[bi];
       const sents = splitSentences(beat.vo);
       for (let si = 0; si < sents.length; si++) {
-        const key = `${ci}-${bi}-${si}`;
+        const key = `${keyCiFor(SCRIPT[ci], ci)}-${bi}-${si}`; // U7: stable VO namespace
         const wav = path.join(VOICE_DIR, `${key}.mp3`);
         // UP-6/F-32 (VFX review — SAME LENGTH LAW): with --with-voice the
         // timeline STAYS on the deterministic estimate model — the cached
@@ -136,7 +136,16 @@ async function buildManifest(SCRIPT) {
         // durations here would re-time every beat and change the film's
         // length/cadence — the certified layouts and the 20.7-min runtime
         // hold exactly.
-        const { words, durMs } = sents[si] ? estWords(sents[si]) : { words: [], durMs: 600 };
+        // U5: the slot IS the measured sidecar duration when one exists —
+        // the voice plays at its natural rate; estimates only as fallback.
+        const sidePath = path.join(VOICE_DIR, `${keyCiFor(SCRIPT[ci], ci)}-${bi}-${si}.json`);
+        let sidecar = null;
+        if (fs.existsSync(sidePath)) {
+          try { sidecar = JSON.parse(fs.readFileSync(sidePath, 'utf8')); } catch { sidecar = null; }
+        }
+        const { words, durMs } = sents[si]
+          ? measuredOrEstimate(sents[si], sidecar)
+          : { words: [], durMs: 600 };
         // VFX-ROUND-3 / UP-E (KARAOKE RIDES THE REAL WORDS): the pill's
         // word highlights used the ESTIMATE onsets while the audio plays the
         // TTS stretched into the same slot — on sentences whose estimate ran
@@ -147,7 +156,7 @@ async function buildManifest(SCRIPT) {
         // AUDIBLE word at every stretch ratio, and the timeline's length,
         // beat cadence and every certified layout are untouched.
         let scaled = words;
-        const side = path.join(VOICE_DIR, `${key}.json`);
+        const side = sidecar ? path.join(VOICE_DIR, `${key}.json`) : path.join(VOICE_DIR, `${key}.json`);
         if (fs.existsSync(side)) {
           try {
             const j = JSON.parse(fs.readFileSync(side, 'utf8'));
@@ -221,7 +230,7 @@ async function fetchVoiceCache(SCRIPT) {
     for (let bi = 0; bi < SCRIPT[ci].beats.length; bi++) {
       const beat = SCRIPT[ci].beats[bi];
       const sents = splitSentences(beat.vo);
-      for (let si = 0; si < sents.length; si++) lines.push({ key: `${ci}-${bi}-${si}`, text: sents[si] });
+      for (let si = 0; si < sents.length; si++) lines.push({ key: `${keyCiFor(chapter, ci)}-${bi}-${si}`, text: sents[si] }); // U7: stable VO namespace
     }
   }
   const todo = lines.filter((l) => !fs.existsSync(path.join(VOICE_DIR, `${l.key}.mp3`)));
@@ -230,30 +239,49 @@ async function fetchVoiceCache(SCRIPT) {
   console.log(`[voice] fetching ${todo.length}/${lines.length} sentences (${VOICE_NAME}, rate ${VOICE_RATE})…`);
   let done = 0, failed = 0;
   let cursor = 0;
+  // F-39 (December 2026 review — PROVIDER RESILIENCE): a single 429
+  // stall used to hold the pipeline for hours. Every line now runs a
+  // BOUNDED retry ladder (3 attempts, exponential backoff 2s/8s/30s) and
+  // then gives up that line cleanly — the render completes, the unvoiced
+  // gate still reports the degraded line, and the deterministic
+  // word-clock fallback carries the timeline.
+  const RETRY_DELAYS = [2000, 8000, 30000];
   async function worker() {
     const tts = new EdgeTTS({ timeout: 90000 });
     while (cursor < todo.length) {
       const l = todo[cursor++];
-      try {
-        const r = await tts.generate(l.text, VOICE_NAME, {
-          rate: VOICE_RATE, volume: 0, outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
-        });
-        const audio = Buffer.from(r.audio);
-        if (audio.length < 512) throw new Error('audio too small');
-        fs.mkdirSync(VOICE_DIR, { recursive: true });
-        fs.writeFileSync(path.join(VOICE_DIR, `${l.key}.mp3`), audio);
-        // UP-1 PATCH A (WR-1 report — THE WORD-CLOCK UNIT BUG): Edge's
-        // r.duration is in SECONDS; the sidecar field is named durationMs and
-        // every consumer scales word onsets against it. Writing seconds here
-        // rescaled the whole timeline's words by ~1000x and starved the
-        // film's word-sync layer. The write is now in ms.
-        fs.writeFileSync(path.join(VOICE_DIR, `${l.key}.json`), JSON.stringify({
-          durationMs: Math.round((r.duration ?? 0) * 1000),
-          words: (r.wordBoundaries || []).map((wb) => ({ t: Math.round(wb.offset / 10000), d: Math.round(wb.duration / 10000), w: String(wb.text ?? '') })),
-        }));
-      } catch {
+      let r = null;
+      for (let attempt = 0; attempt <= RETRY_DELAYS.length; attempt++) {
+        try {
+          r = await tts.generate(l.text, VOICE_NAME, {
+            rate: VOICE_RATE, volume: 0, outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
+          });
+          break;
+        } catch (e) {
+          if (attempt === RETRY_DELAYS.length) { r = null; break; }
+          await new Promise((res) => setTimeout(res, RETRY_DELAYS[attempt]));
+        }
+      }
+      if (r) {
+        try {
+          const audio = Buffer.from(r.audio);
+          if (audio.length < 512) throw new Error('audio too small');
+          fs.mkdirSync(VOICE_DIR, { recursive: true });
+          fs.writeFileSync(path.join(VOICE_DIR, `${l.key}.mp3`), audio);
+          // UP-1 PATCH A (WR-1 report — THE WORD-CLOCK UNIT BUG): Edge's
+          // r.duration is in SECONDS; the sidecar field is named durationMs and
+          // every consumer scales word onsets against it. Writing seconds here
+          // rescaled the whole timeline's words by ~1000x and starved the
+          // film's word-sync layer. The write is now in ms.
+          fs.writeFileSync(path.join(VOICE_DIR, `${l.key}.json`), JSON.stringify({
+            durationMs: Math.round((r.duration ?? 0) * 1000),
+            words: (r.wordBoundaries || []).map((wb) => ({ t: Math.round(wb.offset / 10000), d: Math.round(wb.duration / 10000), w: String(wb.text ?? '') })),
+          }));
+        } catch {
+          failed++;
+        }
+      } else {
         failed++;
-        await new Promise((res) => setTimeout(res, 300));
       }
       done++;
       if (done % 25 === 0) console.log(`[voice] ${done}/${todo.length}`);
@@ -425,7 +453,11 @@ async function mixAudioFull(OUT, tl) {
       if (!fs.existsSync(mp3)) { missing++; continue; }
       const realMs = probeDur(mp3);
       if (!realMs) { missing++; continue; }
-      const pcm = decodeF32(mp3, (s.audioDurMs || realMs) / realMs);
+      // U5 safety net: the atempo ratio is clamped to [0.92, 1.08] — no
+      // line is ever audibly rushed or dragged more than 8%.
+      const ratioRaw = (s.audioDurMs || realMs) / realMs;
+      const ratio = Math.min(1.08, Math.max(0.92, ratioRaw));
+      const pcm = decodeF32(mp3, ratio);
       if (!pcm.length) { missing++; continue; }
       voBuffers.set(s.lineId, { sampleRate: 48000, length: pcm.length, getChannelData: () => pcm });
       placed++;
@@ -481,9 +513,8 @@ async function mixAudioFull(OUT, tl) {
   // fails loudly before any frame is encoded. --allow-silent-lines restores
   // the old degrade-to-silence behavior for drafts.
   const unvoicedKeys = Object.keys(manifest.lines).length > 0
-    ? sd0.SCRIPT.flatMap((c, ci) => c.beats.map((b, bi) => ({ b, ci })))
-        .map(({ b, ci }) => ({ b, ci }))
-        .filter(({ b, ci }) => splitSentences(b.vo).some((_, si) => !manifest.lines[`${ci}-${b.beatIndex ?? 0}-${si}`]))
+    ? sd0.SCRIPT.flatMap((c, ci) => c.beats.map((b, bi) => ({ b, ci, c })))
+        .filter(({ b, ci, c }) => splitSentences(b.vo).some((_, si) => !manifest.lines[`${keyCiFor(c, ci)}-${bi}-${si}`]))
     : [];
   void unvoicedKeys; // counted below via the mp3 cache itself
   const expected = sd0.SCRIPT.reduce((a, c) => a + c.beats.reduce((x, b) => x + splitSentences(b.vo).length, 0), 0);
@@ -499,7 +530,13 @@ async function mixAudioFull(OUT, tl) {
   // timeline back on the certified 17,912-frame runtime (tools/
   // manifest-common.cjs). Word onsets ride the same factor — the karaoke
   // keeps riding the audible word.
-  const tl = rebalanceToCertified(manifest, buildTimeline, FPS, useCut);
+  // U5: the runtime lands on the certified frame count by PAUSE
+  // ABSORPTION first (the voice is never stretched); the uniform slot
+  // rescale remains only as the fallback when pauses cannot close the gap.
+  let tl = rebalanceByPauses(buildTimeline(manifest, FPS), buildTimeline, FPS, manifest, CERTIFIED_FRAMES);
+  if (useCut && tl.totalFrames !== CERTIFIED_FRAMES) {
+    tl = rebalanceToCertified(manifest, buildTimeline, FPS, useCut);
+  }
   // U8 (Part 3 — gate uploads on the repo's own retention lint): the
   // anchor-rotation lint exists in director.ts but nothing ran it. It runs on
   // EVERY render now, plus the one rule it lacked — no 2.5s window without a

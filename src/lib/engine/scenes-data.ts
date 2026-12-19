@@ -3902,52 +3902,17 @@ export function aiDatacenterScene(g: SceneCtx): void {
 export function statCardsScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   bg(g, 181, 0.55);
-  sceneTitle(ctx, 'The numbers, plainly', 180, 220, clamp01(t / 600));
-  // F-2.6 (WR-1 report — THE SEMANTIC TONES READ AS INCONSISTENCY): cold
-  // viewers read the emerald/copper stat accents as "two different accent
-  // colors = no system". The report's own remedy — a persistent gold-vs-
-  // semantic legend — rides the title band, right-aligned clear of the
-  // host corridor: the gold dot = the headline number, emerald = secured,
-  // copper = exposed. The semantics stay; the clash read goes.
-  {
-    // AR-3 (Part 2 §2.2 — THE DANGLING LEGEND): the key rode beats whose
-    // cards carry NO semantic tones at all — a UI promise with no referent
-    // ("leftover chrome"). The legend now draws ONLY when the beat's cards
-    // actually use the secured/exposed tones the key names.
-    const _cardsAR3 = (s.cards as any[]) || [];
-    const hasTones = _cardsAR3.some((c) => c && (c.tone === 'up' || c.tone === 'down'));
-    const lp = hasTones ? clamp01((t - 1200) / 600) : 0;
-    if (lp > 0) {
-      ctx.save();
-      ctx.globalAlpha = lp;
-      setFont(ctx, 30, 600);
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      const items: Array<[string, string]> = [
-        ['headline', PALETTE.gold],
-        ['secured', PALETTE.upVivid],
-        ['exposed', PALETTE.down],
-      ];
-      // F-2.6 placement (guard-verified): the key LEFT-anchors after the
-      // scene title (x 660) — the right-aligned variant plated the side
-      // host's body band (44px deep, sweep-caught). The title band ends
-      // well before the host corridor and the hero card top (238).
-      const gapW = 34, dotW = 26;
-      let x = 780;
-      const widths = items.map(([label]) => ctx.measureText(label).width);
-      items.forEach(([label, color], i) => {
-        ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-        ctx.fillText(label, x + dotW, 218);
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(x + dotW / 2, 214, 9, 0, Math.PI * 2);
-        ctx.fill();
-        x += dotW + widths[i] + gapW;
-      });
-      ctx.restore();
-      registerText("statCards:toneLegend", 780, 194, x - 780 - gapW, 40);
-    }
-  }
+  // U9 (December 2026 review, Part 3 — PER-SCENE TITLES): the hardcoded
+  // 'The numbers, plainly' shipped three times over three different stat
+  // stories — the clearest template smell in the film. The title now
+  // reads the beat's own sceneTitle prop; the default stays for beats
+  // that do not supply one.
+  sceneTitle(ctx, String((s as { sceneTitle?: string }).sceneTitle ?? 'The numbers, plainly'), 180, 220, clamp01(t / 600));
+  // F-06 (December 2026 review — THE META-CHIP LEGEND RETIRES): the
+  // headline/secured/exposed key was UI residue — nothing on screen
+  // explained it, and the December panel read it as debug labels. The
+  // emerald/copper accents are self-evident on the cards themselves; the
+  // legend block is gone.
   // AUDIT-ROUND-2 (fix 2 — ONE HERO PER FRAME): the three equal cards read
   // at the phone gate as "crowded at phone width; cards read clip-arty" —
   // three competing masses, none dominant. The panel's rule: one dominant
@@ -3992,9 +3957,22 @@ export function statCardsScene(g: SceneCtx): void {
   // window): the hero plate's left edge pulled inside the frame bound with
   // camera margin at every certified camera state (the mid-plane depth
   // shift + the 1.15 truck sweep no longer carry it past the bound).
-  const hx0 = 200;
+  // F-12 (December 2026 review — ONE STAGING HOLDS 14.5 s): the beat
+  // RE-STAGES once mid-beat (c1-bernstein held one arrangement for 14.5 s
+  // — twice the 5-12 s chart-hold the scene-cadence research budgets).
+  // At ~48% of the beat the hero card compresses into a LEFT two-shot
+  // (1120 -> 820 wide, eased 700 ms) and the demoted stat row climbs into
+  // a stacked right column — a new arrangement the viewer reads as a new
+  // shot, not a re-skin. Scrub-safe: pure f(t, beat duration).
+  const reStageAt = Math.min(7600, g.d * 0.48);
+  const rs = easeOutCubic(clamp01((t - reStageAt) / 700));
+  // F-32 probe fix: the re-stage slides the hero RIGHT (into the space the
+  // demoted row vacated) and the chip column takes the LEFT flank — the
+  // presenter's hand corridor (~1350+) and the exit truck's left extreme
+  // both stay clear (sweep-verified).
+  const hx0 = 200 + rs * 280;
   const hy0 = H * 0.22;
-  const hw = 1120;
+  const hw = 1120 - rs * 420;
   // B-w4 (the caption-clearance law, scene side): the hero plate shortens
   // 400 → 380 so the demoted chip row beneath it (hy0+hh+6, plates 84px)
   // climbs out of the widened 64px band — the sweep convicted the row 12-15px
@@ -4029,6 +4007,24 @@ export function statCardsScene(g: SceneCtx): void {
     deskRule(ctx, hx0 + 72, hy0 + 52, hw - 144, easeOutCubic(heroP0), 1);
   }
   const heroP = heroP0;
+  // BUG-B (December 2026 review — FRAMES MUST NEVER REPEAT): the hero
+  // plate carries a CONTINUOUS specular sheen — a soft diagonal light
+  // band sweeping on a 5.2s clock (peak alpha 0.055). Paint-only, zero
+  // geometry change: every frame of a 14 s hold now differs by a visible
+  // breath of light, the After-Skool-grade living surface.
+  if (heroP > 0.2) {
+    const sheenT = (t / 3600) % 1;
+    const sheenX = hx0 - 300 + sheenT * (hw + 900);
+    const sh = ctx.createLinearGradient(sheenX - 240, hy0, sheenX + 240, hy0 + hh);
+    sh.addColorStop(0, rgba('#FFFFFF', 0));
+    sh.addColorStop(0.5, rgba('#FFFFFF', 0.12 * heroP));
+    sh.addColorStop(1, rgba('#FFFFFF', 0));
+    ctx.save();
+    ctx.fillStyle = sh;
+    roundRect(ctx, hx0, hy0, hw, hh, 34);
+    ctx.fill();
+    ctx.restore();
+  }
   if (heroP > 0) {
     ctx.save();
     ctx.globalAlpha = heroP;
@@ -4151,43 +4147,57 @@ export function statCardsScene(g: SceneCtx): void {
   // the hero rack from its own summary row
   ctx.save();
   ctx.translate(chipDepth.dx, chipDepth.dy);
+  // F-12 companion: the chip geometry lerps into the right column at the
+  // re-stage point (row under the card -> stacked column beside it).
+  const COL_X = 185, COL_W = 280, COL_GAP = 150; // F-32 probe: the column takes the left flank (185..465) — inside the exit-truck left margin (~175 at the worst stack), clear of the title band, the hero (480+) and the presenter's corridor
   chips.forEach((c, i) => {
     const cp2 = clamp01((t - 1500 - i * 550) / 700);
     if (cp2 <= 0) return;
     const ct = TONE(c.tone || 'up');
-    const cx2 = 200 + i * (hw / 2 + 20); // S5 fix: the pair stops crowding
+    const cx2 = 200 + i * (hw / 2 + 20) + rs * (COL_X - (200 + i * (hw / 2 + 20))); // S5 fix + F-12 re-stage
+    const chipW = hw / 2 - 40 + rs * (COL_W - (hw / 2 - 40));
     // VFX-ROUND-4 / F-12 (THE BADGES OWN THEIR OWN BAND): the row rode at
     // hy0+hh-8 — its top 8px INSIDE the hero plate, the read the
     // round-4 panel caught ('badges straddling the hero card's bottom
     // border'). The row now drops 18px BELOW the hero's bottom edge —
     // a visible 15-20px gap at rest, ≥104px of air under the 1-row caption
     // band at every certified camera state.
-    const cy2 = hy0 + hh + 18;
+    const cy2 = hy0 + hh + 18 + rs * (hy0 + 44 + i * COL_GAP - (hy0 + hh + 18));
     ctx.save();
     ctx.globalAlpha = cp2;
-    registerRect(`statCards:chip${i}`, cx2, cy2, hw / 2 - 40, 78);
+    registerRect(`statCards:chip${i}`, cx2, cy2, chipW, 78);
+    // BUG-B companion: the chip row answers the VOICE — each sentence
+    // onset re-punches the chips 5% (the same sentPop clock the hero
+    // numeral rides), so the hold's lower band never sits still either.
+    const chipPop = g.sentenceIndex >= 1 ? Math.sin(Math.PI * clamp01(g.sentenceOnsetT / 420)) * 0.05 : 0;
     const sqC = settleSquash(t - (1500 + i * 550 + 700)); // D2 settle
+    if (chipPop > 0.002) {
+      const popCx = cx2 + chipW / 2, popCy = cy2 + 42;
+      ctx.translate(popCx, popCy);
+      ctx.scale(1 + chipPop, 1 + chipPop);
+      ctx.translate(-popCx, -popCy);
+    }
     if (sqC.sy !== 1) {
-      ctx.translate(cx2 + (hw / 2 - 40) / 2, cy2 + 42);
+      ctx.translate(cx2 + chipW / 2, cy2 + 42);
       ctx.scale(sqC.sx, sqC.sy);
-      ctx.translate(-(cx2 + (hw / 2 - 40) / 2), -(cy2 + 42));
+      ctx.translate(-(cx2 + chipW / 2), -(cy2 + 42));
     }
     // 4.3: the demoted chips ride their chapter's plane too — cream pill
     // ('card'), tone slab ('room'), or a bare ledger entry ('desk'). Same
     // rect in all three.
     if (valuePlane === 'card') {
       ctx.fillStyle = PALETTE.white;
-      roundRect(ctx, cx2, cy2, hw / 2 - 60, 84, 42);
+      roundRect(ctx, cx2, cy2, chipW - 20, 84, 42);
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = rgba(ct.main, 0.5);
-      roundRect(ctx, cx2, cy2, hw / 2 - 60, 84, 42);
+      roundRect(ctx, cx2, cy2, chipW - 20, 84, 42);
       ctx.stroke();
     } else if (valuePlane === 'room') {
       // the room slab, one register down (theme.toneRoom's mix) and sharp —
       // unmistakably NOT a pill
       ctx.fillStyle = roomFill(String(c.tone || 'up'));
-      roundRect(ctx, cx2, cy2, hw / 2 - 60, 84, 3);
+      roundRect(ctx, cx2, cy2, chipW - 20, 84, 3);
       ctx.fill();
       // 100-JUDGE VISUAL AUDIT (Fix 2 — THE GHOST CHIP): the bare room slab
       // on the toned plate measured near-invisible, so the demoted numeral
@@ -4195,7 +4205,7 @@ export function statCardsScene(g: SceneCtx): void {
       // rule anchor the chip: a deliberate entry, not a stray number.
       ctx.lineWidth = 2;
       ctx.strokeStyle = rgba(PALETTE.ink, 0.28);
-      roundRect(ctx, cx2, cy2, hw / 2 - 60, 84, 3);
+      roundRect(ctx, cx2, cy2, chipW - 20, 84, 3);
       ctx.stroke();
       ctx.fillStyle = PALETTE.gold;
       roundRect(ctx, cx2 + 30, cy2 + 16, 44 * easeOutCubic(cp2), 5, 2.5);
@@ -4254,7 +4264,7 @@ export function statCardsScene(g: SceneCtx): void {
     let lSize = 34;
     setFont(ctx, lSize, 600);
     const short0 = String(c.label ?? '').split(' · ')[0];
-    const maxLW2 = Math.max(120, cx2 + (hw / 2 - 60) - 24 - (cx2 + 34 + bw + 22));
+    const maxLW2 = Math.max(120, chipW - 84 - (34 + bw + 22)); // F-12: chip-relative wrap width
     let glAll = wrapText(ctx, short0, maxLW2, lSize, 600);
     // U7 (market review S6): the demoted labels join the 30px tier (was 28)
     // — the SIPC “of which, cash” line reads at the feed like every other

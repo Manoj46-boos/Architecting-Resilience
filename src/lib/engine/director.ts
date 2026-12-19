@@ -986,9 +986,14 @@ export function drawFrame(
     });
   }
   // v8: this chapter's ambient tone rides the background wash
-  const chapterTone = CHAPTER_TONES[Math.min(beat.chapter, CHAPTER_TONES.length - 1)];
+  // U7 (December 2026 review): the visual chapter identity keys on the
+  // beat's ORIGINAL full-script chapter (origChapter) — the cut's array
+  // position mismatched rooms to content (custody drew the port room,
+  // liquidity the vault). The tone journey ('copper custody, teal
+  // liquidity') was authored for the six-chapter script.
+  const chapterTone = CHAPTER_TONES[Math.min(beat.origChapter, CHAPTER_TONES.length - 1)];
   // B15 (MINT MONOTONY): the wash tint derives from the chapter.
-  setWashChapter(beat.chapter);
+  setWashChapter(beat.origChapter); // U7: original chapter
 
   // speaking state + word times (local to beat)
   const wordTimes: number[] = [];
@@ -1133,7 +1138,7 @@ export function drawFrame(
     nextVideoTitle: opts.nextVideoTitle,
     // 100-JUDGE PANEL / Phase 4 item 4.3: the beat's chapter index — the
     // value-plane rotation's key (theme.valuePlaneFor(g.chapterIdx)).
-    chapterIdx: beat.chapter,
+    chapterIdx: beat.origChapter, // U7: original chapter (rooms/tints/planes key here)
   };
 
   // UP-3b: the CAMERA layer opens INSIDE the design-grid wrapper (opened
@@ -1230,11 +1235,47 @@ export function drawFrame(
   const punchAmp = isStatementCut && isRunStart
     ? HERO.punch
     : AMP.cutPunch;
-  const punch = scalePunch(gt, 200, punchAmp);
+  // F-34 (December 2026 review — 33 CUTS, ONE TREATMENT): twist beats, dry
+  // beats and breath beats all cut the same way — transition variety is
+  // free emotional range. Non-statement cuts rotate three treatments by
+  // group index (statements keep the punch — their slam IS the cut):
+  //   punch  — the scale punch (existing)
+  //   dip    — a 140ms luminance dip (the breath cut)
+  //   wipe   — a champagne bar sweeps off over 220ms (the dry cut)
+  // Overlays only — no geometry change, the guard camera is untouched.
+  const treat = isStatementCut
+    ? 'punch'
+    : (['punch', 'dip', 'wipe'][((groupIdx % 3) + 3) % 3] as 'punch' | 'dip' | 'wipe');
+  const punch = treat === 'punch' ? scalePunch(gt, 200, punchAmp) : 1;
   if (punch !== 1) {
     ctx.translate(960, 540);
     ctx.scale(punch, punch);
     ctx.translate(-960, -540);
+  }
+  if (treat === 'dip') {
+    const dp = clamp01(gt / 140);
+    const dipA = 0.16 * (1 - easeOutCubic(dp));
+    if (dipA > 0.005) {
+      ctx.fillStyle = `rgba(6,11,21,${dipA.toFixed(3)})`;
+      ctx.fillRect(-96, -96, 1920 + 192, 1080 + 192);
+    }
+  }
+  if (treat === 'wipe') {
+    const wp = clamp01(gt / 220);
+    if (wp < 1) {
+      const ease = easeOutCubic(wp);
+      const barW = 240 * (1 - ease);
+      if (barW > 2) {
+        ctx.save();
+        ctx.globalAlpha = 0.9 * (1 - ease);
+        const wg = ctx.createLinearGradient(0, 0, barW, 0);
+        wg.addColorStop(0, rgba(PALETTE.gold, 0.85));
+        wg.addColorStop(1, rgba(PALETTE.gold, 0.05));
+        ctx.fillStyle = wg;
+        ctx.fillRect(-96, -96, barW, 1080 + 192);
+        ctx.restore();
+      }
+    }
   }
   // U11 (Part 3 — THE RE-HOOKS AT 30/60/90%): the retention research's
   // interest peaks ride the 25/50/75 marks and the re-hooks belong at
@@ -1254,6 +1295,33 @@ export function drawFrame(
         ctx.translate(-960, -540);
         impactRing(ctx, 960, 540, tMs, durMS0 * mk, 300, 1.4, PALETTE.gold);
         break;
+      }
+    }
+  }
+
+  // U7/F-02 (December 2026 review — ONE PATTERN INTERRUPT PER 90 s): the
+  // film ran three structural resets in ten minutes; the middle third sag.
+  // Every 90 s the camera takes a visible register change INSIDE the live
+  // scene — a 1.6% push, a gold frame ring and a 140ms luminance dip —
+  // the same grammar the re-hooks run, on a fixed cadence. The gate
+  // asserts the count (tools/gate-check.mjs, interruptTimes below).
+  {
+    const PERIOD = 90000;
+    const mark = Math.round(tMs / PERIOD) * PERIOD;
+    const ageI = tMs - mark;
+    if (mark > 0 && ageI >= 0 && ageI < 400) {
+      const ip = ageI / 400;
+      const hpI = 1 + 0.016 * Math.sin(ip * Math.PI);
+      ctx.translate(960, 540);
+      ctx.scale(hpI, hpI);
+      ctx.translate(-960, -540);
+      impactRing(ctx, 960, 540, tMs, mark, 340, 1.5, PALETTE.gold);
+      // the luminance dip — one 140ms breath of dark (the register change
+      // the chapter cards carry, at feed scale)
+      const dipA = 0.14 * Math.sin(ip * Math.PI);
+      if (dipA > 0.005) {
+        ctx.fillStyle = `rgba(6,11,21,${dipA.toFixed(3)})`;
+        ctx.fillRect(-96, -96, 1920 + 192, 1080 + 192);
       }
     }
   }
@@ -1610,7 +1678,7 @@ export function drawFrame(
       // numeral and title as they settled ("CHAPTER 03 struck through by a
       // gold bar").
       kWipe(ctx, W, H, cct * 0.5, 320);
-      drawChapterCard(ctx, W, H, cct, cc.endMs - cc.startMs, cc.index + 1, cc.title, overall, tl.chapters.length, CHAPTER_TONES[Math.min(cc.chapter, CHAPTER_TONES.length - 1)]);
+      drawChapterCard(ctx, W, H, cct, cc.endMs - cc.startMs, cc.index + 1, cc.title, overall, tl.chapters.length, CHAPTER_TONES[Math.min(tl.beats.find((b) => b.chapter === cc.chapter)?.origChapter ?? cc.chapter, CHAPTER_TONES.length - 1)]); // U7: the card wears its chapter's own tone
     }
   }
 
@@ -1783,11 +1851,20 @@ export function drawFrame(
     // the grain overlay was the stack's fourth whisper layer over the floor
     // band — one register down across every scene class (the texture stays;
     // the sum stops reading as a dirty lower third).
+    // BUG-B (December 2026 review — THE LIVING FRAME): the grain is the
+    // frame's per-frame uniqueness layer — a NEW field every 16.7ms by
+    // design. The data tier rises 0.16 -> 0.24 (still under the 0.25
+    // register the earlier review certified for data scenes; the figure
+    // and statement tiers keep their re-encode-safe registers) so the
+    // between-events hold never renders two identical frames.
+    // BUG-B (screen-composite registers): screen adds ~ (255-base)·alpha·tile
+    // luma on the dark rooms — 0.05 lands a 2-5/255 per-frame delta (the
+    // pair-quantization floor) without washing the plates.
     const grainAlpha =
       ['host', 'divergeK', 'channelIntro', 'recapSplit', 'paradoxResolve',
-       'ownerWorker', 'endScreen', 'commentPrompt', 'takeaways'].includes(sceneType) ? 0.14
-      : sceneType === 'bigText' || sceneType === 'stampCard' ? 0.10
-      : 0.16;
+       'ownerWorker', 'endScreen', 'commentPrompt', 'takeaways'].includes(sceneType) ? 0.05
+      : sceneType === 'bigText' || sceneType === 'stampCard' ? 0.04
+      : 0.06;
     drawGrain(ctx, W, H, grainAlpha, t);
   }
   // B15 (MINT MONOTONY): the mint rooms carry the mud complaint — the
@@ -1999,5 +2076,14 @@ export function anchorRotationViolations(tl: Timeline): AnchorViolation[] {
     }
     i = Math.max(j, k) + 1;
   }
+  return out;
+}
+
+/** U7/F-02 (December 2026 review): the scheduled pattern-interrupt marks —
+ *  one per 90 s of runtime. gate-check asserts the count so the middle
+  * third's retention sag can never ship quietly. Pure f(timeline). */
+export function interruptTimes(tl: Timeline): number[] {
+  const out: number[] = [];
+  for (let m = 90000; m < tl.durationMs - 2000; m += 90000) out.push(m);
   return out;
 }

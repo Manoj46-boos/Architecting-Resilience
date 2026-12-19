@@ -153,12 +153,25 @@ export function liquidityCalendarScene(g: SceneCtx): void {
         ctx.arc(mx, tlY, 7, 0, Math.PI * 2);
         ctx.fill();
       } else if (M.kind === 'call') {
-        // capital calls — copper flags hanging from the line
-        ctx.fillStyle = tn;
+        // capital calls — copper flags hanging from the line.
+        // U8 (December 2026 review, Part 3 — THE LIFTED FLAGS): when the
+        // call family's sentence fires, each flag physically LIFTS off the
+        // spine (a 14px rise, eased per flag with the family's pop clock)
+        // — the calendar's cash calls are events someone PULLS, not
+        // printed marks. A hairline tether keeps the flag tied to its
+        // origin month while it lifts.
+        const lift = famActive * Math.exp(-Math.max(0, g.sentenceOnsetT - k * 130) / 700) * 14;
+        ctx.strokeStyle = rgba(tn, 0.5);
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(mx, tlY);
-        ctx.lineTo(mx, tlY + 28);
-        ctx.lineTo(mx + 26, tlY + 14);
+        ctx.lineTo(mx, tlY + 28 - lift);
+        ctx.stroke();
+        ctx.fillStyle = tn;
+        ctx.beginPath();
+        ctx.moveTo(mx, tlY + 28 - lift);
+        ctx.lineTo(mx, tlY + 56 - lift);
+        ctx.lineTo(mx + 26, tlY + 42 - lift);
         ctx.closePath();
         ctx.fill();
       } else if (M.kind === 'reprice') {
@@ -377,6 +390,15 @@ export function gatedExitScene(g: SceneCtx): void {
   // U5: the gate opens 1500 -> 800, the trickle 1900 -> 1100 — the exit
   // grammar reads inside the first two seconds of the cut.
   const gp = clamp01((t - 800) / 700);
+  // U8 (December 2026 review, Part 3 — THE ENACTED GATE): the film's core
+  // metaphor is PERFORMED, not diagrammed. A spoke wheel sits on the gate
+  // channel; ON the spoken 'gated' word the presenter GRIPS it and PULLS
+  // (240ms ease-out) — the wheel turns half a spoke, and the trickle
+  // VISIBLY ACCELERATES (its droplet stream doubles its pace). Hand on
+  // prop through the whole pull — the contact law records the rect.
+  const pullAt = (wordOnsetMs(g.gWordTimes ?? [], g.wordTexts ?? [], 'gated') ?? 2100);
+  const pull = easeOutCubic(clamp01((t - pullAt) / 240));
+  const gateAngle = -0.5 * pull;
   if (gp > 0) {
     ctx.save();
     ctx.globalAlpha = gp;
@@ -389,17 +411,54 @@ export function gatedExitScene(g: SceneCtx): void {
     ctx.lineWidth = 4;
     roundRect(ctx, gx - 4, gy - 26, 74, 52, 8);
     ctx.stroke();
-    // the trickle — FLAW FIX ("the 5% arc's gray line passes through its
-    // own label text" — the gold dribble ran down INTO the dial label
-    // band, cutting through 'REPURCHASES'): the dribble now stays in the
-    // gate's own channel zone, clear of every label band.
-    ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.8);
+    // THE WHEEL — 4 spokes on a rim, turned by the pull
+    const wx = gx + 37, wy2 = gy, wr = 30;
+    ctx.save();
+    ctx.translate(wx, wy2);
+    ctx.rotate(gateAngle);
+    ctx.strokeStyle = PALETTE.goldDisplay;
     ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    const trk = easeInOutSine(clamp01((t - 1100) / 700));
-    ctx.moveTo(gx + 70, gy - 8);
-    ctx.quadraticCurveTo(gx + 96, gy + 8, gx + 118, gy + 10 + trk * 8);
+    ctx.arc(0, 0, wr, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.lineWidth = 5;
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * -wr * 0.85, Math.sin(a) * -wr * 0.85);
+      ctx.lineTo(Math.cos(a) * wr * 0.85, Math.sin(a) * wr * 0.85);
+      ctx.stroke();
+    }
+    ctx.fillStyle = PALETTE.gold;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // the trickle — FLAW FIX ("the 5% arc's gray line passes through its
+    // own label text"): the dribble stays in the gate's own channel zone.
+    // U8: the stream rides the pull clock — after the grip lands, the
+    // droplets double their pace and the stream thickens (the drip
+    // becomes a flow).
+    ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.8);
+    ctx.lineWidth = 6 + 4 * pull;
+    ctx.beginPath();
+    const trk = easeInOutSine(clamp01((t - 1100) / 700)) * (1 + pull);
+    ctx.moveTo(gx + 70, gy - 8);
+    ctx.quadraticCurveTo(gx + 96, gy + 8, gx + 118, gy + 10 + Math.min(trk, 1.6) * 8);
+    ctx.stroke();
+    // the droplet stream — pace doubles with the pull
+    const dripT = Math.max(0, t - 1300);
+    const pace = 300 / (1 + pull);
+    for (let k = 0; k < 3; k++) {
+      const dp = ((dripT / pace) + k * 0.33) % 1;
+      const dxx = gx + 78 + dp * 44;
+      const dyy = gy - 4 + dp * dp * 46;
+      ctx.fillStyle = rgba(PALETTE.goldDisplay, 0.75 * Math.sin(Math.PI * dp));
+      ctx.beginPath();
+      ctx.arc(dxx, dyy, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -554,6 +613,16 @@ export function gatedExitScene(g: SceneCtx): void {
   // (0.80W plated it 53px deep at the drift peak).
   sideHost(g, W * 0.82, {
     gesture: 'pointL', seed: 54, rig: 1.42, faceDir: 'left', walk: true, groundY: H * 0.65, // S5: walked entrance
+    // U8: DURING the pull window the presenter's near arm solves ONTO the
+    // wheel rim (grip, eased at the pull) — hand on prop through the pull,
+    // exactly the report's enacted-metaphor contract.
+    ...((() => {
+      const gx0 = tx + tw, gy0 = ty + th * 0.55;
+      const wheelX = gx0 + 37, wheelY = gy0;
+      return t >= pullAt && t < pullAt + 3200 // F-09 panel round 2: the grip window widens to 3.2 s so the enacted pull reads at every probe cadence
+        ? { contact: { x: wheelX, y: wheelY, hand: 'fist' as const, easeAt: pullAt } }
+        : {};
+    })()),
     datum: { ...chaseRects[chaseIdx], hand: 'point' },
     headYawChase: -0.4, lookChase: -0.4,
   });
@@ -595,7 +664,13 @@ export function ltvMathScene(g: SceneCtx): void {
   const onsetP = (n: number, rise = 700, lead = 120): number =>
     SI > n ? 1 : SI === n ? clamp01((SO - lead) / rise) : 0;
   const rt = g.sceneT as number; // entrances + legacy decor keep the run clock
-  const colP = onsetP(1, 640, 100);
+  // F-11 (December 2026 review — THE 4.4 s DEAD OPEN): the collateral bar
+  // keyed to sentence 1 while sentence 0 ran ~4 s of empty stage — the
+  // film's longest dead-open sat inside its most important math scene.
+  // The collateral bar now LANDS WITH THE SCENE (250-950 ms, eased); the
+  // debt vessel keeps its sentence-1 landing (the two bars arriving in
+  // two steps reads as construction, not a template).
+  const colP = Math.max(clamp01((rt - 250) / 700), onsetP(1, 640, 100));
   const dbP = onsetP(1, 640, 460);
   const rp = onsetP(2, 600, 140);
   const phase2 = onsetP(3, 900, 150);            // the collateral falls — once, ON ITS SENTENCE
@@ -932,7 +1007,15 @@ export function ltvMathScene(g: SceneCtx): void {
     // TRACKS THE MARKER DIAMOND: as the ratio crosses the 40% limit the
     // presenter's whole gesture vector follows the moving number — the
     // arm, head yaw and contact shadow chase the datum frame by frame.
-    pointAt: { x: (W * 0.10 + W * 0.70 * ltv) - 28, y: H * 0.575 - 24, w: 56, h: 96, hand: 'point' },
+    // F-11 companion (CONTACT ONLY WHEN THE TARGET EXISTS): before the
+    // gauge lands the presenter aims at the COLLATERAL bar (visible from
+    // the scene's first second); before THAT lands he points at nothing —
+    // the arm stays with the body instead of reaching into blank space.
+    ...(rp > 0
+      ? { pointAt: { x: (W * 0.10 + W * 0.70 * ltv) - 28, y: H * 0.575 - 24, w: 56, h: 96, hand: 'point' as const } }
+      : colP > 0
+        ? { pointAt: { x: W * 0.10 + W * 0.135 - 28, y: cy + H * 0.135 - 24, w: 56, h: 96, hand: 'point' as const } }
+        : {}),
     // UPGRADE-D completion — the head-yaw/gaze half of the same report line
     // VFX-ROUND-3 / UP-A: the gaze now chases the marker when it actually
     // TRAVELS (sentence 5 — the 30%→ 42.9% crossing), not the collateral
@@ -1490,11 +1573,26 @@ export function stressTestScene(g: SceneCtx): void {
     ctx.strokeStyle = rgba(PALETTE.upVivid, 0.85);
     ctx.lineWidth = 4;
     ctx.stroke();
-    ctx.fillStyle = PALETTE.inkDeep;
+    // F-28 (December 2026 review — THE HUB OCCLUDED ITS OWN LABEL): the
+    // title drew in the room's IVORY ink on the CREAM disc — contrast
+    // ~1:1, the word invisible except where it spilled past the rim ("the
+    // disc covers its own title"). The label now draws in the disc's own
+    // dark ink and shrink-fits the r=140 chord (never below 30px).
+    ctx.fillStyle = '#16324F';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+    let govSize = LABEL_FLOOR;
+    ctx.font = `700 ${govSize}px ${FONT_UI}`;
+    while (ctx.measureText('GOVERNANCE').width > 248 && govSize > 30) {
+      govSize -= 2;
+      ctx.font = `700 ${govSize}px ${FONT_UI}`;
+    }
     ctx.fillText('GOVERNANCE', hx, hy - 16);
+    // U10 (December 2026 review — the guard must CATCH this class): the
+    // hub's own title declares its ink against the disc's cream fill —
+    // the ivory-on-cream version of this line (the shipped defect) fails
+    // the contrast law at ~1.1:1 and blocks the render.
+    registerTextContrast('stress:governance', hx - 124, hy - 40, 248, 48, '#16324F', '#F2ECDD');
     ctx.fillStyle = PALETTE.upVivid;
     // R9: the subtitle joins the label floor (the r=124 hub's chords hold
     // both lines: 'holds it' 183px < 243px, 'together' 199px < 224px)

@@ -95,6 +95,7 @@ const FEED_EVIDENCE = [];
 const { SCRIPT } = require(path.join(BUILD, 'script-data.js'));
 const { splitSentences } = require(path.join(BUILD, 'easing.js'));
 const { buildTimeline } = require(path.join(BUILD, 'timeline.js'));
+const { keyCiFor } = require(new URL('./manifest-common.cjs', import.meta.url).pathname);
 const { drawFrame } = require(path.join(BUILD, 'director.js'));
 // v9 (report P0-1): the collision guard — every picked frame is asserted
 // clean of caption-pill vs scene-content overlaps, and a full sweep runs
@@ -134,6 +135,24 @@ const W = 1920, H = 1080;
 const canvas = createCanvas(W, H);
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingQuality = 'high';
+// U4 (December 2026 review — THE PHONE TEXT FLOOR IS A GATE): the
+// font-floor lint now wraps the harness context — every sub-26px reading
+// text assignment during the sweep prints a FLOOR-ERROR, and the errors
+// FAIL the build (tracked below, folded into the exit code). The lint
+// existed since R4; it was wired nowhere, so 17-24px text kept shipping.
+const { install: installFloorLint, floorErrors } = (() => {
+  const lint = require(new URL('./font-floor-lint.cjs', import.meta.url).pathname);
+  const errors = [];
+  const realConsoleError = console.error;
+  console.error = (...a) => {
+    const line = String(a[0] ?? '');
+    if (line.startsWith('[FLOOR-ERROR]')) errors.push(line);
+    realConsoleError(...a);
+  };
+  globalThis.realConsoleRestore = realConsoleError;
+  return { install: lint.install, floorErrors: errors };
+})();
+installFloorLint(ctx, 'render-check');
 // PHASE 4 (Visual Audit — FEED THUMB-STOP): the scroller's actual view —
 // every evidence frame also renders to the 320×180 feed gate and its
 // DESIGNED CONTENT SHARE is asserted per family. "A mascot, a letter and
@@ -1143,9 +1162,18 @@ function iou(a, b) {
   }
 }
 
+// U4: the font-floor lint's errors join the exit — the sweep fails on
+// ANY sub-26px reading text, and the console hook is restored.
+console.error = realConsoleRestore;
+const floorCount = floorErrors.length;
+if (floorCount) {
+  console.error(`\n!! FONT-FLOOR GATE — ${floorCount} sub-26px reading-text assignment(s) during the sweep (U4, December 2026 review):`);
+  for (const e of floorErrors.slice(0, 12)) console.error('  ' + e.split('\n')[0]);
+}
+
 if (guardViolations || metricViolations || scaleViolations || propViolations || occupancyViolations || valueViolations || feedViolations
-  || silhouetteViolations || faceSemanticViolations || handInkViolations || motionViolations || anchorViolations) {
-  console.error(`\n✗ RENDER CHECK FAILED: ${guardViolations} collision(s), ${metricViolations} metric violation(s), ${scaleViolations} scale-law violation(s), ${propViolations} prop-ledger violation(s), ${occupancyViolations} occupancy violation(s), ${valueViolations} value-mass violation(s), ${feedViolations} feed-density violation(s), ${silhouetteViolations} silhouette(s), ${faceSemanticViolations} face-semantic(s), ${handInkViolations} hand-ink(s), ${motionViolations} motion(s), ${anchorViolations} anchor(s) — fix the scene layout before rendering.`);
+  || silhouetteViolations || faceSemanticViolations || handInkViolations || motionViolations || anchorViolations || floorCount > 0) {
+  console.error(`\n✗ RENDER CHECK FAILED: ${guardViolations} collision(s), ${metricViolations} metric violation(s), ${scaleViolations} scale-law violation(s), ${propViolations} prop-ledger violation(s), ${occupancyViolations} occupancy violation(s), ${valueViolations} value-mass violation(s), ${feedViolations} feed-density violation(s), ${silhouetteViolations} silhouette(s), ${faceSemanticViolations} face-semantic(s), ${handInkViolations} hand-ink(s), ${motionViolations} motion(s), ${anchorViolations} anchor(s), ${floorCount} font-floor(s) — fix the scene layout before rendering.`);
   process.exit(1);
 }
 

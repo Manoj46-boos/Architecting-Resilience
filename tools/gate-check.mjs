@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD = path.join(REPO, '.render-check-build');
+const { spawnSync } = require('node:child_process');
 const repoRequire = createRequire(path.join(REPO, 'package.json'));
 const { createCanvas, registerFont } = repoRequire('canvas');
 
@@ -79,7 +80,7 @@ const { drawFrame } = require(path.join(BUILD, 'director.js'));
 // UP-8 + SAME-LENGTH LAW: the slot model lives in tools/manifest-common.cjs
 // (the tuned coefficients + the certified-frame rebalance) — the SAME module
 // the render uses, so the gate judges the timeline the film actually plays.
-const { estWords, rebalanceToCertified } = require(path.join(REPO, 'tools', 'manifest-common.cjs'));
+const { estWords, rebalanceToCertified, keyCiFor } = require(path.join(REPO, 'tools', 'manifest-common.cjs'));
 const VOICE_DIR = path.join(REPO, 'voice-cache');
 const manifest = { lines: {} };
 SCRIPT.forEach((ch, ci) => {
@@ -93,7 +94,7 @@ SCRIPT.forEach((ch, ci) => {
       // phantom windows. Sidecars only apply when judging the full film —
       // the cut uses the certified estimator (exactly what renders it).
       const fullFilmGate = !!process.env.FULL_FILM;
-      const side = fullFilmGate ? path.join(VOICE_DIR, `${ci}-${bi}-${si}.json`) : '';
+      const side = fullFilmGate ? path.join(VOICE_DIR, `${keyCiFor(ch, ci)}-${bi}-${si}.json`) : ''; // U7: stable VO namespace
       if (fullFilmGate && fs.existsSync(side)) {
         try {
           const j = JSON.parse(fs.readFileSync(side, 'utf8'));
@@ -106,7 +107,7 @@ SCRIPT.forEach((ch, ci) => {
         } catch { /* estimate stands */ }
       }
       if (!words) { const e = estWords(text); words = e.words; durMs = e.durMs; }
-      manifest.lines[`${ci}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words };
+      manifest.lines[`${keyCiFor(ch, ci)}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words }; // U7: stable VO namespace
     });
   });
 });
@@ -183,5 +184,35 @@ let retentionFail = false;
     console.log('[retention] 2.5s visual-event law: clean');
   }
 }
-console.log(`\ngate-check: ${lumPass && !retentionFail ? 'PASS — upload allowed' : 'FAIL — do not upload'}`);
-process.exit(lumPass && !retentionFail ? 0 : 1);
+// ── U10 (December 2026 review — THE FEED GATE IS RENDER-BLOCKING) ──────────
+// The 320px squint test ran as a separate npm step a human could skip; a
+// mushy phone frame could reach upload while every other gate stayed
+// green. gate-check now RUNS the feed gate itself and folds its exit into
+// the upload decision — an upload cannot pass while the phone frame is
+// unreadable.
+let feedFail = false;
+{
+  const r = spawnSync('node', [new URL('./feed-gate.mjs', import.meta.url).pathname], { cwd: REPO, encoding: 'utf8' });
+  feedFail = r.status !== 0;
+  console.log(feedFail
+    ? '[feed gate] FAIL — the 320px twin is mush (see feed-gate output above)'
+    : '[feed gate] 320px twin: readable');
+}
+// ── U7 companion (the per-90s interrupt assertion) ────────────────────────
+// One pattern interrupt every ~90 s of runtime (walk-out / truck / bed
+// dip scheduled by the director): the middle third's retention sag is a
+// SHIPPED defect when the interrupts go quiet.
+let interruptFail = false;
+{
+  const { interruptTimes } = require(path.join(BUILD, 'director.js'));
+  const times = typeof interruptTimes === 'function' ? interruptTimes(tl) : [];
+  const need = Math.floor(tl.durationMs / 90000);
+  if (times.length < need) {
+    interruptFail = true;
+    console.error(`[retention] FAIL — ${times.length} pattern interrupts in ${(tl.durationMs / 60000).toFixed(1)} min (need >= ${need}, one per 90 s)`);
+  } else {
+    console.log(`[retention] pattern interrupts: ${times.length} (one per 90 s: clean)`);
+  }
+}
+console.log(`\ngate-check: ${lumPass && !retentionFail && !feedFail && !interruptFail ? 'PASS — upload allowed' : 'FAIL — do not upload'}`);
+process.exit(lumPass && !retentionFail && !feedFail && !interruptFail ? 0 : 1);

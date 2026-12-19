@@ -35,6 +35,10 @@ export interface ChapterSpec {
   id: string;
   title: string;
   beats: BeatSpec[];
+  /** U7: the VO-cache key namespace this chapter occupies (defaults to
+   *  its cut-array position). The reorder keeps every cached mp3/sidecar
+   *  key stable. */
+  voiceKeyCi?: number;
 }
 
 const P = (type: string, sceneKey: string, props: Record<string, unknown> = {}) => ({
@@ -105,6 +109,9 @@ export const SCRIPT: ChapterSpec[] = [
           'In June 2026, Bernstein reported findings from 107 ultra-high-net-worth participants with an average net worth of 200 million dollars. Nearly two-thirds identified geopolitical and economic instability as major concerns.',
         pauseAfter: 560,
         scene: P('statCards', 'c1-bernstein', {
+          // U9 (December 2026 review): each stat beat owns its title —
+          // no more triple-shipped 'The numbers, plainly'.
+          sceneTitle: 'The survey, plainly',
           source: 'Bernstein Private Wealth Management · June 2026',
           cards: [
             { big: '107', label: 'UHNW participants', tone: 'gold' },
@@ -407,10 +414,11 @@ export const SCRIPT: ChapterSpec[] = [
           'It addresses missing cash and securities when a member brokerage fails, subject to its rules and limits. The familiar limit is 500,000 dollars per customer in a qualifying capacity, including up to 250,000 dollars for cash claims.',
         pauseAfter: 560,
         scene: P('statCards', 'c3-sipc', {
+          sceneTitle: 'The guarantee, plainly',
           source: 'SIPC \u00b7 what SIPC protects',
           cards: [
             { big: '$500,000', label: 'SIPC limit \u00b7 per customer', tone: 'gold' },
-            { big: '$250,000', label: 'of which, cash claims', tone: 'up' },
+            { big: '$250,000', label: 'the cash share', tone: 'up' }, // F-30 panel round 2: a standalone caption that fits its chip (the long form wrapped past its 2-row cap)
             { big: 'NO GUARANTEE', label: 'not against market losses', tone: 'down' },
           ],
         }),
@@ -868,6 +876,7 @@ export const SCRIPT: ChapterSpec[] = [
           'Bernstein\u2019s research also found an association between formal preparation and confidence: 93 percent of high-confidence families reported plans to prepare the rising generation for leadership, compared with 61 percent of low-confidence families. That is an association — not proof that one caused the other. But it reinforces the importance of preparation beyond the investment portfolio.',
         pauseAfter: 620,
         scene: P('statCards', 'c6-bernstein', {
+          sceneTitle: 'The correlation, plainly',
           source: 'Bernstein Private Wealth Management \u00b7 June 2026',
           cards: [
             { big: '93%', label: 'high-confidence families prepare the next generation', tone: 'up' },
@@ -973,16 +982,25 @@ export function totalBeats(): number {
  * built from the same beats. The default render is always the FULL script.
  */
 export const FIRST_UPLOAD_CUT: ChapterSpec[] = [
-  SCRIPT[0],                       // the cold open
-  SCRIPT[2],                       // custody & counterparty risk
+  SCRIPT[0],                       // the cold open (the U1 hook + the 2-in-3 stat)
+  // U7 (December 2026 review — CONCRETE-FIRST ORDER): the cut's most
+  // concrete chapter (the LTV math — a house, a loan, a number) moves up
+  // to second; the abstract custody lesson follows it. The Overseeros
+  // hook study's confirm -> progress -> open arc: the hook confirms, the
+  // LTV math progresses with tangible numbers, custody opens the
+  // counterparty question, the stress test pays it off. voiceKeyCi pins
+  // each chapter's VO-cache key namespace to its PREVIOUS cut position —
+  // the reorder re-times nothing and re-fetches nothing.
   {
     id: 'cut-liquidity',
     title: 'Borrowing against a portfolio',
+    voiceKeyCi: 2,
     beats: [
       SCRIPT[4].beats[0],          // the forced-seller payoff
       SCRIPT[4].beats[7],          // the LTV math
       SCRIPT[4].beats[9],          // a market decline into a deadline
     ],
   },
-  SCRIPT[5],                       // the combined stress test
+  { ...SCRIPT[2], voiceKeyCi: 1 }, // custody & counterparty risk
+  { ...SCRIPT[5], voiceKeyCi: 3 }, // the combined stress test
 ];

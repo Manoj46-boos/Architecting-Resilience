@@ -147,6 +147,18 @@ export const TYPE_FLOOR = 44;
  *  emergency floors; this floor is the STARTING size. */
 export const LABEL_FLOOR = 42;
 
+/** U4 (Part 3 — THE PHONE TEXT FLOOR, December 2026 review): the minimum
+ *  size ANY reading text may ship at, 1080p included. The report measured
+ *  footnote chips at ~18px, gauge ticks ~17px and map footers in the low
+ *  20s — mush at a 426px phone width. Every drawer must now start at or
+ *  auto-fit DOWN TO this floor, never below it; the font-floor lint
+ *  (tools/font-floor-lint.cjs, wired into tools/render-check.mjs) fails
+ *  the build on any sub-26px reading text. Kept as a separate constant
+ *  from LABEL_FLOOR (42) so raising it never SHRINKS the primary label
+ *  register — the report's own verify bar is "nothing below 26px", which
+ *  is what this constant enforces. */
+export const READ_FLOOR = 26;
+
 /** Dev-mode warning sink for floor violations (the studio can surface it). */
 export function typeFloorWarn(site: string, size: number): void {
   if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
@@ -720,6 +732,37 @@ export const LINE_WEIGHTS = {
   headContour: 4.5 // the figure's head outline (screen px at rig 1.0)
 } as const;
 
+/** U3 (Part 3 — THE ROOM RICHNESS PASS): the room's wall seam + skirting
+ *  board — furniture anchors to a WALL, the rooms stop being gradient
+ *  voids. One vertical seam at a certified-clear x (left of every scene's
+ *  title band) and a soft shadow catch where wall meets floor. */
+function wallSeam(ctx: CanvasRenderingContext2D, W: number, H: number, x: number): void {
+  ctx.save();
+  ctx.strokeStyle = rgba('#4E6591', 0.42);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(x, 96);
+  ctx.lineTo(x, H * 0.64);
+  ctx.stroke();
+  // U-03 panel round 2: THE SKIRTING BOARD — a solid 14px board where wall
+  // meets floor (the room's own architecture, the panel's missing read)
+  ctx.fillStyle = rgba('#24395B', 0.65);
+  ctx.fillRect(0, H * 0.64 - 14, W, 14);
+  ctx.strokeStyle = rgba(PALETTE.gold, 0.22);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.64 - 14);
+  ctx.lineTo(W, H * 0.64 - 14);
+  ctx.stroke();
+  // the soft shadow catch under the board
+  const sk = ctx.createLinearGradient(0, H * 0.64, 0, H * 0.64 + 10);
+  sk.addColorStop(0, rgba('#0A1426', 0.30));
+  sk.addColorStop(1, rgba('#0A1426', 0));
+  ctx.fillStyle = sk;
+  ctx.fillRect(0, H * 0.64, W, 10);
+  ctx.restore();
+}
+
 export function scenePlate(
   ctx: CanvasRenderingContext2D,
   W: number,
@@ -807,8 +850,23 @@ export function scenePlate(
       4: [PALETTE.upVivid, 0.16],
       5: [PALETTE.gold, 0.30],
     };
-    const t2 = tone === 'up' || tone === 'neutral' ? tint[washChapter] : undefined;
-    if (t2 && t2[1] > 0) soft = mixHex(soft, t2[0], t2[1]);
+    // F-07 (December 2026 review — ROOM HUE DRIFT WITHIN A CHAPTER):
+    // custody scenes alternated navy-blue and teal-green washes beat to
+    // beat because the tint only rode the 'up'/'neutral' tones — 'down'
+    // rooms kept their own hue and cut pace read it as a rendering bug.
+    // THE CHAPTER HUE LAW: when a chapter is set (washChapter >= 0) every
+    // non-gold tone plates the SAME chapter hue — the plate's soft base
+    // is DERIVED from the chapter tint (a 0.42-0.62 mix), not from the
+    // per-scene tone, so a chapter owns exactly one wall hue. 'gold'
+    // statement rooms keep their champagne (ch0/ch5 are champagne anyway).
+    const t2 = washChapter >= 0 ? tint[washChapter] : undefined;
+    if (t2 && t2[1] > 0) {
+      if (tone === 'gold') {
+        soft = mixHex(soft, t2[0], t2[1]);
+      } else {
+        soft = mixHex(PALETTE.upSoft, t2[0], Math.min(0.62, t2[1] + 0.24));
+      }
+    }
   }
   ctx.save();
   // WR: on the midnight field the plate LIFTS the room with a soft
@@ -845,7 +903,8 @@ export function scenePlate(
     4: [PALETTE.upVivid, 0.18],
     5: [PALETTE.gold, 0.34],
   };
-  const mt = tone === 'up' || tone === 'neutral' ? mintTint[washChapter] : undefined;
+  // F-07 companion: the vivid layer obeys the same chapter hue law.
+  const mt = washChapter >= 0 ? mintTint[washChapter] : undefined;
   const vividBase = mt && mt[1] > 0 ? mixHex(vividUp, mt[0], mt[1]) : vividUp;
   const vividWash =
     tone === 'down' ? rgba(PALETTE.down, 0.12 * (strength / 0.95))
@@ -910,7 +969,11 @@ export function scenePlate(
   // floor band and the light stay; the furniture block is skipped.
   if (H > W) {
     // portrait: keep only the floor band drawn above, skip furniture
-  } else if (opts.furniture !== false) {
+  } else if (opts.furniture !== false && family !== null) {
+  // U3 note: family === null (the stress/close chapters, the report's own
+  // "clean stage" families) also skips the tone furniture — the stress
+  // lab owns big scene props, and the brighter U3 window crossed the
+  // chapter's long headline. Clean-stage families stay clean.
   {
     const inkW = rgba(PALETTE.ink, 0.16);
     ctx.lineCap = 'round';
@@ -925,17 +988,28 @@ export function scenePlate(
       // transcode is decoration, by the pipeline's own two-tier mask
       // logic." The window rises to functional alpha with real mass:
       // warm pane fill, a 3.5px frame, a sill — architecture, not hairlines.
+      // U3 (Part 3 — FURNITURE AT FUNCTIONAL ALPHA): the room furniture
+      // was raised from whisper register to what the report's verify bar
+      // demands — an identifiable room per chapter at 1080p AND at the
+      // 426px phone twin. Every furniture stroke below carries >= 0.5
+      // effective alpha; fills stay translucent enough to sit BEHIND
+      // content, never to fight a card.
       const wg = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-      wg.addColorStop(0, rgba(PALETTE.gold, 0.34));
-      wg.addColorStop(1, rgba(PALETTE.gold, 0.16));
+      wg.addColorStop(0, rgba(PALETTE.gold, 0.52));
+      wg.addColorStop(1, rgba(PALETTE.gold, 0.26));
       ctx.fillStyle = wg;
       roundRect(ctx, wx, wy, ww, wh, 10);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.ink, 0.34);
-      ctx.lineWidth = 3; // F-ART-2: joins the rule band (was 3.5)
+      // the window's drop shadow on the wall — the frame anchors to a
+      // surface, it no longer floats (F-05/F-26)
+      ctx.fillStyle = rgba('#0A1426', 0.30);
+      roundRect(ctx, wx + 10, wy + 12, ww, wh, 10);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.62);
+      ctx.lineWidth = 3.5; // F-ART-2: joins the rule band (was 3.5)
       roundRect(ctx, wx, wy, ww, wh, 10);
       ctx.stroke();
-      ctx.strokeStyle = rgba(PALETTE.ink, 0.24);
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.50);
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(wx + ww / 2, wy);
@@ -944,9 +1018,12 @@ export function scenePlate(
       ctx.lineTo(wx + ww, wy + wh / 2);
       ctx.stroke();
       // the sill — a filled ledge under the window (owned architecture)
-      ctx.fillStyle = rgba(PALETTE.ink, 0.26);
+      ctx.fillStyle = rgba(PALETTE.ink, 0.50);
       roundRect(ctx, wx - 10, wy + wh, ww + 20, 9, 4);
       ctx.fill();
+      // the sill's cast shadow — the last anchor the report asked for
+      ctx.fillStyle = rgba('#0A1426', 0.22);
+      ctx.fillRect(wx - 10, wy + wh + 9, ww + 20, 7);
       ctx.restore();
       // THE DESK EDGE — one ink hairline + leg tick, bottom-right: the desk
       // the presenter works at, at the frame's margin, under every card.
@@ -954,10 +1031,10 @@ export function scenePlate(
       ctx.save();
       // PHASE 4: the desk gains its top FACE (a filled plank) — one
       // hairline was whisper-invisible; a desk reads as a desk with mass.
-      ctx.fillStyle = rgba(PALETTE.ink, 0.14);
+      ctx.fillStyle = rgba(PALETTE.ink, 0.30);
       roundRect(ctx, W * 0.60, dy2 - 10, W * 0.37, 12, 6);
       ctx.fill();
-      ctx.strokeStyle = rgba(PALETTE.ink, 0.34);
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.62);
       ctx.lineWidth = 4.5; // F-ART-2: joins the head band (was 5)
       ctx.beginPath();
       ctx.moveTo(W * 0.60, dy2);
@@ -978,25 +1055,25 @@ export function scenePlate(
       ctx.save();
       // PHASE 4: the shelf rises to functional alpha — filled spines with
       // title bands (books, not whiskers), a bracket under each shelf end.
-      ctx.strokeStyle = rgba(PALETTE.ink, 0.32);
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.60);
       ctx.lineWidth = 3; // F-ART-2: rule band (was 3.5)
       ctx.beginPath();
       ctx.moveTo(sx0, sy1); ctx.lineTo(sx1, sy1);
       ctx.moveTo(sx0, sy2); ctx.lineTo(sx1, sy2);
       ctx.stroke();
-      ctx.fillStyle = rgba(PALETTE.ink, 0.30);
+      ctx.fillStyle = rgba(PALETTE.ink, 0.60);
       const heights = [34, 26, 30, 22, 28];
       const widths = [10, 8, 11, 8, 9];
       heights.forEach((bh, i) => {
         const bx = sx0 + 14 + i * (sx1 - sx0 - 40) / 5;
         ctx.fillRect(bx, sy1 - bh, widths[i], bh);
         // the spine's title band (gold on ink — the library wall reads)
-        ctx.fillStyle = rgba(PALETTE.gold, 0.42);
+        ctx.fillStyle = rgba(PALETTE.gold, 0.78);
         ctx.fillRect(bx + 1, sy1 - bh + 5, widths[i] - 2, 4);
-        ctx.fillStyle = rgba(PALETTE.ink, 0.30);
+        ctx.fillStyle = rgba(PALETTE.ink, 0.60);
       });
       // the shelf brackets
-      ctx.strokeStyle = rgba(PALETTE.ink, 0.30);
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.55);
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(sx0 + 4, sy1); ctx.lineTo(sx0 + 4, sy1 + 8);
@@ -1004,13 +1081,13 @@ export function scenePlate(
       ctx.stroke();
       ctx.restore();
       // THE LAMP GLOW (the light prop) — the shelf lamp's warm pool
-      glowBlob(ctx, W * 0.105, H * 0.11, W * 0.09, PALETTE.gold, 0.30);
+      glowBlob(ctx, W * 0.105, H * 0.11, W * 0.09, PALETTE.gold, 0.55);
       // THE FLOOR MATERIAL — sparse plank ticks over the floor band: the
       // data room's boarded floor (the studio keeps its clean gradient).
-      // B7 FIX: the ticks halve (0.16 → 0.09) — texture stays, the sum
-      // stops reading as mud (see the floor band note above).
+      // B7 FIX + U3: the ticks ride 0.16 — texture reads at 1080p without
+      // muddying the band (0.09 was the audit's own mud floor).
       ctx.save();
-      ctx.strokeStyle = rgba(PALETTE.ink, 0.09);
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.16);
       ctx.lineWidth = 3;
       for (let i = 0; i < 14; i++) {
         const px2 = ((i * 173) % W);
@@ -1024,6 +1101,177 @@ export function scenePlate(
     } else {
       // neutral statement rooms — the window light only (clean stage)
       glowBlob(ctx, W * 0.885, H * 0.155, W * 0.11, PALETTE.gold, 0.24);
+    }
+    // ── U3 (Part 3 — THE SIGNATURE FURNITURE SET, per room family) ───────
+    // "Give each chapter family one signature furniture set" (the report's
+    // own prescription): vault -> the wall safe + document trays; counsel
+    // -> the bookshelf + a lamp with a visible cone; flow -> the gauge
+    // console. blueprint/port keep their rails; the stress/close chapters
+    // (family null) keep the clean stage. Placement is certified-clear:
+    // everything lives LEFT of x=240 (scene titles start at x=180 but at
+    // y>=190; the wall pieces start at y>=150 in the x<=190 column), so
+    // no card, chart or caption can ever sit under them. Strokes >= 0.55
+    // alpha — furniture the feed can name, never whisper noise.
+    if (family === 'vault' || family === 'counsel' || family === 'flow') {
+      wallSeam(ctx, W, H, 236);
+    }
+    if (family === 'vault') {
+      // THE WALL SAFE — the custody room's owned object: body, dial,
+      // spokes, and three document trays under it.
+      const sx = 64, sy = H * 0.30, sw = 112, sh = 118;
+      ctx.save();
+      ctx.fillStyle = rgba(PALETTE.ink, 0.30);
+      roundRect(ctx, sx, sy, sw, sh, 10);
+      ctx.fill();
+      ctx.fillStyle = rgba('#0A1426', 0.26);
+      roundRect(ctx, sx + 8, sy + 10, sw, sh, 10);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.72);
+      ctx.lineWidth = 3.5;
+      roundRect(ctx, sx, sy, sw, sh, 10);
+      ctx.stroke();
+      // the dial
+      const dcx = sx + sw / 2, dcy = sy + sh * 0.42, dr = 26;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.85);
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(dcx, dcy, dr, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 2.5;
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(dcx + Math.cos(a) * (dr - 9), dcy + Math.sin(a) * (dr - 9));
+        ctx.lineTo(dcx + Math.cos(a) * (dr - 3), dcy + Math.sin(a) * (dr - 3));
+        ctx.stroke();
+      }
+      // the handle's three spokes
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.7);
+      ctx.lineWidth = 3.5;
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + Math.PI / 6;
+        ctx.beginPath();
+        ctx.moveTo(dcx, dcy);
+        ctx.lineTo(dcx + Math.cos(a) * dr, dcy + Math.sin(a) * dr);
+        ctx.stroke();
+      }
+      // the document trays — three ledges under the safe
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.55);
+      ctx.lineWidth = 3;
+      for (let k = 0; k < 3; k++) {
+        const ty = sy + sh + 18 + k * 22;
+        ctx.fillStyle = rgba(PALETTE.ink, 0.24);
+        roundRect(ctx, sx + 4, ty, sw - 8, 12, 4);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(sx + 4, ty); ctx.lineTo(sx + 4, ty + 12);
+        ctx.moveTo(sx + sw - 4, ty); ctx.lineTo(sx + sw - 4, ty + 12);
+        ctx.stroke();
+        // a paper edge on each tray
+        ctx.fillStyle = rgba('#F7EFD8', 0.4);
+        ctx.fillRect(sx + 14, ty - 4, sw - 44, 5);
+      }
+      ctx.restore();
+    } else if (family === 'counsel') {
+      // THE COUNSEL WALL — a three-shelf bookcase with filled spines and
+      // a floor lamp with a visible light cone (the room's light source).
+      const bx0 = 64, bx1 = 184;
+      ctx.save();
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.72);
+      ctx.lineWidth = 3.5;
+      const shelves = [H * 0.22, H * 0.30, H * 0.38];
+      for (const sy2 of shelves) {
+        ctx.beginPath(); ctx.moveTo(bx0, sy2); ctx.lineTo(bx1, sy2); ctx.stroke();
+        // the spines — deterministic heights from the shelf index
+        for (let k = 0; k < 6; k++) {
+          const bh = 20 + ((k * 37 + sy2) % 14);
+          const bw = 10 + (k % 3);
+          const bxx = bx0 + 8 + k * ((bx1 - bx0 - 16) / 6);
+          ctx.fillStyle = rgba(PALETTE.ink, 0.55);
+          ctx.fillRect(bxx, sy2 - bh, bw, bh);
+          ctx.fillStyle = k % 2 === 0 ? rgba(PALETTE.gold, 0.6) : rgba('#F7EFD8', 0.4);
+          ctx.fillRect(bxx + 1, sy2 - bh + 4, bw - 2, 3.5);
+        }
+      }
+      // the shelf uprights
+      ctx.beginPath();
+      ctx.moveTo(bx0, H * 0.22 - 24); ctx.lineTo(bx0, H * 0.38 + 6);
+      ctx.moveTo(bx1, H * 0.22 - 24); ctx.lineTo(bx1, H * 0.38 + 6);
+      ctx.stroke();
+      // THE FLOOR LAMP — pole, shade, and a visible cone of light
+      const lx = 216, baseY = H * 0.62, topY = H * 0.40;
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.60);
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(lx, baseY); ctx.lineTo(lx, topY);
+      ctx.stroke();
+      // base foot
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(lx - 16, baseY); ctx.lineTo(lx + 16, baseY);
+      ctx.stroke();
+      // the shade
+      ctx.fillStyle = rgba(PALETTE.gold, 0.55);
+      ctx.beginPath();
+      ctx.moveTo(lx - 22, topY); ctx.lineTo(lx + 22, topY);
+      ctx.lineTo(lx + 15, topY - 22); ctx.lineTo(lx - 15, topY - 22);
+      ctx.closePath();
+      ctx.fill();
+      // the light cone — a soft gradient triangle toward the reading chair
+      const cone = ctx.createLinearGradient(lx, topY, lx + 90, baseY);
+      cone.addColorStop(0, rgba(PALETTE.gold, 0.20));
+      cone.addColorStop(1, rgba(PALETTE.gold, 0.02));
+      ctx.fillStyle = cone;
+      ctx.beginPath();
+      ctx.moveTo(lx - 15, topY);
+      ctx.lineTo(lx + 15, topY);
+      ctx.lineTo(lx + 96, baseY);
+      ctx.lineTo(lx - 40, baseY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (family === 'flow') {
+      // THE GAUGE CONSOLE — the liquidity room's owned object: a pedestal
+      // console with a semicircular dial and a paper tape under it.
+      const cx0 = 64, cw0 = 120, cy0 = H * 0.40;
+      ctx.save();
+      // the pedestal
+      ctx.fillStyle = rgba(PALETTE.ink, 0.28);
+      roundRect(ctx, cx0, cy0, cw0, 92, 8);
+      ctx.fill();
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.72);
+      ctx.lineWidth = 3.5;
+      roundRect(ctx, cx0, cy0, cw0, 92, 8);
+      ctx.stroke();
+      // the dial — a semicircular gauge with ticks and a needle
+      const gcx = cx0 + cw0 / 2, gcy = cy0 + 66, gr = 40;
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.8);
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(gcx, gcy, gr, Math.PI, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.6);
+      for (let k = 0; k <= 4; k++) {
+        const a = Math.PI + (k / 4) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(gcx + Math.cos(a) * (gr - 10), gcy + Math.sin(a) * (gr - 10));
+        ctx.lineTo(gcx + Math.cos(a) * (gr - 2), gcy + Math.sin(a) * (gr - 2));
+        ctx.stroke();
+      }
+      ctx.strokeStyle = rgba(PALETTE.down, 0.85);
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(gcx, gcy);
+      ctx.lineTo(gcx + Math.cos(Math.PI * 1.4) * (gr - 6), gcy + Math.sin(Math.PI * 1.4) * (gr - 6));
+      ctx.stroke();
+      // the paper tape — a strip of dash copy sliding out of the console
+      ctx.strokeStyle = rgba(PALETTE.ink, 0.5);
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx0 + 10, cy0 + 112); ctx.lineTo(cx0 + cw0 - 10, cy0 + 112); ctx.stroke();
+      for (let k = 0; k < 6; k++) {
+        ctx.beginPath();
+        ctx.moveTo(cx0 + 16 + k * 16, cy0 + 108);
+        ctx.lineTo(cx0 + 16 + k * 16 + 8, cy0 + 108);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
   } // P8: end of the landscape-only furniture wrapper (portrait rooms are

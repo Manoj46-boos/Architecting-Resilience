@@ -1811,7 +1811,7 @@ function drawNumberPanel(
     let lblSize = 34;
     setFont(ctx, lblSize, 600);
     if (lines.length > 1 && stackedBottom > h - CARD_TEXT_PAD_BOTTOM) {
-      while (ctx.measureText(st.label).width > w - 88 && lblSize > 24) {
+      while (ctx.measureText(st.label).width > w - 88 && lblSize > 26) { // F-27/U4: floor 26
         lblSize -= 1;
         setFont(ctx, lblSize, 600);
       }

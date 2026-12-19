@@ -264,7 +264,13 @@ export const PROP_LEDGER: Record<string, string[]> = {
   // U12 (VISUAL MARKET REVIEW - THE STAT-CARD-IN-HAND LANGUAGE): the
   // holdCard prop extends to every stat scene - the host carries the
   // numbers he presents (dotGrid keeps the coin stack, its own verb).
-  holdCard: ['statCards', 'recessionGauge', 'pieChart', 'fundSplit'],
+  // F-25 (December 2026 review — THE PROP LEDGER IS NEARLY UNUSED): the
+  // film's documentary passages (the case file, counsel's letters, the
+  // compliance stack) staged flat cards with no paper prop. The held
+  // letter joins the ledger for those stagings — the presenter carries
+  // the document the scene is about (a paper with a gold seal, the
+  // holdCard mechanism), and the gate now sees the draws.
+  holdCard: ['statCards', 'recessionGauge', 'pieChart', 'fundSplit', 'caseFile', 'counselQuestions', 'complianceStack'],
   coinStack: ['dotGrid', 'cashLike'], // BG-1 (Part 2 §2.8): cashLike's carried stack joins the ledger — the prop drew through a bypassed path and the gate flagged it
 };
 
