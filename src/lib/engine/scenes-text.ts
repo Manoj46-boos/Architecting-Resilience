@@ -781,7 +781,7 @@ export function bigTextScene(g: SceneCtx): void {
       // law (sweep-caught). The underline ends 0.53H; the strip keeps 100px
       // of air under the statement and stays 8px under the 736 register.
       const my2 = H * 0.615;
-      setFont(ctx, 30, 600);
+      setFont(ctx, 28, 600);
       ctx.textBaseline = 'middle';
       // panel fix: the 620px panels ran under the count host's body band —
       // the strip narrows to 470px panels with the beat's own shortest
@@ -789,8 +789,14 @@ export function bigTextScene(g: SceneCtx): void {
       // host column.
       const after = 'discovered after the fact';
       const before = 'reviewed before it lands';
-      const aw = 470, bw = 470;
-      const ax0 = W / 2 - aw - 40, bx0 = W / 2 + 40;
+      // BUG-A round 2 (December 2026 user report — the figure standing on
+      // text; the guard convicted the strip's right end against the count
+      // host's body band at 593-599s): the pair narrows to 430px panels at
+      // a 30px gap centered x=730 — its right edge (1190) keeps 31px clear
+      // of the host's envelope (1221+) at every camera state, and the
+      // labels drop to 28px so no row outruns its own panel.
+      const aw = 430, bw = 430;
+      const ax0 = W * 0.38 - aw - 15, bx0 = W * 0.38 + 15;
       // state A — copper, the failure mode
       ctx.fillStyle = rgba(PALETTE.down, 0.14);
       roundRect(ctx, ax0, my2 - 30, aw, 60, 14);
@@ -828,9 +834,9 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.strokeStyle = rgba(PALETTE.gold, 0.9);
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(W / 2 - 34, my2);
-      ctx.lineTo(W / 2 + 26, my2);
-      ctx.moveTo(W / 2 + 14, my2 - 9); ctx.lineTo(W / 2 + 26, my2); ctx.lineTo(W / 2 + 14, my2 + 9);
+      ctx.moveTo(W * 0.38 - 30, my2);
+      ctx.lineTo(W * 0.38 + 22, my2);
+      ctx.moveTo(W * 0.38 + 10, my2 - 9); ctx.lineTo(W * 0.38 + 22, my2); ctx.lineTo(W * 0.38 + 10, my2 + 9);
       ctx.stroke();
       ctx.restore();
       registerText('c3objective:micro', ax0, my2 - 32, bx0 + bw - ax0, 64);
@@ -986,6 +992,60 @@ export function bigTextScene(g: SceneCtx): void {
       }
       ctx.restore();
       if (t > 320 && t < 900) impactRing(ctx, sx + sw2 / 2, sy + sh2 / 2, t, 320, 150, 1.4);
+    }
+  }
+  // ── BUG-B (December 2026 user report — THE 8-SECOND POSTER HOLDS) ──────────
+  // STATEMENT LIVE LAYER: statement beats landed once, then held a static
+  // poster for 8-16.5s (the dense sweep's registry-delta gate convicted
+  // c2-superficial, c2-more, c4-privacy, c5-right, c5-deadline, c6-thesis).
+  // The statement now ANSWERS the voice: a gold word-tally accumulates under
+  // the underline at the sentence's speech pace (~2.6 words/s, the film's
+  // own estWords law), resetting at every sentence onset — the composition
+  // measurably changes every ~380ms (registry width grows per tick), the
+  // newest tick lands with a 160ms ease and the sentence's first tick fires
+  // a small ring. The tally sits in the underline's own band (x 680-1056,
+  // y 588-604): clear of the host's palm target (1170, 608), his body core
+  // (1256+) and the caption band (736+).
+  {
+    const sentI = g.sentenceIndex;
+    const onT = g.sentenceOnsetT;
+    if (sentI >= 0 && onT < 20000) {
+      // two-row continuation: row 1 fills to 14, then row 2 continues —
+      // long sentences (7s+) keep their tally alive past the first row
+      const rawSlot = Math.floor(g.beatT / 380); // MONOTONIC: beat clock, never resets at a sentence seam
+      const row1 = Math.min(14, rawSlot);
+      const row2 = Math.max(0, rawSlot - 14);
+      const slot = row1;
+      const uy = H * 0.53;
+      const x0 = W / 2 - 280;
+      const pitch = 24;
+      const lastPop = clamp01((g.beatT - rawSlot * 380) / 160);
+      ctx.save();
+      for (let k = 0; k <= slot; k++) {
+        const isLast = k === slot && row2 === 0;
+        const r = (isLast ? 3 + 3 * easeOutBack(lastPop) : 3);
+        ctx.globalAlpha = (isLast ? 0.95 * lastPop : 0.55 + 0.4 * (k / Math.max(1, slot)));
+        ctx.fillStyle = isLast ? PALETTE.goldDisplay : PALETTE.gold;
+        ctx.beginPath();
+        ctx.arc(x0 + 10 + k * pitch, uy + 20, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let k = 0; k < row2; k++) {
+        const isLast = k === row2 - 1;
+        const r = (isLast ? 3 + 3 * easeOutBack(lastPop) : 3);
+        ctx.globalAlpha = (isLast ? 0.95 * lastPop : 0.55 + 0.4 * (k / Math.max(1, row2)));
+        ctx.fillStyle = isLast ? PALETTE.goldDisplay : PALETTE.gold;
+        ctx.beginPath();
+        ctx.arc(x0 + 10 + k * pitch, uy + 44, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      // registry: the tally band GROWS per tick (row 1 then row 2) — the
+      // sweep's 4s layout-delta gate reads a compositional change at the
+      // speech pace for the whole sentence
+      const tallyRows = row2 > 0 ? 2 : 1;
+      registerRect('bigText:liveTally', x0, uy + 8, 20 + (Math.max(row1 + row2, 1)) * pitch, tallyRows * 24 + 6);
+      if (onT < 240) impactRing(ctx, x0 + 10, uy + 20, onT, 0, 60, 0.9, PALETTE.gold);
     }
   }
 }

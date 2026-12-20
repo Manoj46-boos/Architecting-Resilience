@@ -13,16 +13,22 @@
 import { SceneCtx, wordOnsetMs } from './scene-context';
 import { clamp01, easeOutCubic, easeInOutSine, easeOutBack, window4, hash01, hashStr, springTo, landIn } from './easing';
 import {
-  PALETTE, rgba, mixHex, paintBg, scenePlate, chapterFamily, card, chip,
-  roundRect, glowBlob, toneRoom, deskRule, FONT_DISPLAY, FONT_UI,
-  TYPE_FLOOR, LABEL_FLOOR, CAPTION_ZONE_TOP, roomInk, LINE_WEIGHTS,
+  PALETTE, rgba, paintBg, scenePlate, chapterFamily, card, chip,
+  roundRect, glowBlob, FONT_DISPLAY, FONT_UI,
+  TYPE_FLOOR, LABEL_FLOOR, drawTextStack, setFont,
 } from './theme';
-import { slideUp, popIn, impactRing, sparkles, subjectHalo, microShake, drawK3D, camState, sentenceAccent, entranceOffset } from './effects';
+import { impactRing, sparkles, subjectHalo, microShake, camState, sentenceAccent, entranceOffset } from './effects';
 import { registerRect, registerText, declareHostContact } from './collision';
 import { registerHeroObject, registerFigureArea } from './composition';
 import { registerFigure, hostScaleRig } from './scale-law';
 import { drawStickmanV2, talkAt } from './stickman-v2';
-import { Stickman, POSES, blendPose, nodPulse, accentPulse, launchPulse, walkIn, take, heroTake } from './stickman';
+// UP-3 (December 2026 review): the signature 3D Architect composites as the
+// subject layer on whitelisted presenter stages — the loop library rendered
+// once by the free Blender pipeline (scripts/loops3d/), the film's ground
+// shadow + camera law stay, the 2D rig stays the fallback and the contact
+// grammar's owner (scenes whose host must TOUCH data keep the 2D IK).
+import { drawStickmanV3, drawLoop3dGroundShadow, loop3dBand, loops3dReady } from './stickman3d';
+import { Stickman, POSES, blendPose, nodPulse, accentPulse, launchPulse, walkIn, take } from './stickman';
 import { sourceTag, sceneTitle, wrapText, countUp } from './charts';
 import { reactionAt, reactionStart, declareOnScreenHeadline } from './scene-context';
 // B-w2: the briefcase request resolves through the PROP LEDGER like every
@@ -383,6 +389,29 @@ export function sideHost(g: SceneCtx, x: number, opts: SideHostOpts = {}): void 
   if (headShake > 0.02) {
     pose = { ...pose, headYaw: (pose.headYaw ?? 0) + Math.sin(g.t / 64) * 12 * headShake };
   }
+  // ── UP-3: THE 3D SUBJECT LAYER (whitelisted stages, assets ready) ───────
+  // Whitelist discipline: ONLY stages whose host carries no contact verb —
+  // the 3D loops own the presenter verbs (walk/present/think/wave) but the
+  // film's hand-on-data grammar stays the 2D rig's job (the loops' point
+  // cannot solve onto a scene's declared datum rect). A scene earns the 3D
+  // subject by key; every other stage keeps the certified 2D draw.
+  const V3_SCENES = new Set(['c2-lead', 'c3-segregation']);
+  if (V3_SCENES.has(String(g.s.sceneKey ?? '')) && loops3dReady() > 0) {
+    const v3Loop = (walkOpt && walkPhase !== undefined) ? 'walk'
+      : (gesture === 'serious' ? 'think'
+        : gesture === 'wave' ? 'wave'
+          : 'present') as 'walk' | 'think' | 'wave' | 'present';
+    drawLoop3dGroundShadow(ctx as never, px, groundY, rig, alpha, 1);
+    const ok3d = drawStickmanV3(ctx as never, px, groundY, g.t, {
+      pose3d: v3Loop, rig, alpha, faceDir, seed,
+    });
+    if (ok3d) {
+      const band = loop3dBand(v3Loop, px, groundY, rig);
+      registerRect(`stickman3d@${Math.round(px)},${Math.round(groundY)}`, band.x, band.y, band.w, band.h, 'host');
+      registerFigure(g.s.sceneKey, `${g.s.sceneKey}-host`, 'participant', rig, H, true);
+      return; // the 3D subject replaces the 2D draw on this stage
+    }
+  }
   drawStickmanV2(ctx, px, groundY, rig, g.t, {
     pose, alpha, look,
     scarf: true, hostBody: true, parallax: true,
@@ -661,6 +690,38 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     // the promise chips which own the right column — the gesture cone
     // bridges the two blocks, no dead half.
     subjectHalo(ctx, W * 0.36, H * 0.48, 440, 0.92);
+    // ── F-01 (December 2026 review — THE EMPTY LEFT HALF) ────────────────────
+    // The hook's poster frame ran figure-center + chips-right with the whole
+    // left quarter bare (the review's 'unbalanced poster frame' at 34.1s).
+    // The left column now carries the beat's OWN hook argument as display
+    // type — the film's question, top-left, where the eye lands first — so
+    // the frame reads as a balanced editorial row: argument / presenter /
+    // framework. Content-keyed (the VO's own line), drawn through
+    // drawTextStack so the leading law applies, registered for the guard.
+    {
+      const qp = clamp01((t - 250) / 520);
+      if (qp > 0) {
+        ctx.save();
+        ctx.globalAlpha = qp;
+        const qLines = ['OWN EXCELLENT ASSETS.', 'STILL FRAGILE.'];
+        setFont(ctx, 62, 700, FONT_DISPLAY);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = PALETTE.goldDisplay;
+        ctx.fillText(qLines[0], W * 0.055, H * 0.185);
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText(qLines[1], W * 0.055, H * 0.185 + 76);
+        // the underline tick — the film's statement grammar
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(W * 0.055, H * 0.185 + 112);
+        ctx.lineTo(W * 0.055 + 420 * easeOutCubic(qp), H * 0.185 + 112);
+        ctx.stroke();
+        ctx.restore();
+        registerText('pq:hookArg', W * 0.055 - 4, H * 0.185 - 52, 560, 172);
+      }
+    }
     // ── UP-6: THE HOOK'S RIGHT COLUMN CARRIES THE PROMISE ────────────────────
     // The swipe-decision frame shipped ~65% dead space: the face host alone
     // against an empty navy wall. Premium finance hooks front-load the
@@ -980,9 +1041,15 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText('TOO MUCH DEPENDS ON…', bx + 26, byy + 30);
-      ctx.fillStyle = PALETTE.ink;
-      depLines.forEach((ln: string, li: number) => {
-        ctx.fillText(ln, bx + 26, byy + 66 + li * 34);
+      // UP-6 (December 2026 review — the deps card was one of the nine
+      // negative-leading stacks: 42px rows on a 34px pitch, the ascenders
+      // of row 2 printed through the descenders of row 1). The stack now
+      // draws through drawTextStack — the leading law's pitch (>= 1.18x
+      // size) makes the defect unrepresentable, and the call registers its
+      // (size, pitch) pair for the font-floor gate's new leading assert.
+      drawTextStack(ctx, depLines, bx + 26, byy + 81, LABEL_FLOOR, {
+        weight: 600, fg: PALETTE.ink, maxWidth: bw - 52,
+        registerId: 'pfq:depStack',
       });
       ctx.restore();
     }
@@ -1277,7 +1344,17 @@ export function threeColumnsScene(g: SceneCtx): void {
     roundRect(ctx, cx, cy, cw, 64, 18);
     ctx.fill();
     ctx.fillStyle = PALETTE.goldDeep;
-    ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
+    // BUG-C round 2 (December 2026 user report — TEXT OUT OF ITS BOX): the
+    // head drew at a fixed 42px — 'CUSTODY LOCATION' measured past the
+    // card's own right edge and its final glyph clipped ('CUSTODY LOCATIO|'
+    // at 107s). The head shrink-fits the card interior (bound cw-44, floor
+    // 28) exactly like the attribute row below it.
+    let headSize = LABEL_FLOOR;
+    ctx.font = `700 ${headSize}px ${FONT_UI}`;
+    while (ctx.measureText(C.name).width > cw - 44 && headSize > 28) {
+      headSize -= 2;
+      ctx.font = `700 ${headSize}px ${FONT_UI}`;
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(C.name, cx + cw / 2, cy + 33);
@@ -1314,8 +1391,16 @@ export function threeColumnsScene(g: SceneCtx): void {
         const note = s.example === 'domestic'
           ? ['companies may be overseas', 'custody may not be', 'one answer for three'][i]
           : ['still U.S. assets', 'part of the framework', 'economics unchanged'][i];
-        const noteLines = wrapText(ctx, note, cw - 68, LABEL_FLOOR, 400);
-        noteLines.forEach((ln: string, li: number) => ctx.fillText(ln, cx + cw / 2, cy + 182 + li * 40));
+        // UP-6: the note stack draws through the leading law — the old hand
+        // loop ran 42px rows on a 40px pitch (negative leading), and its
+        // third descender row printed through the question's top row (the
+        // guard's text pass convicted the pair at 107s). Two rows max,
+        // pitch >= 1.18x, registered.
+        const noteLines = wrapText(ctx, note, cw - 68, LABEL_FLOOR, 400).slice(0, 2);
+        drawTextStack(ctx, noteLines, cx + cw / 2, cy + 182, LABEL_FLOOR, {
+          weight: 400, align: 'center', fg: rgba(PALETTE.ink, 0.62),
+          maxWidth: cw - 68, registerId: `cols:note${i}`,
+        });
       }
     }
     // C2.1 (market review — “cards visibly unfinished, bodies nearly
@@ -1353,9 +1438,9 @@ export function threeColumnsScene(g: SceneCtx): void {
         const qRow = qSize > 34 ? 42 : 38;
         ctx.fillStyle = PALETTE.ink;
         qlines.forEach((ln: string, li: number) => {
-          ctx.fillText(ln, cx + cw / 2, cy + chh - 118 - (qlines.length - 1 - li) * qRow);
+          ctx.fillText(ln, cx + cw / 2, cy + chh - 90 - (qlines.length - 1 - li) * qRow);
         });
-        registerText(`cols:q${i}`, cx + 40, cy + chh - 142 - (qlines.length - 1) * qRow, cw - 80, qlines.length * (qRow - 2) + 6);
+        registerText(`cols:q${i}`, cx + 40, cy + chh - 90 - qSize * 0.82 - (qlines.length - 1) * qRow, cw - 80, qlines.length * qRow);
       }
     }
     ctx.restore();
@@ -1518,7 +1603,14 @@ export function currencyMatchScene(g: SceneCtx): void {
     const vp = clamp01((t - (ln ? 2000 : 1500)) / 520);
     if (vp > 0) {
       ctx.globalAlpha = pp * vp;
-      if (ln) impactRing(ctx, px + pw - 300, P2.y + 92, t, 2000, 150, 1.4, PALETTE.down);
+      // F-27 (December 2026 review — FX OFF ITS TARGET'S CLOCK): the ring
+      // fired on a fixed t=2000 wall clock while the verdict chip keys to
+      // the VO. The ring now fires on the SENTENCE onset (the same clock
+      // the datum rotation and the verdict chip's own re-punch ride), so
+      // the burst lands with the words that name the mismatch.
+      if (ln && g.sentenceIndex >= 1 && g.sentenceOnsetT < 380) {
+        impactRing(ctx, px + pw - 300, P2.y + 92, g.sentenceOnsetT, 0, 150, 1.4, PALETTE.down);
+      }
       // R9: label floor (30 -> 34)
       qChip(ctx, P2.verdict, px + pw - 420, P2.y + 64, { tone: P2.tone, size: 34 });
       if (ln) {

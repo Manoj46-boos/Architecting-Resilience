@@ -513,8 +513,8 @@ async function mixAudioFull(OUT, tl) {
   // fails loudly before any frame is encoded. --allow-silent-lines restores
   // the old degrade-to-silence behavior for drafts.
   const unvoicedKeys = Object.keys(manifest.lines).length > 0
-    ? sd0.SCRIPT.flatMap((c, ci) => c.beats.map((b, bi) => ({ b, ci, c })))
-        .filter(({ b, ci, c }) => splitSentences(b.vo).some((_, si) => !manifest.lines[`${keyCiFor(c, ci)}-${bi}-${si}`]))
+    ? sd0.SCRIPT.flatMap((c, ci) => c.beats.map((b, bi) => ({ b, ci, c, bi }))) // R18 fix: bi was referenced but never bound — any render with a populated voice manifest crashed here before drawing a frame
+        .filter(({ b, ci, c, bi }) => splitSentences(b.vo).some((_, si) => !manifest.lines[`${keyCiFor(c, ci)}-${bi}-${si}`]))
     : [];
   void unvoicedKeys; // counted below via the mp3 cache itself
   const expected = sd0.SCRIPT.reduce((a, c) => a + c.beats.reduce((x, b) => x + splitSentences(b.vo).length, 0), 0);
@@ -534,6 +534,8 @@ async function mixAudioFull(OUT, tl) {
   // ABSORPTION first (the voice is never stretched); the uniform slot
   // rescale remains only as the fallback when pauses cannot close the gap.
   let tl = rebalanceByPauses(buildTimeline(manifest, FPS), buildTimeline, FPS, manifest, CERTIFIED_FRAMES);
+// UP-3: the 3D loop frames load before frame 0 (2D fallback covers a miss)
+try { await require(path.join(BUILD, 'stickman3d.js')).preloadLoops3d(); } catch { /* 2D fallback */ }
   if (useCut && tl.totalFrames !== CERTIFIED_FRAMES) {
     tl = rebalanceToCertified(manifest, buildTimeline, FPS, useCut);
   }

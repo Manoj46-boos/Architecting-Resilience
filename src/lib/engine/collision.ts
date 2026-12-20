@@ -52,7 +52,7 @@ export interface CollisionViolation {
    *  v10.1 (panel 11 re-review): 'host' — a side-host body envelope plating
    *  scene content (statCards host over the 12.4% card, aiDatacenter host
    *  in the scrolling rack field). */
-  kind: 'pill' | 'fixed' | 'edge' | 'text' | 'host' | 'cardPad' | 'hand' | 'captionClearance' | 'contrast' | 'overflow';
+  kind: 'pill' | 'fixed' | 'edge' | 'text' | 'host' | 'cardPad' | 'hand' | 'captionClearance' | 'contrast' | 'overflow' | 'plateText' | 'hostText';
 }
 
 /** PHASE-0 (panel report §7-D6): the ONE bottom-padding floor for text that
@@ -669,6 +669,13 @@ export function collectViolations(): CollisionViolation[] {
       // the text must actually sit INSIDE the card horizontally — a rect
       // merely passing over a plate edge is some other element's business
       if (t.x < c.x - 2 || t.x + t.w > c.x + c.w + 2) continue;
+      // BUG-C round 2: and vertically — a demoted row sitting BELOW the
+      // plate (statCards' chip row 18px under the hero card) was inside
+      // the plate's x-shadow only, and the pad assert flagged it as a
+      // bottom-edge breach. Only text whose centre is inside the card
+      // owes the card its bottom padding.
+      const cyMid = t.y + t.h / 2;
+      if (cyMid < c.y || cyMid > c.y + c.h) continue;
       const pad = c.y + c.h - (t.y + t.h);
       if (pad < CARD_TEXT_PAD_BOTTOM - 1) {
         out.push({
@@ -736,10 +743,21 @@ export function collectViolations(): CollisionViolation[] {
       // contrast-only declarations never join the text-vs-text pass (the
       // scene's own registerText ids own that geometry)
       if ((a as { contrastOnly?: boolean }).contrastOnly || (b as { contrastOnly?: boolean }).contrastOnly) continue;
-      // same call-site family never self-collides (wrapped rows etc.)
-      if (a.id.split(':')[0] === b.id.split(':')[0]) continue;
-      const ra = toScreen(a);
-      const rb = toScreen(b);
+      // BUG-C round 2 (December 2026 user report — TEXT ON TEXT): the old
+      // same-family skip (everything before the first ':') hid every
+      // same-scene collision — statCards' hero numeral plated its own
+      // demoted chip, ledger rows crossed. The skip narrows to what it was
+      // meant for: the IDENTICAL rect (a fitted twin) and CONTAINMENT (one
+      // logical element's padded band around its own label). Two distinct
+      // elements of one scene overlapping is now exactly what it should be:
+      // a 'text' violation.
+      const ra0 = toScreen(a); const rb0 = toScreen(b);
+      const sameRect = ra0.x === rb0.x && ra0.y === rb0.y && ra0.w === rb0.w && ra0.h === rb0.h;
+      const contains = (A: GuardRect, B: GuardRect): boolean =>
+        A.x <= B.x && A.y <= B.y && A.x + A.w >= B.x + B.w && A.y + A.h >= B.y + B.h;
+      if (sameRect || contains(ra0, rb0) || contains(rb0, ra0)) continue;
+      const ra = ra0;
+      const rb = rb0;
       const ox = Math.min(ra.x + ra.w, rb.x + rb.w) - Math.max(ra.x, rb.x);
       const oy = Math.min(ra.y + ra.h, rb.y + rb.h) - Math.max(ra.y, rb.y);
       if (ox > 0 && oy > 0 && Math.min(ox, oy) >= MIN_DEPTH && ox * oy >= 400) {
@@ -751,6 +769,81 @@ export function collectViolations(): CollisionViolation[] {
           depth: Math.round(Math.min(ox, oy)),
           kind: 'text',
         });
+      }
+    }
+  }
+
+  // ── BUG-C round 2 (December 2026 user report — TEXT ON TEXT): the
+  // PLATE-COVERS-TEXT pass. An opaque furniture rect (cards, chips, stamps,
+  // plates — registered content, NOT the text's own container) that overlaps
+  // a reading-text rect ERASES the words — the caseFile verdict stamp sat on
+  // a full fact row behind an opaque cream plate while every sweep stayed
+  // green (the stamp's text registered contrastOnly, so the text-vs-text
+  // pass skipped the pair and nothing compared plate-vs-text at all).
+  // Rule: overlap depth ≥ 10px, area ≥ 400px², the text's centre NOT inside
+  // the plate (that pairing is the containment/overflow pass's business),
+  // declared contact targets exempt. Furniture = registered content that is
+  // not text, not host/contact, and not room architecture (h ≤ 420 — the
+  // caption-clearance law's own furniture bound, with headroom for hero
+  // plates).
+  {
+    const plates = g.content.filter((r0) => r0.cls === 'content' && !r0.text && r0.h <= 420);
+    for (const p0 of plates) {
+      if (g.contactIds.has(p0.id)) continue;
+      const p = cam
+        ? { x: (p0.x - 960) * cam.scale + 960 + cam.dx, y: (p0.y - 540) * cam.scale + 540 + cam.dy, w: p0.w * cam.scale, h: p0.h * cam.scale }
+        : { x: p0.x, y: p0.y, w: p0.w, h: p0.h };
+      for (const t0 of texts) {
+        if (g.contactIds.has(t0.id)) continue;
+        const t = toScreen(t0);
+        const cxT = t.x + t.w / 2, cyT = t.y + t.h / 2;
+        // the text's own container pair is the overflow pass's business
+        if (cxT >= p.x && cxT <= p.x + p.w && cyT >= p.y && cyT <= p.y + p.h) continue;
+        const ox = Math.min(p.x + p.w, t.x + t.w) - Math.max(p.x, t.x);
+        const oy = Math.min(p.y + p.h, t.y + t.h) - Math.max(p.y, t.y);
+        if (ox > 0 && oy > 0 && Math.min(ox, oy) >= MIN_DEPTH && ox * oy >= 400) {
+          out.push({
+            frame: g.frame,
+            id: `${p0.id}⇄${t0.id}`,
+            rect: { x: p.x, y: p.y, w: p.w, h: p.h },
+            pill: { x: t.x, y: t.y, w: t.w, h: t.h },
+            depth: Math.round(Math.min(ox, oy)),
+            kind: 'plateText' as never,
+          });
+        }
+      }
+    }
+  }
+
+  // ── BUG-A (December 2026 user report — THE FIGURE STANDING ON TEXT) ─
+  // The HOST-BODY-VS-TEXT pass. The existing host-vs-content aisle pass
+  // exempts declared contact targets and compares plates — but the user's
+  // report is about the figure's BODY envelope plating READING TEXT (the
+  // words he stands in front of become unreadable at feed scale). A host
+  // band may touch a declared datum, but its body must never cover
+  // registered reading text. Depth ≥ 8px / area ≥ 300px² — the hand pass's
+  // own stricter thresholds, because this crime is binary too.
+  {
+    const hosts = g.content.filter((r0) => r0.cls === 'host');
+    for (const h0 of hosts) {
+      const h = cam
+        ? { x: (h0.x - 960) * cam.scale + 960 + cam.dx, y: (h0.y - 540) * cam.scale + 540 + cam.dy, w: h0.w * cam.scale, h: h0.h * cam.scale }
+        : { x: h0.x, y: h0.y, w: h0.w, h: h0.h };
+      for (const t0 of texts) {
+        if (g.contactIds.has(t0.id)) continue;
+        const t = toScreen(t0);
+        const ox = Math.min(h.x + h.w, t.x + t.w) - Math.max(h.x, t.x);
+        const oy = Math.min(h.y + h.h, t.y + t.h) - Math.max(h.y, t.y);
+        if (ox > 0 && oy > 0 && Math.min(ox, oy) >= 8 && ox * oy >= 300) {
+          out.push({
+            frame: g.frame,
+            id: `${h0.id}⇄${t0.id}`,
+            rect: { x: h.x, y: h.y, w: h.w, h: h.h },
+            pill: { x: t.x, y: t.y, w: t.w, h: t.h },
+            depth: Math.round(Math.min(ox, oy)),
+            kind: 'hostText' as never,
+          });
+        }
       }
     }
   }

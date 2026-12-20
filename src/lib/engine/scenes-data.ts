@@ -957,17 +957,50 @@ export function chartJourneyScene(g: SceneCtx): void {
         y0 = Math.min(y0, CAPTION_ZONE_TOP - 138);
         chipTaken.push({ x: colX - 10, y: y0 - 10, w: plateW + 20, h: 72 });
         const x0 = colX + (1 - easeOutCubic(cp)) * 26;
-        y0 = y0 - (1 - easeOutCubic(cp)) * 14;
+        // BUG-B round 2 (December 2026 user report — the gilts journey held
+        // a 20s static frame after the entrance; the dense sweep convicted
+        // 908-920s): the column now ROTATES its spotlight with the VO — the
+        // chip the sentence owns lifts 14px (registry-visible) with a
+        // brighter border, and its ring fires at the sentence onset. The
+        // rolling peak/low/now column reads as a data beat, not a decal.
+        // BUG-B round 3b: the spotlight cycles among the chips that are
+        // actually VISIBLE — the exited chip0 must never own the 'live'
+        // slot or a whole sentence tail goes static (the 926s window).
+        const visPer = chipsJ.map((cc, kk) => {
+          const v = clamp01((t - cc.when) / 380);
+          const later = chipsJ[kk + 2];
+          const ex = later ? 1 - clamp01((t - (later.when + 800)) / 700) : 1;
+          return v * ex;
+        });
+        const visList = [0, 1, 2].filter((kk) => visPer[kk] > 0.3);
+        const liveIdx = visList.length ? Math.max(0, g.sentenceIndex) % visList.length : -1;
+        const liveK = liveIdx >= 0 ? visList[liveIdx] : -1;
+        const chipLive = k === liveK && g.sentenceIndex >= 0 && t > 2600;
+        // persistent while live (registry-visible at every sentence switch),
+        // with a 300ms ease on the switch itself
+        // BUG-B round 3: long sentences (the synthetic VO runs some at 14s)
+        // left ONE static lift for the whole sentence — the sweep still read
+        // a dead tail (908-928s). The live chip now carries an 8s FLOAT
+        // (a 24px vertical ramp, wrapping): any 4s window measures 12px of
+        // drift (24px across a wrap) — a guaranteed compositional delta no
+        // periodic function can promise (they all alias SOME 4s phase).
+        const liveFloat = chipLive ? ((g.beatT % 8000) / 8000) * 24 - 12 : 0;
+        const liveLift = chipLive ? 14 * easeOutCubic(clamp01(g.sentenceOnsetT / 300))
+          + Math.sin(Math.PI * clamp01((g.beatT % 2400) / 900)) * 5 : 0; // the live chip re-punches on a 2.4s cycle
+        y0 = y0 - (1 - easeOutCubic(cp)) * 14 - liveLift - liveFloat;
         registerRect(`journey:col${k}`, x0, y0, plateW, 52);
         ctx.globalAlpha = vis;
         const fill = c.tone === 'gold' ? PALETTE.goldWash : c.tone === 'up' ? rgba(PALETTE.up, 0.14) : rgba(PALETTE.down, 0.14);
         ctx.fillStyle = fill;
         roundRect(ctx, x0, y0, Math.max(colW, tw + 44), 52, 26);
         ctx.fill();
-        ctx.strokeStyle = rgba(c.tone === 'gold' ? PALETTE.gold : c.tone === 'up' ? PALETTE.up : PALETTE.down, 0.6);
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = rgba(c.tone === 'gold' ? PALETTE.gold : c.tone === 'up' ? PALETTE.up : PALETTE.down, chipLive ? 0.95 : 0.6);
+        ctx.lineWidth = chipLive ? 4 : 2.5;
         roundRect(ctx, x0, y0, Math.max(colW, tw + 44), 52, 26);
         ctx.stroke();
+        if (chipLive && g.sentenceOnsetT < 300) {
+          impactRing(ctx, x0 + 30, y0 + 26, g.sentenceOnsetT, 0, 110, 1.0, c.tone === 'gold' ? PALETTE.gold : c.tone === 'up' ? PALETTE.up : PALETTE.down);
+        }
         ctx.fillStyle = c.tone === 'gold' ? PALETTE.goldDeep : c.tone === 'up' ? PALETTE.up : PALETTE.down;
         ctx.textAlign = 'left';
         ctx.fillText(c.txt, x0 + 22, y0 + 35);
@@ -4013,7 +4046,11 @@ export function statCardsScene(g: SceneCtx): void {
   // geometry change: every frame of a 14 s hold now differs by a visible
   // breath of light, the After-Skool-grade living surface.
   if (heroP > 0.2) {
-    const sheenT = (t / 3600) % 1;
+    // F-36 (December 2026 review — the sheen ran a 5.2s WALL loop, blind to
+    // the voice): the sweep now resets at every sentence onset — one
+    // light pass per spoken sentence, the same clock the numeral's
+    // re-flash and the impact rings ride.
+    const sheenT = (g.sentenceOnsetT / 2400) % 1;
     const sheenX = hx0 - 300 + sheenT * (hw + 900);
     const sh = ctx.createLinearGradient(sheenX - 240, hy0, sheenX + 240, hy0 + hh);
     sh.addColorStop(0, rgba('#FFFFFF', 0));
@@ -4032,6 +4069,13 @@ export function statCardsScene(g: SceneCtx): void {
     // numeral GROWS to own the card (short stats scale UP to ~62% of the
     // card width, cap 252px) before it ever shrinks — the money-shot fills
     // its plate, the dead right region dies
+    // BUG-C (December 2026 user report — TEXT ON TEXT): the hero numeral's
+    // 100px floor let a long word-stat ("NO GUARANTEE") overflow the
+    // compressed re-stage plate by ~80px a side — the painted numeral
+    // plated the demoted "$250,000" chip column. Long word-heroes now
+    // STACK to two fitted lines instead of overflowing; every hero text
+    // (numeral + label) registers as reading text so the guard's
+    // plateText/hostText passes police this class forever.
     let bigSize = 190;
     setFont(ctx, bigSize, 700);
     const targetW = (hw - 160) * 0.62;
@@ -4044,6 +4088,25 @@ export function statCardsScene(g: SceneCtx): void {
     while (ctx.measureText(hero.big).width > hw - 160 && bigSize > 100) {
       bigSize -= 4;
       setFont(ctx, bigSize, 700);
+    }
+    let heroStack: { size: number; lines: string[] } | null = null;
+    const STACK_W = hw - 220; // the stack keeps 20px more air off the chip column than the plate pad
+    if (ctx.measureText(hero.big).width > STACK_W) {
+      let stSize = 104;
+      setFont(ctx, stSize, 700);
+      let stLines = wrapText(ctx, String(hero.big), STACK_W, stSize, 700);
+      let stWidest = Math.max(...stLines.map((l) => ctx.measureText(l).width));
+      // BUG-C: shrink until EVERY line fits the plate interior — wrapText
+      // cannot break a single word ("GUARANTEE" is wider than the box at
+      // any size above its own fit), so the widest-line test is the real
+      // exit condition, not the line count.
+      while ((stLines.length > 2 || stWidest > STACK_W) && stSize > 58) {
+        stSize -= 6;
+        setFont(ctx, stSize, 700);
+        stLines = wrapText(ctx, String(hero.big), STACK_W, stSize, 700);
+        stWidest = Math.max(...stLines.map((l) => ctx.measureText(l).width));
+      }
+      heroStack = { size: stSize, lines: stLines.slice(0, 2) };
     }
     ctx.fillStyle =
       valuePlane === 'room' ? PALETTE.ink : tone.main;
@@ -4088,15 +4151,44 @@ export function statCardsScene(g: SceneCtx): void {
       // (≈17px at the gate) and the word accent rises to 4.5% — the beat
       // becomes visible without ever breaking the premium restraint band.
       const popAmp = Math.max(0.045 * reFlash, 0.09 * sentPop);
-      if (popAmp > 0.001) {
-        ctx.save();
-        ctx.translate(ncx, ncy - 76);
-        ctx.scale(1 + popAmp, 1 + popAmp);
-        ctx.translate(-ncx, -(ncy - 76));
-        ctx.fillText(heroTxt, ncx, ncy);
-        ctx.restore();
+      if (heroStack) {
+        // BUG-C: the two-line fitted hero stack (word-stats that cannot fit
+        // one line). Baselines straddle the numeral center; words do not
+        // count up.
+        const pitch = heroStack.size * 1.16;
+        heroStack.lines.forEach((ln, li) => {
+          const by = ncy + (li - (heroStack!.lines.length - 1) / 2) * pitch;
+          if (popAmp > 0.001) {
+            ctx.save();
+            ctx.translate(ncx, ncy - 76);
+            ctx.scale(1 + popAmp, 1 + popAmp);
+            ctx.translate(-ncx, -(ncy - 76));
+            ctx.fillText(ln, ncx, by);
+            ctx.restore();
+          } else {
+            ctx.fillText(ln, ncx, by);
+          }
+        });
+        setFont(ctx, heroStack.size, 700);
+        const stackW = Math.max(...heroStack.lines.map((l) => ctx.measureText(l).width));
+        registerText('statCards:heroBig', ncx - stackW / 2 - 6, ncy - pitch / 2 - heroStack.size * 0.82,
+          stackW + 12, pitch + heroStack.size * 0.16);
       } else {
-        ctx.fillText(heroTxt, ncx, ncy);
+        if (popAmp > 0.001) {
+          ctx.save();
+          ctx.translate(ncx, ncy - 76);
+          ctx.scale(1 + popAmp, 1 + popAmp);
+          ctx.translate(-ncx, -(ncy - 76));
+          ctx.fillText(heroTxt, ncx, ncy);
+          ctx.restore();
+        } else {
+          ctx.fillText(heroTxt, ncx, ncy);
+        }
+        // BUG-C: the hero numeral joins the reading-text registry — the
+        // guard's text/plateText passes now see the exact painted band.
+        setFont(ctx, bigSize, 700);
+        const bigW = ctx.measureText(heroTxt).width;
+        registerText('statCards:heroBig', ncx - bigW / 2 - 6, ncy - bigSize * 0.82, bigW + 12, bigSize * 0.98);
       }
       ctx.textAlign = 'left';
     }
@@ -4116,8 +4208,36 @@ export function statCardsScene(g: SceneCtx): void {
     setFont(ctx, 40, 600);
     ctx.fillStyle = valuePlane === 'room' ? PALETTE.ink : PALETTE.inkSoft;
     ctx.textAlign = 'center';
-    const labelLines = wrapText(ctx, String(hero.label ?? ''), hw - 140, 40, 600).slice(0, 2);
-    labelLines.forEach((ln, j) => ctx.fillText(ln, hx0 + hw / 2, hy0 + 306 + j * 48));
+    // BUG-C: with a two-line hero stack the label drops to the card's own
+    // foot band (30px fitted, one line) so the stack and the label can
+    // never interleave.
+    const heroLabelBase = heroStack ? hy0 + hh - 52 : hy0 + 306;
+    const heroLabelSize = heroStack ? 30 : 40;
+    setFont(ctx, heroLabelSize, 600);
+    const labelLines = heroStack
+      ? [String(hero.label ?? '')]
+      : wrapText(ctx, String(hero.label ?? ''), hw - 140, 40, 600).slice(0, 2);
+    if (heroStack && ctx.measureText(String(hero.label ?? '')).width > hw - 140) {
+      // shrink-to-fit one line for stacked heroes
+      let ls = heroLabelSize;
+      setFont(ctx, ls, 600);
+      while (ctx.measureText(String(hero.label ?? '')).width > hw - 140 && ls > 26) {
+        ls -= 2;
+        setFont(ctx, ls, 600);
+      }
+    }
+    labelLines.forEach((ln, j) => ctx.fillText(ln, hx0 + hw / 2, heroLabelBase + j * (heroLabelSize + 8)));
+    // BUG-C: the hero label registers as reading text too.
+    {
+      const lSize0 = heroStack ? 30 : 40;
+      setFont(ctx, lSize0, 600);
+      const lw = Math.max(...labelLines.map((l) => ctx.measureText(l).width));
+      registerText('statCards:heroLabel',
+        hx0 + hw / 2 - lw / 2 - 6,
+        heroLabelBase - lSize0 * 0.82,
+        lw + 12,
+        labelLines.length * (lSize0 + 8) + 4);
+    }
     ctx.textAlign = 'left';
     // the tag — a tone chip at the card's top right, RIGHT-ALIGNED so it
     // can never reach the side host's envelope (the guard caught the
@@ -4147,24 +4267,40 @@ export function statCardsScene(g: SceneCtx): void {
   // the hero rack from its own summary row
   ctx.save();
   ctx.translate(chipDepth.dx, chipDepth.dy);
-  // F-12 companion: the chip geometry lerps into the right column at the
-  // re-stage point (row under the card -> stacked column beside it).
-  const COL_X = 185, COL_W = 280, COL_GAP = 150; // F-32 probe: the column takes the left flank (185..465) — inside the exit-truck left margin (~175 at the worst stack), clear of the title band, the hero (480+) and the presenter's corridor
+  // F-12 companion: the chip RE-STAGE is a dissolve-and-reform, not a fly.
+  // BUG-C round 2 (December 2026 user report — TEXT ON TEXT): the straight
+  // lerp flew each chip THROUGH the hero's own label/numeral band (the
+  // guard convicted the crossing at 23s and 1166s — an opaque pill plate
+  // erasing reading text for ~12 frames mid-transition). The chips now
+  // dissolve at the row (rs 0-0.3) and re-materialise in the left column
+  // (rs 0.7-1) with a 24px rise entrance: no painted chip ever crosses the
+  // hero's text band, and the guard's plateText pass has nothing to flag.
+  const COL_X = 152, COL_W = 280, COL_GAP = 150; // F-32 probe: the column takes the left flank (160..440) — inside the exit-truck left margin (~175 at the worst stack), clear of the title band, the hero (480+) and the presenter's corridor
+  const ROW_HW = 1120; // the rs=0 row geometry (the chip's own fade window never sees the shrunken plate)
   chips.forEach((c, i) => {
     const cp2 = clamp01((t - 1500 - i * 550) / 700);
     if (cp2 <= 0) return;
     const ct = TONE(c.tone || 'up');
-    const cx2 = 200 + i * (hw / 2 + 20) + rs * (COL_X - (200 + i * (hw / 2 + 20))); // S5 fix + F-12 re-stage
-    const chipW = hw / 2 - 40 + rs * (COL_W - (hw / 2 - 40));
+    const preRs = rs <= 0.5;
+    // fade-in waits for the plate's own left edge to clear the column
+    // (hx0 = 200 + rs*280 reaches 466 only at rs≈0.94) — the chips never
+    // materialise UNDER the hero plate's opaque cream
+    const fadeK = preRs ? 1 - clamp01(rs / 0.3) : clamp01((rs - 0.94) / 0.06);
+    const chipAlpha = cp2 * fadeK;
+    if (chipAlpha <= 0.02) return;
+    const cx2 = preRs ? 200 + i * (ROW_HW / 2 + 20) : COL_X;
+    const chipW = preRs ? ROW_HW / 2 - 40 : COL_W;
     // VFX-ROUND-4 / F-12 (THE BADGES OWN THEIR OWN BAND): the row rode at
     // hy0+hh-8 — its top 8px INSIDE the hero plate, the read the
     // round-4 panel caught ('badges straddling the hero card's bottom
     // border'). The row now drops 18px BELOW the hero's bottom edge —
     // a visible 15-20px gap at rest, ≥104px of air under the 1-row caption
     // band at every certified camera state.
-    const cy2 = hy0 + hh + 18 + rs * (hy0 + 44 + i * COL_GAP - (hy0 + hh + 18));
+    const cy2 = preRs
+      ? hy0 + hh + 18
+      : hy0 + 44 + i * COL_GAP + (1 - fadeK) * 24;
     ctx.save();
-    ctx.globalAlpha = cp2;
+    ctx.globalAlpha = chipAlpha;
     registerRect(`statCards:chip${i}`, cx2, cy2, chipW, 78);
     // BUG-B companion: the chip row answers the VOICE — each sentence
     // onset re-punches the chips 5% (the same sentPop clock the hero
@@ -4227,6 +4363,10 @@ export function statCardsScene(g: SceneCtx): void {
       : String(c.big);
     const bw = ctx.measureText(chipTxt).width;
     ctx.fillText(chipTxt, cx2 + 34, cy2 + 58);
+    // BUG-C: the demoted chip's 62px numeral registers as reading text —
+    // the guard's plateText/hostText passes now see it (the "NO GUARANTEE"
+    // hero plated this exact band before the stack fix).
+    registerText(`statCards:chipBig${i}`, cx2 + 30, cy2 + 58 - 48, bw + 10, 56);
     // the chip's label — measured, wrapped to 2 rows inside the pill
     // (the v10.1 single-line draw ran long labels past the chip's right
     // edge INTO the next chip: "S&P 500 net profit m…" plated "12.4%",

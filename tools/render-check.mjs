@@ -129,6 +129,8 @@ SCRIPT.forEach((chapter, ci) => {
 
 const FPS = 30;
 const tl = buildTimeline(manifest, FPS);
+// UP-3: the 3D loop frames load before frame 0 (the 2D fallback covers a miss)
+await require(path.join(BUILD, 'stickman3d.js')).preloadLoops3d();
 console.log(`timeline: ${(tl.durationMs / 60000).toFixed(1)} min · ${tl.beats.length} beats · ${tl.totalFrames} frames`);
 
 const W = 1920, H = 1080;
@@ -930,6 +932,21 @@ if (guard && !process.argv.includes('--no-sweep')) {
     }
   }
   console.log(`P0 guard rules: ${p0.checked} frames, ${p0.violations} violation(s) — ${p0.violations ? 'VIOLATIONS FOUND' : 'all six rules pass'}`);
+}
+
+// ── UP-6/F-25 (December 2026 review): the LEADING LAW gate. Every
+// drawTextStack call registers its (size, pitch) pair; a pitch below
+// 1.15x the size is the negative-leading class the film shipped nine
+// times. The harness fails the build on the first offender.
+{
+  const { collectTextStackLints } = require(path.join(BUILD, 'theme.js'));
+  const lints = collectTextStackLints();
+  const bad = lints.filter((l) => l.pitch < l.size * 1.15 - 0.5);
+  console.log(`leading law: ${lints.length} registered stacks, ${bad.length} under 1.15x`);
+  if (bad.length) {
+    for (const b of bad) console.error(`  [LEAD-ERROR] ${b.id}: ${b.size}px on a ${b.pitch.toFixed(1)}px pitch (${(b.pitch / b.size).toFixed(2)}x < 1.15x)`);
+    process.exitCode = 2;
+  }
 }
 
 // ── v9 (report P0-1): full-film collision sweep — every 4s by default ───────

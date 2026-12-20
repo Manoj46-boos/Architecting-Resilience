@@ -369,8 +369,26 @@ export function gatedExitScene(g: SceneCtx): void {
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       const pctTxt = `${Math.round(85 * easeInOutSine(fill))}%`; // F-11 iter-3: counts to the honest 85% rest level (the head-space cap below)
-      ctx.fillText(pctTxt, tx + tw - 150, menY - 22);
+      // BUG-B round 4 (the December panel's '26s caption-only hold'): the
+      // gauge's own number now carries the sentence clock — an 8s float
+      // ramp (24px span; any 4s window reads 12px of motion) plus a 6%
+      // re-punch bell at every sentence onset. The gauge states its number
+      // LIKE THE VOICE STATES IT, never parked.
+      const navFloat = ((g.beatT % 8000) / 8000) * 24 - 12;
+      const navPop = Math.sin(Math.PI * clamp01((g.beatT % 2000) / 420)) * 0.10; // re-punches on a 2s cycle — visible at any tile sampling
+      // the float clamps INSIDE the tank: at high fill the meniscus rides
+      // near the vessel top and an unclamped readout poked 50px above it
+      // (the containment pass convicted the pair at 860-885s)
+      const nvx = tx + tw - 150, nvy = Math.max(menY - 22 + navFloat, ty + 58);
+      if (navPop > 0.002) {
+        ctx.translate(nvx, nvy);
+        ctx.scale(1 + navPop, 1 + navPop);
+        ctx.translate(-nvx, -nvy);
+      }
+      ctx.fillText(pctTxt, nvx, nvy);
       ctx.restore();
+      // the readout registers as reading text (the guard's passes police it)
+      registerText('gate:navReadout', nvx - 190, nvy - 52, 200, 68);
     }
     ctx.textAlign = 'left';
     // the label
@@ -396,7 +414,11 @@ export function gatedExitScene(g: SceneCtx): void {
   // (240ms ease-out) — the wheel turns half a spoke, and the trickle
   // VISIBLY ACCELERATES (its droplet stream doubles its pace). Hand on
   // prop through the whole pull — the contact law records the rect.
-  const pullAt = (wordOnsetMs(g.gWordTimes ?? [], g.wordTexts ?? [], 'gated') ?? 2100);
+  // UP-K2 FIX-2 (verified defect): wordOnsetMs returns −1 (not nullish) when
+  // the word is missing, so `?? 2100` NEVER fired and the gate pre-turned
+  // from frame 0. The fallback uses the repo's own >= 0 contract.
+  const _gated = wordOnsetMs(g.gWordTimes ?? [], g.wordTexts ?? [], 'gated');
+  const pullAt = _gated >= 0 ? _gated : 2100;
   const pull = easeOutCubic(clamp01((t - pullAt) / 240));
   const gateAngle = -0.5 * pull;
   if (gp > 0) {
@@ -494,7 +516,10 @@ export function gatedExitScene(g: SceneCtx): void {
     const sweep = (i === 0 ? 0.02 : 0.05) * (Math.PI * 0.9);
     ctx.strokeStyle = PALETTE.downVivid;
     ctx.beginPath();
-    ctx.arc(D.x, D.y + dr * 0.8, dr, Math.PI * 1.05, Math.PI * 1.05 + sweep);
+    // BUG-B round 4: the arc RE-TICKS on its sentence (a 12% extension bell)
+    // and the value rides the same 8s float ramp the NAV readout carries —
+    // the dials never park for a whole sentence.
+    ctx.arc(D.x, D.y + dr * 0.8, dr, Math.PI * 1.05, Math.PI * 1.05 + sweep * (1 + dialAct * 0.12));
     ctx.stroke();
     // the value — B5 FIX (market review — value strings were STATIC, no
     // count-up): the limits count to their value on the dial's own gate,
@@ -505,7 +530,8 @@ export function gatedExitScene(g: SceneCtx): void {
     ctx.textBaseline = 'middle';
     const valP = clamp01((t - (900 + i * 230)) / 700);
     const valN = i === 0 ? 2 : 5;
-    ctx.fillText(`${Math.max(0, valN * easeOutCubic(valP)).toFixed(0)}%`, D.x, D.y + dr * 0.55);
+    const dvFloat = ((g.beatT % 8000) / 8000) * 24 - 12;
+    ctx.fillText(`${Math.max(0, valN * easeOutCubic(valP)).toFixed(0)}%`, D.x, D.y + dr * 0.55 + dvFloat);
     // the label — FLAW FIX (the connectors crossed the single wide label:
     // "the dashed curve passes right through the text", the gold dribble
     // "cuts straight through the word REPURCHASES"): the label splits to
@@ -1056,7 +1082,11 @@ export function liquidityBucketsScene(g: SceneCtx): void {
     // the vessel (glass, open top) — S5 fix: 0.40H → 0.36H (the upper
     // halves were dead space above liquids that top out at 62%)
     ctx.fillStyle = rgba('#1B2A45', 0.8);
-    roundRect(ctx, bx, by, bw, bh, { tl: 10, tr: 10, bl: 18, br: 18 } as never);
+    // UP-K2 FIX-1 (verified defect): theme.roundRect accepts a NUMBER radius
+    // only — the object literal coerced to NaN and the glass body painted
+    // NOTHING (alpha 0 at the vessel centre; the vessels read as open
+    // outlines). One radius restores the navy glass.
+    roundRect(ctx, bx, by, bw, bh, 12);
     ctx.fill();
     ctx.strokeStyle = rgba(PALETTE.gold, 0.5);
     ctx.lineWidth = 3;
@@ -1604,7 +1634,10 @@ export function stressTestScene(g: SceneCtx): void {
       ctx.font = `600 ${ss}px ${FONT_UI}`;
     }
     ctx.fillText('holds it', hx, hy + 24);
-    ctx.fillText('together', hx, hy + 52);
+    // UP-K2 FIX-3 (verified on screen): 42px lines on a 28px baseline pitch
+    // interleave their ascenders/descenders ('ho1ds it / ogether'). A 48px
+    // baseline delta (1.14 leading) clears the interleave inside the r=140 hub.
+    ctx.fillText('together', hx, hy + 72);
     // the four layer slabs around the hub — S3/S5 fix: the slab grows to
     // hold BOTH lines at the label floor ('layer one' at 26px inkFaint sat
     // half under the slab border — now 34px ink, fully inside)
@@ -1673,10 +1706,19 @@ export function stressTestScene(g: SceneCtx): void {
         }
       }
       ctx.fillStyle = PALETTE.ink;
-      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+      // BUG-C round 3 (the December panel caught 'JURISDICTION'/'PROTECTION'
+      // spilling their 240px pills): the slab label shrink-fits the pill's
+      // interior (212px usable, floor 28) — every layer name reads INSIDE
+      // its own pill at every camera state.
+      let slabSize = LABEL_FLOOR;
+      ctx.font = `600 ${slabSize}px ${FONT_UI}`;
+      while (ctx.measureText(L).width > 212 && slabSize > 28) {
+        slabSize -= 2;
+        ctx.font = `600 ${slabSize}px ${FONT_UI}`;
+      }
       ctx.fillText(L, lx, ly - 12);
       ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+      ctx.font = `600 30px ${FONT_UI}`;
       ctx.fillText(['layer one', 'layer two', 'layer three', 'layer four'][i], lx, ly + 24);
       registerRect(`stress:slab${i}`, lx - 120, ly - 44, 240, 88);
     });

@@ -9,6 +9,10 @@ import { bokehField, drawK3D, drawK, softBloom, kMotifs, lightRays, slideUp, sub
 import { Stickman, POSES, blendPose, walkIn, nodPulse, accentPulse, launchPulse, walkSmear, take, heroTake } from './stickman';
 import { camState } from './effects';
 import { drawStickmanV2, talkAt } from './stickman-v2';
+// UP-3: the 3D walk-in hybrid — the Blender-rendered walk loop owns the
+// ENTRANCE (where the film's own grammar already stands the contact down),
+// and the 2D rig takes over at the plant for the contact grammar.
+import { drawStickmanV3, drawLoop3dGroundShadow, loop3dBand, loops3dReady } from './stickman3d';
 import { HERO, RIG, AMP } from './perception';
 import { SceneCtx, declareOnScreenHeadline, REACTIONS } from './scene-context';
 import { pivotTakeStart, stageMoves, stageRestIdx, stageStartIdx } from './pivots';
@@ -917,6 +921,25 @@ export function hostSceneV2(g: SceneCtx): void {
   // point-at arm was the one remaining graze on the gold row's leading
   // glyph).
   const rotBand = g.sentenceIndex % 2 === 0 ? { y: 240, h: 300 } : { y: 540, h: 150 };
+  // ── UP-3: THE 3D WALK-IN HYBRID (whitelisted entrances, assets ready) ────
+  // While walkPhase is live the film's own grammar stands the contact down
+  // (the walk owns the arms) — exactly the window the 3D walk loop can own
+  // without breaking the hand-on-data law. On the plant the 2D rig resumes
+  // and the pointAt solve takes over, unchanged. If the loop assets are
+  // missing (or a frame fails to load) the 2D draw below runs untouched.
+  const V3_WALK_SCENES = new Set(['c2-lead', 'c3-number', 'c5-percent']);
+  if (walkPhase !== undefined && V3_WALK_SCENES.has(String(g.s.sceneKey ?? '')) && loops3dReady() > 0) {
+    const hAlpha3 = 0.85 + 0.15 * clamp01(g.sceneT / 180);
+    drawLoop3dGroundShadow(ctx as never, hx, hostGround, hostRig, hAlpha3, 1);
+    if (drawStickmanV3(ctx as never, hx, hostGround, t, {
+      pose3d: 'walk', rig: hostRig, alpha: hAlpha3, seed: 5,
+    })) {
+      const band3 = loop3dBand('walk', hx, hostGround, hostRig);
+      registerRect(`stickman3d@${Math.round(hx)},${Math.round(hostGround)}`, band3.x, band3.y, band3.w, band3.h, 'host', { walkGrace: true });
+      registerFigure(g.s.sceneKey, `${g.s.sceneKey}-host`, 'participant', hostRig, H, true);
+      return; // the 3D walk owns this frame's subject layer
+    }
+  }
   drawStickmanV2(
     // PANEL ACCEPTANCE (audit FIX 1): ground H*0.585 → HOST_GROUND (0.62) —
     // at the 0.585 ground the 2.4× host's head topped out at 56px headroom

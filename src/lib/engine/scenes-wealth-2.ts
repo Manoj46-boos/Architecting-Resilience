@@ -579,6 +579,16 @@ export function at1TimelineScene(g: SceneCtx): void {
   const { ctx, W, H, t, s } = g;
   wrBg(g, 'down');
   wrKicker(ctx, 'CREDIT SUISSE AT1 — THE TIMELINE', t);
+  // F-32 (December 2026 review — the overturn's promised 480ms micro-shake
+  // existed only in a comment): the shake is REAL now — a 9px 480ms flinch
+  // keyed to the spoken 'overturned' onset, so the whole staging receives
+  // the $17B wipe-out with the body the comment promised.
+  {
+    const wAtShake = (wordOnsetMs(g.gWordTimes ?? [], g.wordTexts ?? [], 'overturned'));
+    const shakeAt = wAtShake >= 0 ? wAtShake : 13106;
+    const shk = microShake(t, shakeAt, 9);
+    if (shk.dx !== 0 || shk.dy !== 0) ctx.translate(shk.dx, shk.dy);
+  }
 
   // the bond certificate
   const cp = clamp01((t - 180) / 640);
@@ -719,11 +729,14 @@ export function at1TimelineScene(g: SceneCtx): void {
     // node 0's tag rides BELOW the spine (nothing under it); node 1's tag
     // rides ABOVE (the October below-card owns the band under the spine)
     if (i === 0 || i === 1) {
-      ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
-      ctx.font = `700 30px ${FONT_UI}`;
+      // F-28 (December 2026 review — the axis tags were the smallest text
+      // in the film): the date tags join the 34px reading floor and the
+      // full ink register — the chronology reads at the 320px feed.
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = `700 34px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.fillText(i === 0 ? 'MAR 2023' : 'OCT 2025', ex, tlY + (i === 0 ? 26 : -58));
+      ctx.fillText(i === 0 ? 'MAR 2023' : 'OCT 2025', ex, tlY + (i === 0 ? 26 : -62));
     }
     // the stem + card (alternating above/below) — review fix 2: cards grow
     // to 480 wide / 240 (above) & 180 (below); the WHAT and NOTE each own
@@ -971,11 +984,68 @@ export function controlChecklistScene(g: SceneCtx): void {
     // 8px lift — and the landed cards settle back to a calm wash. The eye
     // always knows which control the narration owns; the 40 s grid reads
     // as four shots, not one.
-    const focusK = SI === C.sent ? clamp01(SO / 320) : 0;
+    // BUG-B round 2 (December 2026 user report — the build ends at sentence
+    // 4 and the last ~25s held a fully static grid; the dense sweep's
+    // registry-delta gate convicted 560-568s): after the build, the
+    // spotlight ROTATES — every sentence past the fourth re-visits the
+    // card the narration echoes (SI % 4): the glow returns, the card lifts
+    // 14px (registry-visible), the medallion's word-accent breathing
+    // re-arms and its check re-punches a ring. The tail reads as a guided
+    // re-walk of the checklist, not a poster.
+    const revisit = SI > 3 ? (SI % 4) : -1;
+    const focusK = SI === C.sent
+      ? clamp01(SO / 320)
+      : revisit === i ? clamp01(SO / 420) * 0.9 : 0;
     if (focusK > 0) glowBlob(ctx, cx + cw / 2, cy + chh / 2, cw * 0.72, PALETTE.gold, 0.13 * focusK);
+    // BUG-B round 5 (the December panel: the tail tiles differed only in
+    // caption pixels — a 14px lift is a registry event, not a VIEWED event):
+    // the revisited card now visibly ANNOUNCES the re-walk — a gold border
+    // sweeps the card's edge and a gold rule draws under the head row over
+    // 600ms at the sentence onset. Unmistakable at feed scale.
+    if (revisit === i) {
+      const sweepK = clamp01((SO % 2400) / 600); // the border RE-SWEEPS on a 2.4s cycle — the event is visible at any tile sampling
+      ctx.save();
+      ctx.strokeStyle = rgba(PALETTE.gold, 0.9);
+      ctx.lineWidth = 3;
+      const per = 2 * (cw + chh);
+      const acc = per * easeOutCubic(sweepK);
+      const segs: Array<[number, number]> = [
+        [0, cw], [cw, cw + chh], [cw + chh, cw + chh + cw], [cw + chh + cw, per],
+      ];
+      let draw = acc;
+      for (const [a, b] of segs) {
+        if (draw <= 0) break;
+        const len = Math.min(draw, b - a);
+        ctx.beginPath();
+        if (a < cw) { // top: left -> right
+          ctx.moveTo(cx + a, cy);
+          ctx.lineTo(cx + a + len, cy);
+        } else if (a < cw + chh) { // right: top -> bottom
+          ctx.moveTo(cx + cw, cy + (a - cw));
+          ctx.lineTo(cx + cw, cy + (a - cw) + len);
+        } else if (a < cw + chh + cw) { // bottom: right -> left
+          ctx.moveTo(cx + cw - (a - cw - chh), cy + chh);
+          ctx.lineTo(cx + cw - (a - cw - chh) - len, cy + chh);
+        } else { // left: bottom -> top
+          ctx.moveTo(cx, cy + chh - (a - cw - chh - cw));
+          ctx.lineTo(cx, cy + chh - (a - cw - chh - cw) - len);
+        }
+        ctx.stroke();
+        draw -= len;
+      }
+      ctx.strokeStyle = PALETTE.gold;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cx + 124, cy + 66);
+      ctx.lineTo(cx + 124 + (cw - 164) * easeOutCubic(clamp01((SO % 2400) / 600)), cy + 66);
+      ctx.stroke();
+      ctx.restore();
+      // the cycle's impact ring — the event's accent, on the same 2.4s clock
+      if (SO % 2400 < 40) impactRing(ctx, cx + cw / 2, cy + 33, SO % 2400, 0, 130, 1.1, PALETTE.gold);
+    }
     ctx.save();
     ctx.globalAlpha = cp * (SI > C.sent && focusK === 0 ? 0.94 : 1);
-    if (focusK > 0) ctx.translate(0, -8 * focusK);
+    if (focusK > 0) ctx.translate(0, -14 * focusK);
     const ent = entranceOffset(cp, hashStr(String((g.beat?.scene as { sceneKey?: string })?.sceneKey ?? 's')), 44); // UP-E
     ctx.translate(ent.dx, ent.dy);
     card(ctx, cx, cy, cw, chh, { r: 16, settle: { t, landT: 120 + i * 210 } });
@@ -1031,6 +1101,11 @@ export function controlChecklistScene(g: SceneCtx): void {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(C.head, cx + 124, cy + 46);
+    // BUG-B round 2: the revisit's check re-punch — one ring at the
+    // medallion as the rotation lands on this card
+    if (revisit === i && SO < 420) {
+      impactRing(ctx, cx + 62, cy + 62, SO, 0, 120, 1.0, PALETTE.gold);
+    }
     // the body — F-08 FIX (VFX review: card 04's five wrapped rows ran
     // past the 240px plate — 'is not a backup.' spilled below the border):
     // the body auto-fits the card — shrink toward 28px, tighten the row
@@ -1060,8 +1135,12 @@ export function controlChecklistScene(g: SceneCtx): void {
     ctx.font = `600 ${bodySize}px ${FONT_UI}`;
     bl.forEach((ln: string, li: number) => ctx.fillText(ln, cx + 42, cy + 104 + li * bodyPitch));
     ctx.restore();
-    registerRect(`ctrl:${i}`, cx, cy, cw, chh);
-    ctrlRects.push({ x: cx, y: cy, w: cw, h: chh });
+    // BUG-B round 2: the spotlight lift registers at the LIFTED position —
+    // the composition registry must see the revisit's 14px move or the
+    // sweep's layout-delta gate reads the tail as static.
+    const liftY = cy - 14 * focusK;
+    registerRect(`ctrl:${i}`, cx, liftY, cw, chh);
+    ctrlRects.push({ x: cx, y: liftY, w: cw, h: chh });
   });
 
   // FILE NOTE (right-edge risk): 0.865W was the most exposed staging in the
@@ -1822,7 +1901,7 @@ export function caseFileScene(g: SceneCtx): void {
     // UP-A1 (R2 premium review — fact 3 plated the caption pill for ~24s,
     // the guard's own fatal class): the fact stack now MEASURES FIRST and
     // walks a size/leading/gap ladder until the last row clears the
-    // folder's own foot band (fy + fh - 96, the stamp's grazing zone) — no
+    // folder's own foot band (fy + fh - 130, the stamp's grazing zone) — no
     // copy length can ever push a fact row into the pill again.
     let fSize = LABEL_FLOOR + 2, fLead = 38, fGap = 36;
     ctx.font = `400 ${fSize}px ${FONT_UI}`;
@@ -1852,12 +1931,21 @@ export function caseFileScene(g: SceneCtx): void {
       // while the active row's marker pulses — the file reads as it is
       // narrated, the report's fact-walk pattern.
       const spokenF = activeSentenceText(g.beat, g.sentenceIndex).toLowerCase(); // UP-C r3: window-proof
-      const factFoc = (
+      const kwMatch =
         (i === 0 && /created|before/.test(spokenF)) ||
         (i === 1 && /repatriation|ordered/.test(spokenF)) ||
         (i === 2 && /impossible|settlor/.test(spokenF)) ||
-        (i === 3 && /ninth|affirmed|civil/.test(spokenF))
-      ) ? clamp01((g.sentenceOnsetT + 160) / 320) : 0;
+        (i === 3 && /ninth|affirmed|civil/.test(spokenF));
+      // BUG-B round 2 (December 2026 user report — the file held static
+      // between keyword sentences; the dense sweep convicted 696-704s):
+      // when no keyword matches, the walk ROTATES — the fact the sentence
+      // index owns re-focuses with a 16px lift (registry-visible) and a
+      // marker ring, so the file is walked by every sentence, keyword or
+      // not.
+      const revisitF = !kwMatch && g.sentenceIndex >= 1 && (g.sentenceIndex % 4) === i
+        ? clamp01((g.sentenceOnsetT + 160) / 420) * 0.85 : 0;
+      const factFoc = kwMatch ? clamp01((g.sentenceOnsetT + 160) / 320) : revisitF;
+      const factLift = factFoc * 16;
       fl.forEach((ln: string, li: number) => ctx.fillText(ln, fx + 78, factY + li * fLead - factFoc * 6));
       if (factFoc > 0) {
         glowBlob(ctx, fx + 54, factY + (fl.length - 1) * fLead / 2, 70, PALETTE.goldDisplay, factFoc * 0.22);
@@ -1866,7 +1954,10 @@ export function caseFileScene(g: SceneCtx): void {
         ctx.arc(fx + 54, factY + (fl.length - 1) * fLead / 2, 6 + 3 * factFoc, 0, Math.PI * 2);
         ctx.fill();
       }
-      registerText(`case:fact${i}`, fx + 40, factY - 22, fw - 80, fl.length * fLead + 8);
+      if (revisitF > 0 && g.sentenceOnsetT < 300) {
+        impactRing(ctx, fx + 54, factY + (fl.length - 1) * fLead / 2, g.sentenceOnsetT, 0, 110, 1.0, PALETTE.gold);
+      }
+      registerText(`case:fact${i}`, fx + 40, factY - 22 - factLift, fw - 80, fl.length * fLead + 8);
       factY += fl.length * fLead + fGap;
     });
     ctx.restore();
@@ -1908,7 +1999,14 @@ export function caseFileScene(g: SceneCtx): void {
   if (vp > 0) {
     ctx.save();
     ctx.globalAlpha = vp;
-    const vx = 1150, vy = 470;
+    // BUG-C (December 2026 user report — TEXT ON TEXT): the stamp sat at
+    // vy 470 — INSIDE the fact stack's band, its opaque cream plate
+    // erasing a full fact row ("the settlors: made compliance…") behind
+    // it. The stamp now lands in the folder's own reserved foot band
+    // (vy 688 — plate 644-732, below the fact ladder's cleared bound,
+    // above the 64px caption-clearance band at 736) and centers ON the
+    // file (vx 860) instead of straddling toward the host corridor.
+    const vx = 860, vy = 688;
     ctx.translate(vx, vy);
     ctx.rotate(-0.05);
     const strike = strikeScale(t, 2000);

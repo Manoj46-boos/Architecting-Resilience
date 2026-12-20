@@ -1,0 +1,42 @@
+{
+ "loops": [
+  {
+   "name": "walk",
+   "frames": 25
+  },
+  {
+   "name": "present",
+   "frames": 25
+  },
+  {
+   "name": "point",
+   "frames": 25
+  },
+  {
+   "name": "think",
+   "frames": 25
+  },
+  {
+   "name": "shock",
+   "frames": 18
+  },
+  {
+   "name": "wave",
+   "frames": 25
+  }
+ ],
+ "palette": {
+  "suit": "#1F2A40",
+  "cap": "#C9A227",
+  "porcelain": "#F2ECDD",
+  "ink": "#101820",
+  "tie": "#D8B25C",
+  "shirt": "#FAF7EF"
+ },
+ "lighting": "Midnight Reserve 3-point (warm gold key UL, navy fill R, cream rim)",
+ "render": "Blender 4.2.3 headless, Cycles CPU, 20 samples + OIDN, transparent film",
+ "fps": 24,
+ "w": 512,
+ "h": 640,
+ "note": "UP-3 loop library: composited by src/lib/engine/stickman3d.ts as the subject layer; 2D rig stays the fallback and owns contact verbs"
+}

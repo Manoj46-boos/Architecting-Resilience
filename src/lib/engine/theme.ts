@@ -10,7 +10,7 @@ import { settleSquash } from './easing';
 // v9 (report P0-1): card()/chip()/fitText feed the collision guard when the
 // harness enables it — every plated-through defect (D-01, D-02, the R7
 // family) was content a guard like this would have caught at render time.
-import { registerRect, registerFixed, declareHostContact } from './collision';
+import { registerRect, registerFixed, declareHostContact, collisionGuard } from './collision';
 // PHASE 4 (Visual Audit — FEED THUMB-STOP): the per-family stage world
 // (floor plane, architecture band, desk edge) paints inside paintBg so
 // EVERY scene inherits the fundSplit-grade depth system.
@@ -1615,7 +1615,12 @@ export function paintBg(
     const tint: Record<number, [string, number]> = {
       0: [PALETTE.gold, 0.55],
       1: [PALETTE.up, 0.30],
-      2: [PALETTE.down, 0.40],
+      // F-08/F-41 (December 2026 review — the custody chapter's gold rooms
+      // measured gray-brown (hue -10, sat 0.15) at 419s, off the palette's
+      // own 'warm navy, stays BLUE at rest' law): the copper tint now mixes
+      // against the blue goldWash anchor, so the vault chapter reads as a
+      // warm NAVY with a champagne breath — never desaturated brown.
+      2: [mixHex(PALETTE.down, PALETTE.goldWash, 0.55), 0.34],
       3: ['#6E87B8', 0.45],
       4: [PALETTE.upVivid, 0.35],
       5: [PALETTE.gold, 0.60],
@@ -1796,4 +1801,105 @@ export function drawChapterRoom(
     }
   }
   ctx.restore();
+}
+
+// ── UP-6 (December 2026 review — THE TYPOGRAPHY LAW: ONE LEADING PRIMITIVE) ─
+// Nine hand-rolled text stacks shipped with negative leading (42px words on
+// a 34px row pitch) because every scene rolled its own baseline loop. Every
+// future stack draws through drawTextStack: the pitch is a LAW
+// (max(size * 1.18, minPitch)) — negative leading is unrepresentable — and
+// every call REGISTERS its (size, pitch) pair into the lint set the
+// font-floor gate asserts (tools/font-floor-lint.cjs), so the class can
+// never ship again. Returns the stack's total height (n * pitch).
+export interface TextStackOpts {
+  /** hard minimum row pitch (px) — the leading law may only raise it */
+  minPitch?: number;
+  /** first baseline y (default: the y argument); subsequent rows + pitch */
+  weight?: number;
+  font?: string;
+  fg?: string;
+  align?: CanvasTextAlign;
+  /** shrink-to-fit: no line may exceed this width (size floors at 26) */
+  maxWidth?: number;
+  /** register the drawn rows with the collision guard (reading text) */
+  registerId?: string;
+  /** guard screen-space flag, forwarded to registerText */
+  screen?: boolean;
+}
+
+/** The lint set: every drawTextStack call's (id, size, pitch). The
+ *  font-floor gate asserts pitch >= 1.15 * size for every entry. Zero
+ *  cost in production — the set only fills when the guard is enabled. */
+const textStackLints: Array<{ id: string; size: number; pitch: number }> = [];
+
+export function collectTextStackLints(): Array<{ id: string; size: number; pitch: number }> {
+  return textStackLints;
+}
+
+export function drawTextStack(
+  ctx: CanvasRenderingContext2D,
+  lines: string[],
+  x: number,
+  y: number,
+  size: number,
+  opts: TextStackOpts = {}
+): number {
+  if (!lines.length) return 0;
+  // THE LAW: pitch is never below 1.18x the size (1.15 is the lint floor;
+  // the primitive holds the safer 1.18 the premium stack demands).
+  const pitch = Math.max(size * 1.18, opts.minPitch ?? 0);
+  const W8 = (opts.weight ?? 600) as 400 | 300 | 600 | 700;
+  let drawSize = size;
+  if (opts.maxWidth) {
+    setFont(ctx, drawSize, W8, opts.font ?? FONT_UI);
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    while (widest > opts.maxWidth && drawSize > 26) {
+      drawSize -= 2;
+      setFont(ctx, drawSize, W8, opts.font ?? FONT_UI);
+    }
+  } else {
+    setFont(ctx, drawSize, W8, opts.font ?? FONT_UI);
+  }
+  const realPitch = Math.max(drawSize * 1.18, opts.minPitch ?? 0);
+  if (opts.fg) ctx.fillStyle = opts.fg;
+  if (opts.align) ctx.textAlign = opts.align;
+  ctx.textBaseline = 'alphabetic';
+  lines.forEach((ln, i) => ctx.fillText(ln, x, y + i * realPitch));
+  if (opts.registerId) {
+    // registered band = the union of the row boxes (cap-height to descender)
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    registerTextSafe(opts.registerId,
+      opts.align === 'center' ? x - widest / 2 - 4 : opts.align === 'right' ? x - widest - 4 : x - 4,
+      y - drawSize * 0.82,
+      widest + 8,
+      lines.length * realPitch + drawSize * 0.16,
+      opts.screen);
+  }
+  if (collisionGuard.enabled) {
+    textStackLints.push({ id: opts.registerId ?? 'anon-stack', size: drawSize, pitch: realPitch });
+  }
+  return lines.length * realPitch;
+}
+
+/** theme.ts's own safe registerText import (avoids a circular import with
+ *  collision.ts — collision imports nothing from theme, so a direct import
+ *  is safe; the indirection exists purely for the guard-disabled no-op). */
+function registerTextSafe(id: string, x: number, y: number, w: number, h: number, screen = false): void {
+  // collision.ts's registerText is the same registry the harness walks;
+  // import lazily to keep the module graph acyclic under the browser build.
+  try {
+    const mod = require_collision();
+    mod.registerText(id, x, y, w, h, screen);
+  } catch {
+    /* guard unavailable (raw browser eval) — skip */
+  }
+}
+
+let _collisionMod: { registerText: Function } | null = null;
+function require_collision(): { registerText: Function } {
+  if (!_collisionMod) {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    _collisionMod = require('./collision');
+  }
+  return _collisionMod!;
 }
