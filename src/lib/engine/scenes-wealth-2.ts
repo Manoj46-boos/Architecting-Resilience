@@ -136,7 +136,7 @@ export function custodySplitScene(g: SceneCtx): void {
           ctx.font = `700 ${finmaSize}px ${FONT_UI}`;
         }
         ctx.fillStyle = PALETTE.upVivid;
-        ctx.fillText('FINMA: OUTSIDE THE ESTATE', colX + colW2 / 2, colY + colH - 56);
+        ctx.fillText('FINMA: OUTSIDE THE ESTATE', colX + colW2 / 2, colY + colH - 56, colW2 - 22);
         let retSize = 30;
         ctx.font = `600 ${retSize}px ${FONT_UI}`;
         while (ctx.measureText('returned \u2260 instant access').width > colW2 - 22 && retSize > 26) {
@@ -144,7 +144,7 @@ export function custodySplitScene(g: SceneCtx): void {
           ctx.font = `600 ${retSize}px ${FONT_UI}`;
         }
         ctx.fillStyle = '#33415C';
-        ctx.fillText('returned \u2260 instant access', colX + colW2 / 2, colY + colH - 24);
+        ctx.fillText('returned \u2260 instant access', colX + colW2 / 2, colY + colH - 24, colW2 - 22);
         ctx.restore();
         registerRect('swiss:column', colX, colY, colW2, colH);
         cardRects.push({ x: colX, y: colY, w: colW2, h: colH });
@@ -1414,8 +1414,8 @@ export function protectionLadderScene(g: SceneCtx): void {
         ctx.lineWidth = 6;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(lx + 24, ly + 96);
-        ctx.lineTo(lx + 24 + uw3, ly + 96);
+        ctx.moveTo(lx + 24, ly + 112 + L.step.split('\n').length * 40);
+        ctx.lineTo(lx + 24 + uw3, ly + 112 + L.step.split('\n').length * 40);
         ctx.stroke();
       }
     }
@@ -1733,7 +1733,7 @@ export function legitLineScene(g: SceneCtx): void {
         ctx.fillStyle = PALETTE.goldDisplay;
         ctx.font = `700 ${LABEL_FLOOR}px ${FONT_UI}`;
         ctx.textAlign = 'right';
-        ctx.fillText('THE TEN-YEAR LOOK-BACK · 11 U.S.C. §548(e)', bx1, by - 34);
+        ctx.fillText('THE TEN-YEAR LOOK-BACK', bx1, by - 34);
         ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.9);
         ctx.lineWidth = 4;
         ctx.beginPath();

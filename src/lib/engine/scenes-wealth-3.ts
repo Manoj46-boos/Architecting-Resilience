@@ -544,11 +544,11 @@ export function gatedExitScene(g: SceneCtx): void {
     // UP-A6 (r7 review — the single-row label clipped at the dial band:
     // "AGGREGATE REPURCHASES" read truncated native-scale). Splits to two
     // measured rows inside the dial's column, period word on its own row.
-    ctx.fillText('AGGREGATE', D.x, D.y + dr * 0.98);
-    ctx.fillText('REPURCHASES', D.x, D.y + dr * 1.22);
+    ctx.fillText('AGGREGATE', D.x, D.y + dr * 1.02);
+    ctx.fillText('REPURCHASES', D.x, D.y + dr * 1.46);
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.92);
     ctx.font = `600 ${TYPE_FLOOR}px ${FONT_UI}`;
-    ctx.fillText(D.label, D.x, D.y + dr * 1.46);
+    ctx.fillText(D.label, D.x, D.y + dr * 1.92);
     ctx.restore();
   });
 
@@ -1225,7 +1225,12 @@ export function cashLikeScene(g: SceneCtx): void {
     ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    C.name.split('\n').forEach((ln, li) => ctx.fillText(ln, ix, cy + 186 + li * 42));
+    C.name.split('\n').forEach((ln, li) => {
+      let fs = TYPE_FLOOR;
+      ctx.font = `700 ${fs}px ${FONT_UI}`;
+      while (ctx.measureText(ln).width > cw - 48 && fs > 30) { fs -= 2; ctx.font = `700 ${fs}px ${FONT_UI}`; }
+      ctx.fillText(ln, ix, cy + 186 + li * 42);
+    });
     // the note
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
     ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;

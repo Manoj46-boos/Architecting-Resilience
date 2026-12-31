@@ -393,7 +393,7 @@ export function setFont(
   // function every chip and rail draws through. (The READ/LABEL floors
   // above stay as the styling guidance they already are — this clamp is
   // the legibility law, not a restyle.)
-  const s = Math.max(size, 22);
+  const s = Math.max(size, 26);
   if (s !== size) typeFloorWarn('setFont', size);
   ctx.font = `${weight} ${s}px ${family}`;
 }

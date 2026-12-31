@@ -658,7 +658,7 @@ export function chartJourneyScene(g: SceneCtx): void {
   // hero TRUCKS (±150-190px) + drift ran the title's left edge past the
   // frame bound (sceneTitle:Nasdaq-100, 46px). The journey charts ride the
   // frame's midline now; the truck sweeps AROUND them.
-  sceneTitle(ctx, title, 330, 220, clamp01(t / 600));
+  sceneTitle(ctx, title, 330, 180, clamp01(t / 600));
   // PLAYBOOK D3 (probe-verified): chartW narrows so the ch2 hero TRUCK
   // (+190px at scale 1.12) cannot push the plot past the right bound —
   // right edge 1580 → screen 1898 at worst, inside the frame.
@@ -4060,6 +4060,7 @@ export function statCardsScene(g: SceneCtx): void {
     ctx.fillStyle = sh;
     roundRect(ctx, hx0, hy0, hw, hh, 34);
     ctx.fill();
+    registerRect('statCards:heroPlate', hx0, hy0, hw, hh, 'content');
     ctx.restore();
   }
   if (heroP > 0) {

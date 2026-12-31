@@ -895,7 +895,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     rows.forEach((r, i) => {
       const rp = clamp01((st - i * 60) / 300);
       if (rp <= 0) return;
-      const ry = cy0 + 116 + i * 78;
+      const ry = cy0 + 104 + i * 74;
       const tn = r.tone === 'gold' ? PALETTE.goldDisplay : r.tone === 'up' ? PALETTE.upVivid : PALETTE.sage;
       ctx.globalAlpha = ap * Math.min(1, rp * 1.4);
       // the asset class — the real category, label-floor ink (SB-3: the
@@ -932,7 +932,7 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
         ctx.globalAlpha = ap * Math.min(1, sp * 1.3);
         // F14: 96px above the card's bottom — the plate's tail no longer
         // enters the caption clearance zone nor the fifth row's note band
-        ctx.translate(cx0 + cw / 2, cy0 + ch - 96);
+        ctx.translate(cx0 + cw / 2, cy0 + ch - 60);
         ctx.rotate(-0.035);
         const k = 1 + (1 - easeOutBack(sp)) * 0.4;
         ctx.scale(k, k);

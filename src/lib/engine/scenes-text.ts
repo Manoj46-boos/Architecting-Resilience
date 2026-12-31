@@ -548,7 +548,7 @@ export function bigTextScene(g: SceneCtx): void {
       // 0.672H. Top gap ~0.21H < 20% bar. A statement beat starts high and
       // heavy — the top-heavy stack is also the correct editorial read.
       // U9: variant C staggers the two lines into opposing columns
-      const lineCx = btVariant === 'C' ? (i === 0 ? W * 0.32 : W * 0.68) : W / 2;
+      const lineCx = btVariant === 'C' ? (i === 0 ? W * 0.32 : W * 0.58) : W / 2;
       ctx.translate(lineCx, H * 0.30 + i * 190);
       ctx.scale(scale, scale);
       if (i === 0) {
@@ -585,7 +585,7 @@ export function bigTextScene(g: SceneCtx): void {
         // under the SAME product bound, so no regression on the S5 intent.
         const BLOCK_MAX = 0.90 + HERO.blockTravel;                    // 1.12
         const CAM_MAX = 0.94 + AMP.bigTextDolly + 0.04;               // 1.22
-        const SAFE_W = 1740; // 90px optical margin each side on the 1920 grid
+        const SAFE_W = btVariant === 'C' ? Math.round(2 * Math.min(lineCx, W - lineCx) - 180) : 1740; // 90px optical margin each side on the 1920 grid
         let sFit = s2;
         setFont(ctx, sFit, 700, FONT_DISPLAY);
         while (ctx.measureText(ln).width * BLOCK_MAX * CAM_MAX > SAFE_W && sFit > 64) {
@@ -921,7 +921,7 @@ export function bigTextScene(g: SceneCtx): void {
     // gesture is work; the sleeves roll. Driven inside drawStickmanV2
     // from the pose's own rHand count glyph (cuff at the forearm, on
     // the body's ivory) so every count host inherits it.
-    drawStickmanV2(ctx, 1440, H * 0.645, 1.45, g.stageT, { pose, alpha: hp, look: -0.6, parallax: true, squash, contact: { x: 1170, y: 608, hand: 'palm' } }, 31);
+    drawStickmanV2(ctx, 1620, H * 0.645, 1.45, g.stageT, { pose, alpha: hp, look: -0.6, parallax: true, squash, contact: { x: 1350, y: 608, hand: 'palm' } }, 31);
   }
 
   // ── U3 (market review C1.1 — the cold open's SECOND CONTENT ARRIVAL) ───────

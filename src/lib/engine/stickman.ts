@@ -646,9 +646,11 @@ export class Stickman {
         pose = blendPose(prev, cur, clamp01(springTo(0, 1, k * TRANS, 150, 19)));
       }
     } else if (opts.speaking && gesture === 'pointR') {
-      pose = POSES.pointR;
+      { const v = [...String((opts as any).sentenceId ?? 0)].reduce((a: number, c: string) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 3;
+        pose = { ...POSES.pointR, lean: (POSES.pointR.lean ?? 0) + [-3, 0, 4][v], headTilt: (POSES.pointR.headTilt ?? 0) + [-5, 3, 8][v], lAU: (POSES.pointR.lAU ?? 0) + [0, -18, 22][v], lAL: (POSES.pointR.lAL ?? 0) + [0, 25, -10][v] }; }
     } else if (opts.speaking && gesture === 'pointL') {
-      pose = POSES.pointL;
+      { const v = [...String((opts as any).sentenceId ?? 0)].reduce((a: number, c: string) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 3;
+        pose = { ...POSES.pointL, lean: (POSES.pointL.lean ?? 0) + [3, 0, -4][v], headTilt: (POSES.pointL.headTilt ?? 0) + [5, -3, -8][v], rAU: (POSES.pointL.rAU ?? 0) + [0, 18, -22][v], rAL: (POSES.pointL.rAL ?? 0) + [0, -25, 10][v] }; }
     } else if (opts.speaking && gesture === 'think') {
       pose = POSES.think;
     } else if (!opts.speaking) {
