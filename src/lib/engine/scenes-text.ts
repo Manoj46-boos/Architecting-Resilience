@@ -195,6 +195,12 @@ export function bigTextScene(g: SceneCtx): void {
   // right column, vertical rule between). The slam reads as three
   // different statements, not one repeated stamp.
   const btVariant = isHook ? 'A' : (['A', 'B', 'C'][Math.abs(g.chapterIdx ?? 0) % 3] as 'A' | 'B' | 'C');
+  // L1/L11 support: the composite-scale constants and the drawn line
+  // widths live at scene scope — the fit loops and the host solve read
+  // the same numbers.
+  const BLOCK_MAX = 0.90 + HERO.blockTravel;                    // 1.12
+  const CAM_MAX = 0.94 + AMP.bigTextDolly + 0.04;               // 1.16
+  let w1Meas = 0, w2Meas = 0;
   const sT = isHook ? g.stageT - HOOK_STMT_AT : g.stageT;
   paintBg(ctx, W, H, t, g.chapterTone);
   // P1-2 (report §12.2): the hard cut lands in a ROOM, not on a lightbox —
@@ -464,7 +470,10 @@ export function bigTextScene(g: SceneCtx): void {
     // 1.06→1.16) — the statement owns the frame at the push end, the
     // chrome never fights content, and the rail returns as the camera
     // settles. Pure f(camState) — scrub-safe.
-    const railYield = clamp01((camState.scale - 1.06) / 0.10);
+    // L21b FIX: the chips used to ride the dolly into the lockup's band
+    // before their yield began (1.06); they now yield from 1.00 and are
+    // gone by 1.08 — the statement owns the top band as the push deepens.
+    const railYield = clamp01((camState.scale - 1.00) / 0.08);
     const y0 = 116;
     LAYERS.forEach((nm, i) => {
       const rp = railYield >= 1 ? 0 : clamp01((stg - 900 - i * 140) / 380) * (1 - railYield);
@@ -520,6 +529,10 @@ export function bigTextScene(g: SceneCtx): void {
     // on (U2: a multi-beat statement run slams ONCE; later beats of the
     // same staging hold the words instead of re-slamming them).
     const strike = strikeScale(isHook ? sT : g.stageT, 340);
+    // L11 FIX (visual review — the host stood on the headline's last word):
+    // the drawn widths are captured here and the host's x is solved BELOW
+    // against them, instead of the fixed 1440.
+    let w1Meas = 0, w2Meas = 0;
     lines.forEach((ln, i) => {
       // F-08 panel round 2: the hook's slam must be >=90% opaque by 1.35 s
       // (the panel measured ~70-80% at 1.35). The hook's alpha ramp
@@ -585,7 +598,11 @@ export function bigTextScene(g: SceneCtx): void {
         // under the SAME product bound, so no regression on the S5 intent.
         const BLOCK_MAX = 0.90 + HERO.blockTravel;                    // 1.12
         const CAM_MAX = 0.94 + AMP.bigTextDolly + 0.04;               // 1.22
-        const SAFE_W = 1740; // 90px optical margin each side on the 1920 grid
+        // L1 FIX (visual review — 'ONE BALANCE.' lost its O at the left edge):
+        // variant C centres line 1 at 0.32W but budgeted it as if centred —
+        // the composite zoom then amputated it. The safe width follows the
+        // line's OWN centre now (90px optical margin on the narrower side).
+        const SAFE_W = Math.min(1740, 2 * Math.min(lineCx, W - lineCx) - 180);
         let sFit = s2;
         setFont(ctx, sFit, 700, FONT_DISPLAY);
         while (ctx.measureText(ln).width * BLOCK_MAX * CAM_MAX > SAFE_W && sFit > 64) {
@@ -594,8 +611,18 @@ export function bigTextScene(g: SceneCtx): void {
         }
         // the growth floor follows the same law: never grow past the bound
         if (sFit < s2) s2 = sFit;
+        w1Meas = ctx.measureText(ln).width;
       } else {
+        // L1b FIX: line 2 (the 72px punchline) joins the composite fit law —
+        // variant C centres it at 0.68W, so its budget is its own column.
         setFont(ctx, size, 600, FONT_DISPLAY);
+        const SAFE_W2 = Math.min(1740, 2 * Math.min(lineCx, W - lineCx) - 180);
+        let sFit2 = size;
+        while (ctx.measureText(ln).width * BLOCK_MAX * CAM_MAX > SAFE_W2 && sFit2 > 44) {
+          sFit2 -= 2;
+          setFont(ctx, sFit2, 600, FONT_DISPLAY);
+        }
+        w2Meas = ctx.measureText(ln).width;
       }
       // AUDIT-ROUND-3 (Fix 4 — STATEMENT MATERIALITY): the bigText frames
       // scored VFX 3/10 on the external audit ("literally nothing
@@ -730,13 +757,18 @@ export function bigTextScene(g: SceneCtx): void {
       ctx.strokeStyle = rgba(PALETTE.goldDisplay, 0.9);
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
+      // L21 FIX (visual review — the kicker rail rode the dolly into the
+      // channel lockup: the gold rule struck through 'THE ARCHITECT'):
+      // the rail's y holds a screen-space floor of 92px at the dolly's
+      // worst case (1.16), so it never enters the fixed lockup's band.
+      const railY = Math.max(H * 0.14, 540 + (92 - 540) / CAM_MAX);
       ctx.beginPath();
-      ctx.moveTo(W * 0.10, H * 0.125);
-      ctx.lineTo(W * 0.10 + W * 0.80 * easeOutCubic(railP), H * 0.125);
+      ctx.moveTo(W * 0.10, railY);
+      ctx.lineTo(W * 0.10 + W * 0.80 * easeOutCubic(railP), railY);
       ctx.stroke();
       ctx.fillStyle = PALETTE.gold;
       ctx.beginPath();
-      ctx.arc(W * 0.10 + W * 0.80 * easeOutCubic(railP), H * 0.125, 9, 0, Math.PI * 2);
+      ctx.arc(W * 0.10 + W * 0.80 * easeOutCubic(railP), railY, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -921,7 +953,18 @@ export function bigTextScene(g: SceneCtx): void {
     // gesture is work; the sleeves roll. Driven inside drawStickmanV2
     // from the pose's own rHand count glyph (cuff at the forearm, on
     // the body's ivory) so every count host inherits it.
-    drawStickmanV2(ctx, 1440, H * 0.645, 1.45, g.stageT, { pose, alpha: hp, look: -0.6, parallax: true, squash, contact: { x: 1170, y: 608, hand: 'palm' } }, 31);
+    // L11 (the solve): the host stands 84px right of the widest drawn line
+    // (clamped into the frame), and the palm brackets the punchline's own
+    // end-cap instead of a fixed point that could sit inside the words.
+    // iteration: the drawn block carries the strikeScale overshoot (up to
+    // +15%), so the rights are solved on the DRAWN width, not the nominal.
+    const l1Right = (btVariant === 'C' ? W * 0.32 : W / 2) + (w1Meas / 2) * 1.15;
+    const l2Right = (btVariant === 'C' ? W * 0.68 : W / 2) + (w2Meas / 2) * 1.15;
+    // iteration: the palm's own mass (a ~80px sphere at rig 1.45) needs
+    // its LEFT edge clear of the last glyph, so the touch pads +96.
+    const hostX = Math.min(1815, Math.max(1440, Math.max(l1Right, l2Right) + 185));
+    const contactX = Math.min(hostX - 135, Math.max(1000, l2Right + 126));
+    drawStickmanV2(ctx, hostX, H * 0.645, 1.45, g.stageT, { pose, alpha: hp, look: -0.6, parallax: true, squash, contact: { x: contactX, y: 608, hand: 'palm' } }, 31);
   }
 
   // ── U3 (market review C1.1 — the cold open's SECOND CONTENT ARRIVAL) ───────

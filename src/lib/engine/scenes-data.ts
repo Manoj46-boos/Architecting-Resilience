@@ -658,12 +658,16 @@ export function chartJourneyScene(g: SceneCtx): void {
   // hero TRUCKS (±150-190px) + drift ran the title's left edge past the
   // frame bound (sceneTitle:Nasdaq-100, 46px). The journey charts ride the
   // frame's midline now; the truck sweeps AROUND them.
+  // L4 FIX (visual review — the title collided with the 5.0% axis label):
+  // the PLOT drops 27px so the top gridline's label clears the title's
+  // descenders; the title keeps its camera-tuned band (the sweep showed a
+  // raised band re-enters the fixed watermark zone under the camera).
   sceneTitle(ctx, title, 330, 220, clamp01(t / 600));
   // PLAYBOOK D3 (probe-verified): chartW narrows so the ch2 hero TRUCK
   // (+190px at scale 1.12) cannot push the plot past the right bound —
   // right edge 1580 → screen 1898 at worst, inside the frame.
   const chartX = 330;
-  const chartY = H * 0.22;
+  const chartY = H * 0.245; // L4: the plot's top clears the title band
   const chartW = W - 330 - 340; // PLAYBOOK D3: 1310 → 1250 (truck clearance)
   const extraStats = (s.extraStats as any[]) || [];
   // v3 (panel P0-2 follow-up): with 2 stat rows the v2 stack reached
@@ -752,7 +756,10 @@ export function chartJourneyScene(g: SceneCtx): void {
   // transiently crosses during the entrance walk (the search ran under the
   // entrance camera and the parked walker's grip hand then plated the
   // '−45 · May' pill by 39-59px — the arbitration sweep's kind:hand hits).
-  const X_PARK_J = 1555;
+  // L4c FIX (visual review — the host stood ON the chart's right end,
+  // covering the line's endpoint and the 'today' label): the park moves
+  // 70px right of the plot's edge, onto the card's floor band.
+  const X_PARK_J = 1625;
   let walkerXNow = 815;
   {
     // C8 FIX (market review §2.1 — NEVER TANGLE THE DATA): the station set
@@ -849,9 +856,11 @@ export function chartJourneyScene(g: SceneCtx): void {
     ],
     // C5.6 FIX (market review — the last axis labels rode the dim inkFaint
     // tier): the journey's axis joins the feed-scale register its twin
-    // charts already ship (50px/600/inkSoft) — the chart the chapter
+    // charts already ship (600/inkSoft) — the chart the chapter
     // hangs its credibility on reads as financial-media grade at 320px.
-    axisScale: 1.25, axisWeight: 600, axisColor: PALETTE.inkSoft,
+    // L4b FIX (visual review — the 1.25 scale made the labels as loud as
+    // the title): the axis joins the chart's own register (the floor size).
+    axisScale: 1.0, axisWeight: 600, axisColor: PALETTE.inkSoft,
     // v3 (panel P1-1): beat-relative — the reveal RE-RUNS as the recovery
     // beat's VO explains it, instead of arriving pre-pinned at 1.0
     revealFrac: s.phase === 'recovery' ? Math.max(0.75, clamp01((bt - 800) / 4000)) : undefined,
@@ -893,9 +902,13 @@ export function chartJourneyScene(g: SceneCtx): void {
       const chipsJ: Array<{ y: number; txt: string; tone: string; when: number }> = [
         // U5: the column pops at 800/1800/2600 (was 1500/3100/4700) — the
         // right 40% carries committed content inside the first second.
+        // L4d FIX (visual review — 'low' and 'now' overlapped for half the
+        // beat): the row pitch grows to 88px against a 64px plate and the
+        // live chip's motion envelope shrinks to ±21px, so neighbouring
+        // plates keep >=3px of air at every phase of the float.
         { y: 336, txt: `peak ${fmt(peak[1])}`, tone: 'up', when: 800 },
-        { y: 404, txt: `low ${fmt(low[1])}`, tone: 'down', when: 1800 },
-        { y: 472, txt: `now ${fmt(last[1])}`, tone: 'gold', when: 2600 },
+        { y: 424, txt: `low ${fmt(low[1])}`, tone: 'down', when: 1800 },
+        { y: 512, txt: `now ${fmt(last[1])}`, tone: 'gold', when: 2600 },
       ];
       // U7 (market review Table 5 — ONE PLACEMENT SYSTEM): the peak/low/now
       // column was hand-pinned and drew OVER the chart's own annotation
@@ -939,11 +952,11 @@ export function chartJourneyScene(g: SceneCtx): void {
         const plateW = Math.max(colW, tw + 44);
         let y0 = c.y;
         for (let step = 0; step < 6; step++) {
-          const r = { x: colX - 10, y: y0 - 10, w: plateW + 20, h: 72 };
+          const r = { x: colX - 10, y: y0 - 8, w: plateW + 20, h: 64 };
           const hitPill = pillRects.some((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
           const hitChip = chipTaken.some((o) => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
           if (!hitPill && !hitChip) break;
-          y0 = y0 + 68;
+          y0 = y0 + 88;
         }
         // B2 FIX (100-JUDGE PANEL REPORT §2.2 — GHOST TEXT): the re-stack
         // walked a colliding chip a full row DOWN up to six times with no
@@ -955,7 +968,7 @@ export function chartJourneyScene(g: SceneCtx): void {
         // chart truck): the camera-exact clamp — plate bottom 742 stays left
         // of the zone's 756 top at the worst 1.05/+20 state.
         y0 = Math.min(y0, CAPTION_ZONE_TOP - 138);
-        chipTaken.push({ x: colX - 10, y: y0 - 10, w: plateW + 20, h: 72 });
+        chipTaken.push({ x: colX - 10, y: y0 - 8, w: plateW + 20, h: 64 });
         const x0 = colX + (1 - easeOutCubic(cp)) * 26;
         // BUG-B round 2 (December 2026 user report — the gilts journey held
         // a 20s static frame after the entrance; the dense sweep convicted
@@ -984,7 +997,7 @@ export function chartJourneyScene(g: SceneCtx): void {
         // (a 24px vertical ramp, wrapping): any 4s window measures 12px of
         // drift (24px across a wrap) — a guaranteed compositional delta no
         // periodic function can promise (they all alias SOME 4s phase).
-        const liveFloat = chipLive ? ((g.beatT % 8000) / 8000) * 24 - 12 : 0;
+        const liveFloat = chipLive ? ((g.beatT % 8000) / 8000) * 14 - 7 : 0; // L4d: ±7 (was ±12) — the float stays inside the row's air
         const liveLift = chipLive ? 14 * easeOutCubic(clamp01(g.sentenceOnsetT / 300))
           + Math.sin(Math.PI * clamp01((g.beatT % 2400) / 900)) * 5 : 0; // the live chip re-punches on a 2.4s cycle
         y0 = y0 - (1 - easeOutCubic(cp)) * 14 - liveLift - liveFloat;
@@ -1485,7 +1498,7 @@ export function pieChartScene(g: SceneCtx): void {
   // gate the values now read at 9.3px — inside the audit's 40-60px
   // read-text band — and the labels at 7px stay legible as text.
   const legend = (s.slices as any[]) || [];
-  const hxPie = 955; // WR: clear of the pulled donut wedge
+  const hxPie = 990; // L10: body core clears the pulled wedge's bulge
   const hyPie = H * 0.66;
   // the rim point nearest the (estimated) shoulder — always on the gold
   // wedge for both beats' slice layouts (gold spans the upper-right arc)
@@ -1539,7 +1552,11 @@ export function pieChartScene(g: SceneCtx): void {
   // at the displaced rim (r + 3 along the host direction, riding the same
   // pull progress), the hand mass entirely OUTSIDE the disc: the touch
   // reads, the wedge stays fully visible.
-  const pieTouch = { x: cx + (dxs / dl) * (r + 3) + (dxs / dl) * 30 * pullP, y: cy + (dys / dl) * (r + 3) + (dys / dl) * 30 * pullP };
+  // L10 FIX (visual review — the forearm and its 92x44 contact halo lay
+  // ON the pulled wedge's face, plating the data): the fingertip pads the
+  // pulled boundary (+14), the host steps right, and the halo shrinks to
+  // a rim band that sits OUTSIDE the disc along the host direction.
+  const pieTouch = { x: cx + (dxs / dl) * (r + 14) + (dxs / dl) * 30 * pullP, y: cy + (dys / dl) * (r + 14) + (dys / dl) * 30 * pullP };
   {
     // FLAW FIX (the pie legend's registered block crossed the right frame
     // edge under the hero camera — guard-caught 37px): the column pulls in
@@ -1580,12 +1597,10 @@ export function pieChartScene(g: SceneCtx): void {
         // value is the donut hole's own hero number — the legend row keeps
         // its label WITHOUT restating the same figure; every other slice
         // still states its value (the only place it appears).
-        const isCenter = sl.value === (s.centerBig !== undefined ? parseFloat(String(s.centerBig)) : -1);
-        if (!isCenter) ctx.fillText(`${sl.value.toFixed(1)}%`, lx + 80, ly + 54);
-        else { // the swatch column keeps the row's visual anchor
-          setFont(ctx, 42, 600);
-          ctx.fillStyle = rgba(PALETTE.ink, 0.9);
-        }
+        // D2 FIX (visual review — the legend stated the value on one row only,
+        // so the two rows encoded differently): every row states its value;
+        // the hole keeps the total for the donut's own read.
+        ctx.fillText(`${sl.value.toFixed(1)}%`, lx + 80, ly + 54);
         // the label — wrapped under the value, aligned to its left edge
         setFont(ctx, 42, 600);
         ctx.fillStyle = PALETTE.ink;
@@ -1612,13 +1627,15 @@ export function pieChartScene(g: SceneCtx): void {
   // separates from the gold at every frame.
   {
     ctx.save();
-    ctx.fillStyle = rgba(PALETTE.shadow, 0.30);
+    // L10b: the halo is a rim band on the OUTSIDE of the boundary, not a
+    // pad on the wedge's face (92x44 -> 44x18 at a third of the alpha).
+    ctx.fillStyle = rgba(PALETTE.shadow, 0.22);
     ctx.beginPath();
-    ctx.ellipse(pieTouch.x, pieTouch.y, 92, 44, Math.atan2(dys, dxs), 0, Math.PI * 2);
+    ctx.ellipse(pieTouch.x + (dxs / dl) * 34, pieTouch.y + (dys / dl) * 34, 44, 18, Math.atan2(dys, dxs), 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = rgba(PALETTE.shadow, 0.16);
+    ctx.fillStyle = rgba(PALETTE.shadow, 0.12);
     ctx.beginPath();
-    ctx.ellipse(pieTouch.x - (dxs / dl) * 90, pieTouch.y - (dys / dl) * 90, 120, 34, Math.atan2(dys, dxs), 0, Math.PI * 2);
+    ctx.ellipse(pieTouch.x + (dxs / dl) * 64, pieTouch.y + (dys / dl) * 64, 74, 16, Math.atan2(dys, dxs), 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }

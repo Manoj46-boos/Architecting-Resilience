@@ -143,9 +143,11 @@ async function buildManifest(SCRIPT) {
         if (fs.existsSync(sidePath)) {
           try { sidecar = JSON.parse(fs.readFileSync(sidePath, 'utf8')); } catch { sidecar = null; }
         }
-        const { words, durMs } = sents[si]
+        // P-2b: an empty sentence takes no slot (the end screen); the
+        // timeline's sequential key lookup sees no key for whole-empty beats.
+        const { words, durMs } = sents[si] && sents[si].trim()
           ? measuredOrEstimate(sents[si], sidecar)
-          : { words: [], durMs: 600 };
+          : { words: [], durMs: 0 };
         // VFX-ROUND-3 / UP-E (KARAOKE RIDES THE REAL WORDS): the pill's
         // word highlights used the ESTIMATE onsets while the audio plays the
         // TTS stretched into the same slot — on sentences whose estimate ran
@@ -230,7 +232,16 @@ async function fetchVoiceCache(SCRIPT) {
     for (let bi = 0; bi < SCRIPT[ci].beats.length; bi++) {
       const beat = SCRIPT[ci].beats[bi];
       const sents = splitSentences(beat.vo);
-      for (let si = 0; si < sents.length; si++) lines.push({ key: `${keyCiFor(chapter, ci)}-${bi}-${si}`, text: sents[si] }); // U7: stable VO namespace
+      // P-1 FIX (verified crash: `ReferenceError: chapter is not defined` on
+      // every --with-voice render) — the key namespace uses the same
+      // chapter object the rest of the loop reads. P-2 FIX: an empty vo
+      // (the end screen) yields splitSentences('') = [''] — TTS cannot
+      // voice an empty string, so the line is skipped here AND in the
+      // gate's expected count; the beat simply has no narration.
+      for (let si = 0; si < sents.length; si++) {
+        if (!sents[si].trim()) continue;
+        lines.push({ key: `${keyCiFor(SCRIPT[ci], ci)}-${bi}-${si}`, text: sents[si] }); // U7: stable VO namespace
+      }
     }
   }
   const todo = lines.filter((l) => !fs.existsSync(path.join(VOICE_DIR, `${l.key}.mp3`)));
@@ -517,7 +528,9 @@ async function mixAudioFull(OUT, tl) {
         .filter(({ b, ci, c, bi }) => splitSentences(b.vo).some((_, si) => !manifest.lines[`${keyCiFor(c, ci)}-${bi}-${si}`]))
     : [];
   void unvoicedKeys; // counted below via the mp3 cache itself
-  const expected = sd0.SCRIPT.reduce((a, c) => a + c.beats.reduce((x, b) => x + splitSentences(b.vo).length, 0), 0);
+  // P-2 FIX: the expected count excludes empty sentences (they can never
+  // be voiced — see fetchVoiceCache), so the gate measures voiceable lines.
+  const expected = sd0.SCRIPT.reduce((a, c) => a + c.beats.reduce((x, b) => x + splitSentences(b.vo).filter((sv) => sv.trim()).length, 0), 0);
   const cached = fs.existsSync(VOICE_DIR)
     ? fs.readdirSync(VOICE_DIR).filter((f) => f.endsWith('.mp3')).length : 0;
   if (WITH_VOICE && cached < expected && !flag('allow-silent-lines')) {
@@ -550,7 +563,7 @@ try { await require(path.join(BUILD, 'stickman3d.js')).preloadLoops3d(); } catch
     // block a publish, exactly as the report prescribes ("gate uploads").
     const { anchorRotationViolations, retentionGaps } = require(path.join(BUILD, 'director.js'));
     const anchorV = anchorRotationViolations(tl);
-    const gaps = retentionGaps(tl, 2500);
+    const gaps = retentionGaps(tl, 5000); // the Upgrade-5 bar (3-5s); the gate blocks the upload while it is unmet
     if (anchorV.length) {
       console.log(`[retention] anchor-rotation violations (${anchorV.length}) — the upload gate blocks on these:`);
       for (const v of anchorV.slice(0, 8)) console.log(`  ${v.kind} run of ${v.runLen}: ${v.sceneKey} (${v.sceneType})`);
@@ -600,8 +613,12 @@ try { await require(path.join(BUILD, 'stickman3d.js')).preloadLoops3d(); } catch
   // U1a: the fatal class is every reading surface — pill plating, text on
   // text, host body over content, frame-edge crossings, hand over text,
   // card bottom-padding and caption-clearance intrusions all block ship.
+  // QC-3 FIX (visual review — text escaping its card shipped as a ledger
+  // line while every other reading-surface class blocked the render):
+  // 'overflow' joins the fatal set — the December round's L5/L6/L7/L9
+  // classes can never ship again.
   const FATAL_KIND = (k) => k === undefined || k === 'pill' || k === 'text' || k === 'host'
-    || k === 'edge' || k === 'hand' || k === 'cardPad' || k === 'captionClearance' || k === 'contrast';
+    || k === 'edge' || k === 'hand' || k === 'cardPad' || k === 'captionClearance' || k === 'contrast' || k === 'overflow';
   let fatalCount = 0, ledgerCount = 0;
   const fatalExamples = [];
   const ledgerKinds = {};
@@ -696,25 +713,31 @@ try { await require(path.join(BUILD, 'stickman3d.js')).preloadLoops3d(); } catch
       console.error('[hf] upload SKIPPED — the gates failed. Fix the film, then re-render (or --force-upload for a draft).');
       process.exit(1);
     }
+    // P-3 FIX (visual review — the shipped uploader PUT the MP4 to the Hub's
+    // /resolve/main/ DOWNLOAD path, which is not an upload endpoint; the
+    // upload could never succeed). The upload now runs huggingface_hub's
+    // documented API (HfApi.create_repo + upload_file). The token is read
+    // from the environment only — never from code. --hf-dry-run verifies
+    // the step without a token.
     const repo = arg('hf-repo');
     const token = process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN;
+    if (flag('hf-dry-run')) {
+      console.log(`[hf:dry-run] would upload ${OUT} -> ${repo} (${(fs.statSync(OUT).size / 1e6).toFixed(1)} MB, token ${token ? 'present' : 'ABSENT'})`);
+      process.exit(0);
+    }
     if (!token) { console.error('[hf] HF_TOKEN not set — skipping upload'); process.exit(0); }
-    const type = repo.includes('/datasets') ? 'datasets' : 'repos';
-    const api = `https://huggingface.co/${type === 'datasets' ? 'api/datasets' : 'api/repos'}`;
-    // create-if-missing (ignore 409 conflict = already exists)
-    try {
-      const res = await fetch(`${api}/create`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: repo.split('/')[1] || 'wealth-resilience', organization: repo.split('/')[0], private: false }),
-      });
-      void res;
-    } catch { /* exists or no permission — the upload below is the real gate */ }
-    const up = await fetch(`https://huggingface.co/${repo}/resolve/main/${path.basename(OUT)}?upload=true`, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'video/mp4' },
-      body: fs.readFileSync(OUT),
-    });
-    console.log(up.ok ? `[hf] uploaded to ${repo}` : `[hf] upload failed: ${up.status} ${await up.text()}`);
+    const isDataset = repo.includes('/datasets');
+    const repoId = repo.replace('/datasets', '');
+    const py = [
+      'import sys, json; from huggingface_hub import HfApi',
+      `cfg = json.loads(sys.argv[1]); api = HfApi(token=cfg['token'])`,
+      `api.create_repo(cfg['repo'], repo_type=cfg['type'], private=False, exist_ok=True)`,
+      `p = api.upload_file(path_or_fileobj=cfg['file'], path_in_repo=cfg['name'], repo_id=cfg['repo'], repo_type=cfg['type'])`,
+      `print('[hf] uploaded ->', 'https://huggingface.co/' + ('datasets/' if cfg['type']=='dataset' else '') + cfg['repo'])`,
+    ].join('; ');
+    const up = spawnSync('python3', ['-c', py, JSON.stringify({
+      token, repo: repoId, type: isDataset ? 'dataset' : 'model', file: OUT, name: path.basename(OUT),
+    })], { stdio: ['ignore', 'inherit', 'inherit'] });
+    if (up.status !== 0) { console.error('[hf] upload failed (python3 + huggingface_hub required: pip install -q huggingface_hub)'); process.exitCode = 1; }
   }
 })();

@@ -48,8 +48,15 @@ export function liquidityCalendarScene(g: SceneCtx): void {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText('THE NEXT 24 MONTHS', W * 0.09, H * 0.21);
+      // L14b FIX (visual review — the body line ran 117px past the paper):
+      // it shrink-fits the paper's inner width (floor 30) on one line.
       ctx.fillStyle = '#33415C'; // the body register on cream
-      ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+      let bsz = LABEL_FLOOR;
+      ctx.font = `600 ${bsz}px ${FONT_UI}`;
+      while (ctx.measureText('what must be paid · what may arrive').width > 580 && bsz > 30) {
+        bsz -= 2;
+        ctx.font = `600 ${bsz}px ${FONT_UI}`;
+      }
       ctx.fillText('what must be paid · what may arrive', W * 0.09, H * 0.265);
       ctx.restore();
     }
@@ -197,8 +204,12 @@ export function liquidityCalendarScene(g: SceneCtx): void {
       ctx.restore();
     }
     // the legend card
-    const ly = H * 0.135 + (mi % 2) * 74;
-    const lx = W * 0.075 + Math.floor(mi / 2) * W * 0.36;
+    // L14 FIX (visual review — the 'DEBT REPRICED / WITHDRAWN' chip covered
+    // the paper's title): the legend stacks in ONE column right of the
+    // paper (the paper's right edge is 787; the column starts at 810),
+    // so chips and paper can never share coordinates again.
+    const ly = H * 0.135 + mi * 74;
+    const lx = 810;
     ctx.save();
     ctx.globalAlpha = mp;
     qChip(ctx, M.label, lx, ly, { tone: M.tone });
@@ -379,7 +390,10 @@ export function gatedExitScene(g: SceneCtx): void {
       // the float clamps INSIDE the tank: at high fill the meniscus rides
       // near the vessel top and an unclamped readout poked 50px above it
       // (the containment pass convicted the pair at 860-885s)
-      const nvx = tx + tw - 150, nvy = Math.max(menY - 22 + navFloat, ty + 58);
+      // L3b FIX (visual review — the readout overlapped the 100% tick by
+      // 43px): the readout anchors 270px in from the tank's right rail,
+      // which clears the tick column by 77px at every fill level.
+      const nvx = tx + tw - 210, nvy = Math.max(menY - 22 + navFloat, ty + 58);
       if (navPop > 0.002) {
         ctx.translate(nvx, nvy);
         ctx.scale(1 + navPop, 1 + navPop);
@@ -399,7 +413,9 @@ export function gatedExitScene(g: SceneCtx): void {
     ctx.fillText('REPORTED NAV', tx + 34, ty + 48);
     ctx.fillStyle = PALETTE.inkSoft;
     ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
-    ctx.fillText('the full value, on the statement', tx + 34, ty + th - 44);
+    // L3c FIX (visual review — the caption collided with the 0% tick):
+    // the caption lifts 32px, clear of the tick row at every float.
+    ctx.fillText('the full value, on the statement', tx + 34, ty + th - 76);
     ctx.restore();
     registerRect('gate:tank', tx, ty, tw, th);
   }
@@ -531,7 +547,10 @@ export function gatedExitScene(g: SceneCtx): void {
     const valP = clamp01((t - (900 + i * 230)) / 700);
     const valN = i === 0 ? 2 : 5;
     const dvFloat = ((g.beatT % 8000) / 8000) * 24 - 12;
-    ctx.fillText(`${Math.max(0, valN * easeOutCubic(valP)).toFixed(0)}%`, D.x, D.y + dr * 0.55 + dvFloat);
+    // L3 FIX (visual review — the value sat on 'AGGREGATE' and the three
+    // label rows interleaved at a 22px pitch under 34-44px type): the
+    // value lifts into the bowl, the rows take a real 40px pitch.
+    ctx.fillText(`${Math.max(0, valN * easeOutCubic(valP)).toFixed(0)}%`, D.x, D.y + dr * 0.28 + dvFloat);
     // the label — FLAW FIX (the connectors crossed the single wide label:
     // "the dashed curve passes right through the text", the gold dribble
     // "cuts straight through the word REPURCHASES"): the label splits to
@@ -544,11 +563,11 @@ export function gatedExitScene(g: SceneCtx): void {
     // UP-A6 (r7 review — the single-row label clipped at the dial band:
     // "AGGREGATE REPURCHASES" read truncated native-scale). Splits to two
     // measured rows inside the dial's column, period word on its own row.
-    ctx.fillText('AGGREGATE', D.x, D.y + dr * 0.98);
-    ctx.fillText('REPURCHASES', D.x, D.y + dr * 1.22);
+    ctx.fillText('AGGREGATE', D.x, D.y + dr * 1.02);
+    ctx.fillText('REPURCHASES', D.x, D.y + dr * 1.46);
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.92);
     ctx.font = `600 ${TYPE_FLOOR}px ${FONT_UI}`;
-    ctx.fillText(D.label, D.x, D.y + dr * 1.46);
+    ctx.fillText(D.label, D.x, D.y + dr * 1.90);
     ctx.restore();
   });
 
@@ -855,8 +874,10 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.lineWidth = 4;
     ctx.setLineDash([12, 8]);
     ctx.beginPath();
+    // L20 FIX (visual review — the dashed limit line ran through the tick
+    // row's glyphs): the dash stops above the tick band.
     ctx.moveTo(limX, ry - 26);
-    ctx.lineTo(limX, ry + 56);
+    ctx.lineTo(limX, ry + 22);
     ctx.stroke();
     ctx.setLineDash([]);
     // VFX-ROUND-4 / F-14 (THE GAUGE READS AS A SCALE): the limit label
@@ -868,7 +889,9 @@ export function ltvMathScene(g: SceneCtx): void {
     ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('A LENDER\u2019S 40% LIMIT', limX, ry - 48);
+    // L20c iteration: the marker diamond now lives above the rail, so the
+    // limit label lifts 24px clear of the diamond's top vertex.
+    ctx.fillText('A LENDER\u2019S 40% LIMIT', limX, ry - 72);
     // F-9.2 (WR-1 report — THE PHONE GATE FAILS ON THE SMALLEST READING
     // LAYER): the gauge's numeric ticks were 30px inkSoft-on-navy — at the
     // 320px twin they measured sub-5px glyphs at low contrast. The ticks
@@ -895,13 +918,15 @@ export function ltvMathScene(g: SceneCtx): void {
     // between the sentence onsets (the statCards grammar).
     const waccLTV = g.speaking ? accentPulse(g.beatT, g.wordTimes, g.wordTexts) : 0;
     const mx = W * 0.10 + W * 0.70 * ltv;
-    glowBlob(ctx, mx, ry + 15, 70 + 40 * waccLTV, ltv > 0.4 ? PALETTE.downVivid : PALETTE.upVivid, 0.10 + 0.22 * waccLTV);
+    // L20b FIX (visual review — the marker's lower tip covered the 40%
+    // tick): the diamond rides ABOVE the rail and points down at it.
+    glowBlob(ctx, mx, ry - 16, 70 + 40 * waccLTV, ltv > 0.4 ? PALETTE.downVivid : PALETTE.upVivid, 0.10 + 0.22 * waccLTV);
     ctx.fillStyle = ltv > 0.4 ? PALETTE.downVivid : PALETTE.upVivid;
     ctx.beginPath();
-    ctx.moveTo(mx, ry - 12);
-    ctx.lineTo(mx + 14, ry + 15);
-    ctx.lineTo(mx, ry + 42);
-    ctx.lineTo(mx - 14, ry + 15);
+    ctx.moveTo(mx, ry - 46);
+    ctx.lineTo(mx + 14, ry - 19);
+    ctx.lineTo(mx, ry + 8);
+    ctx.lineTo(mx - 14, ry - 19);
     ctx.closePath();
     ctx.fill();
     // the big readout — S2 fix: at 84px it stamped over the collateral
@@ -1221,11 +1246,26 @@ export function cashLikeScene(g: SceneCtx): void {
     }
     if (focC > 0) glowBlob(ctx, ix, iy + 16, 90, PALETTE.goldDisplay, focC * 0.18);
     // the name
+    // L6 FIX (visual review — 'A MONEY-MARKET FUND' was 121px wider than its
+    // card and touched the next card's title): each name line shrink-fits
+    // the card's inner width (floor 30) and the block registers as text.
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    C.name.split('\n').forEach((ln, li) => ctx.fillText(ln, ix, cy + 186 + li * 42));
+    const nameLines = C.name.split('\n').map((ln: string) => {
+      let tsz = TYPE_FLOOR;
+      ctx.font = `700 ${tsz}px ${FONT_UI}`;
+      while (ctx.measureText(ln).width > cw - 36 && tsz > 30) {
+        tsz -= 2;
+        ctx.font = `700 ${tsz}px ${FONT_UI}`;
+      }
+      return { ln, tsz };
+    });
+    nameLines.forEach(({ ln, tsz }, li) => {
+      ctx.font = `700 ${tsz}px ${FONT_UI}`;
+      ctx.fillText(ln, ix, cy + 186 + li * 42);
+    });
+    registerText(`cash:title${i}`, ix - (cw - 36) / 2, cy + 164, cw - 36, nameLines.length * 42 + 10);
     // the note
     ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
     ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
@@ -1247,6 +1287,8 @@ export function cashLikeScene(g: SceneCtx): void {
   // camera-worst graze retired with margin.
   qChip(ctx, 'DIFFERENT RISKS \u00b7 DIFFERENT SETTLEMENT \u00b7 DIFFERENT PROTECTIONS', W * 0.42, 656, { tone: 'gold', align: 'center', maxW: 1000, land: { t0: 1400, t } });
 
+  // the titles are the designed touch surface (the hand brackets the cards)
+  declareHostContact('cash:title0', 'cash:title1', 'cash:title2');
   sideHost(g, W * 0.86, {
     gesture: 'pointL', seed: 63, rig: 1.40, faceDir: 'left', walk: true, groundY: H * 0.63, // S5: walked entrance
     // R1: the three cash cards are the datum (U1c edge law)
@@ -1623,7 +1665,10 @@ export function stressTestScene(g: SceneCtx): void {
     // the ivory-on-cream version of this line (the shipped defect) fails
     // the contrast law at ~1.1:1 and blocks the render.
     registerTextContrast('stress:governance', hx - 124, hy - 40, 248, 48, '#16324F', '#F2ECDD');
-    ctx.fillStyle = PALETTE.upVivid;
+    // L16 FIX (visual review — teal #4CD9A4 on the cream hub measured ~1.5:1):
+    // the sub-lines join the deep-teal register (~5.5:1 on cream) and
+    // register their contrast against the hub's own fill.
+    ctx.fillStyle = '#0B6B52';
     // R9: the subtitle joins the label floor (the r=124 hub's chords hold
     // both lines: 'holds it' 183px < 243px, 'together' 199px < 224px)
     let ss = LABEL_FLOOR;
@@ -1638,6 +1683,7 @@ export function stressTestScene(g: SceneCtx): void {
     // interleave their ascenders/descenders ('ho1ds it / ogether'). A 48px
     // baseline delta (1.14 leading) clears the interleave inside the r=140 hub.
     ctx.fillText('together', hx, hy + 72);
+    registerTextContrast('stress:holdsit', hx - 120, hy + 6, 240, 84, '#0B6B52', '#F2ECDD');
     // the four layer slabs around the hub — S3/S5 fix: the slab grows to
     // hold BOTH lines at the label floor ('layer one' at 26px inkFaint sat
     // half under the slab border — now 34px ink, fully inside)
@@ -2347,7 +2393,11 @@ export function exposureMapScene(g: SceneCtx): void {
   // presenter's hand lands on the SHEET's near edge instead (the one
   // object this beat tells the viewer to save).
   declareHostContact('map:mini0', 'map:mini1', 'map:mini2', 'map:mini3');
-  sideHost(g, W * 0.84, {
+  // L19 FIX (visual review — the arm crossed the LIQUIDITY/+GOVERNANCE
+  // chips on its way to the column's far edge): the host stands at 0.858W
+  // and the contact lands on the column's OWN near (right) edge, so the
+  // arm travels right of the chips at every camera state.
+  sideHost(g, W * 0.858, {
     gesture: s.saveCard ? 'pointL' : 'present', seed: 78, rig: 1.45, faceDir: 'left', // UP-7: 0.86 cropped the figure at the frame edge under the exit camera
     // F-CA-2 (r2 review — 'points at nothing' on the map staging): the
     // presenter's hand now lands on the mini column's OWN near edge — the
@@ -2356,7 +2406,7 @@ export function exposureMapScene(g: SceneCtx): void {
     // touch (UP-B).
     contact: s.saveCard
       ? { x: mx + mw + 14, y: H * 0.165 + H * 0.24, hand: 'point' } // UP-B: tracks the GROWN sheet edge
-      : { x: W * 0.63 - 10, y: H * 0.15 + 36, hand: 'point' }, // F-CA-2: the minis column's near edge (dx-10, first chip band)
+      : { x: W * 0.63 + W * 0.145 + 8, y: H * 0.15 + 36, hand: 'point' }, // L19: the column's right edge (the near side from the host's stance)
   });
   registerHeroObject(g.s.sceneKey, 'exposure-map', mw, mh, W, H);
 }

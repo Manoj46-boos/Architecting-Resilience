@@ -168,7 +168,7 @@ let retentionFail = false;
 {
   const { anchorRotationViolations, retentionGaps } = require(path.join(BUILD, 'director.js'));
   const anchorV = anchorRotationViolations(tl);
-  const gaps = retentionGaps(tl, 2500);
+  const gaps = retentionGaps(tl, 5000);
   if (anchorV.length) {
     retentionFail = true;
     console.error(`[retention] FAIL — ${anchorV.length} anchor-rotation violations (max 2 consecutive same-anchor stagings):`);

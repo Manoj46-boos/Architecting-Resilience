@@ -1299,7 +1299,12 @@ export function hostSceneV2(g: SceneCtx): void {
     }
     ctx.textAlign = 'right';
     ctx.fillStyle = PALETTE.goldDisplay;
-    ctx.fillText(braceTxt, fx0 + fw - 40, fy0 + fh - 30);
+    // L8 FIX (visual review — the brace kissed the PROTECTION/LIQUIDITY
+    // chips in every host beat): the slab labels' 'middle' baseline leaked
+    // into this draw; the brace resets to alphabetic and drops to the
+    // panel's floor band, clear of the chips at every width.
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(braceTxt, fx0 + fw - 40, fy0 + fh - 18);
     ctx.restore();
   }
   // D9: on chartstand beats the presented exhibit lives in the SAME

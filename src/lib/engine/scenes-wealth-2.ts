@@ -69,7 +69,11 @@ export function custodySplitScene(g: SceneCtx): void {
     // jurisdiction column below — the argument (where the assets SIT
     // decides the estate) becomes the composition. The FINMA chips are
     // promoted into the column at the READ floor (>= 26px, F-27).
-    const swP = clamp01((st - 220) / 700);
+    // UPGRADE-5 (retention pacing — the c3-swiss hold measured 32s with
+    // every element landed): the waves key to the SENTENCE the voice is
+    // on. s0 flow / s1+s2 the two bank cards / s3 the neutral column /
+    // s4 the FINMA verdict rows.
+    const swP = g.sentenceIndex >= 0 ? clamp01(g.sentenceOnsetT / 700) : 0;
     if (swP > 0) {
       const banks = [
         { x: W * 0.125, head: 'A BANK DEPOSIT', tone: PALETTE.down, sub: 'a claim against the bank' },
@@ -80,7 +84,7 @@ export function custodySplitScene(g: SceneCtx): void {
       ctx.save();
       ctx.globalAlpha = swP;
       banks.forEach((B, i) => {
-        const bp2 = clamp01((st - 220 - i * 360) / 700);
+        const bp2 = g.sentenceIndex >= 1 + i ? clamp01((g.sentenceIndex === 1 + i ? g.sentenceOnsetT : 400) / 700) : 0;
         if (bp2 <= 0) return;
         ctx.save();
         ctx.globalAlpha = swP * bp2;
@@ -109,7 +113,7 @@ export function custodySplitScene(g: SceneCtx): void {
         ctx.restore();
       });
       // the column — the neutral jurisdiction the estate question answers
-      const colP2 = clamp01((st - 1000) / 700);
+      const colP2 = g.sentenceIndex >= 3 ? clamp01((g.sentenceIndex === 3 ? g.sentenceOnsetT : 400) / 700) : 0;
       if (colP2 > 0) {
         ctx.save();
         ctx.globalAlpha = swP * colP2;
@@ -124,19 +128,26 @@ export function custodySplitScene(g: SceneCtx): void {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
-        ctx.fillText('A NEUTRAL', colX + colW2 / 2, colY + 44);
-        ctx.fillText('JURISDICTION', colX + colW2 / 2, colY + 92);
+        // L17 iteration: the column is too short for a two-line header AND
+        // a two-line verdict — the header shrink-fits one line, which frees
+        // the rows the FINMA verdict needs.
+        let hdrSz = 34;
+        ctx.font = `700 ${hdrSz}px ${FONT_UI}`;
+        while (ctx.measureText('A NEUTRAL JURISDICTION').width > colW2 - 22 && hdrSz > 26) {
+          hdrSz -= 2;
+          ctx.font = `700 ${hdrSz}px ${FONT_UI}`;
+        }
+        ctx.fillText('A NEUTRAL JURISDICTION', colX + colW2 / 2, colY + 50);
         // the FINMA verdict — promoted to the READ floor (F-27/U9)
         // the FINMA verdict — promoted to the READ floor (F-27/U9), fitted
         // to the column's own width (never below the 26px floor)
-        let finmaSize = 34;
-        ctx.font = `700 ${finmaSize}px ${FONT_UI}`;
-        while (ctx.measureText('FINMA: OUTSIDE THE ESTATE').width > colW2 - 22 && finmaSize > 26) {
-          finmaSize -= 2;
-          ctx.font = `700 ${finmaSize}px ${FONT_UI}`;
-        }
+        // L17 FIX (visual review — the shrink floor was reached with the
+        // string still 26px wider than the column on both sides): the verdict
+        // wraps to two measured rows inside the column at the read floor.
+        ctx.font = `700 34px ${FONT_UI}`;
         ctx.fillStyle = PALETTE.upVivid;
-        ctx.fillText('FINMA: OUTSIDE THE ESTATE', colX + colW2 / 2, colY + colH - 56);
+        ctx.fillText('FINMA: OUTSIDE', colX + colW2 / 2, colY + colH - 104);
+        ctx.fillText('THE ESTATE', colX + colW2 / 2, colY + colH - 68);
         let retSize = 30;
         ctx.font = `600 ${retSize}px ${FONT_UI}`;
         while (ctx.measureText('returned \u2260 instant access').width > colW2 - 22 && retSize > 26) {
@@ -144,7 +155,7 @@ export function custodySplitScene(g: SceneCtx): void {
           ctx.font = `600 ${retSize}px ${FONT_UI}`;
         }
         ctx.fillStyle = '#33415C';
-        ctx.fillText('returned \u2260 instant access', colX + colW2 / 2, colY + colH - 24);
+        ctx.fillText('returned \u2260 instant access', colX + colW2 / 2, colY + colH - 28);
         ctx.restore();
         registerRect('swiss:column', colX, colY, colW2, colH);
         cardRects.push({ x: colX, y: colY, w: colW2, h: colH });
@@ -442,7 +453,9 @@ export function productLayersScene(g: SceneCtx): void {
     ctx.stroke();
     // AR-1 (Part 2 §2.2 — THE PHONE-GATE BODY): the body line rises to the
     // 46px READ register at 600 weight — it survives the 320px twin.
-    ctx.fillStyle = '#1F2A40';
+    // L13 FIX (visual review — ink #1F2A40 on plate #22334F was invisible):
+    // the note joins the light inkSoft register (7.4:1 on the navy plate).
+    ctx.fillStyle = PALETTE.inkSoft;
     ctx.font = `600 46px ${FONT_UI}`;
     ctx.fillText('one balance, one line, one number', bx + 32, by + bh - 52);
     ctx.restore();
@@ -1096,11 +1109,20 @@ export function controlChecklistScene(g: SceneCtx): void {
       ctx.globalAlpha = cp;
     }
     // the head
+    // L9 FIX (visual review — 'MAKE THE BACKUP REAL' ran past the card's
+    // right border, under the host's hand): the head shrink-fits the card's
+    // inner width (floor 32) instead of drawing at 44px unmeasured.
     ctx.fillStyle = PALETTE.inkDeep;
-    ctx.font = `700 ${TYPE_FLOOR}px ${FONT_UI}`;
+    let headSz = TYPE_FLOOR;
+    ctx.font = `700 ${headSz}px ${FONT_UI}`;
+    while (ctx.measureText(C.head).width > cw - 124 - 26 && headSz > 32) {
+      headSz -= 2;
+      ctx.font = `700 ${headSz}px ${FONT_UI}`;
+    }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(C.head, cx + 124, cy + 46);
+    registerText('ctl:head', cx + 124, cy + 22, Math.min(cw - 150, ctx.measureText(C.head).width), 48);
     // BUG-B round 2: the revisit's check re-punch — one ring at the
     // medallion as the rotation lands on this card
     if (revisit === i && SO < 420) {
@@ -1340,7 +1362,10 @@ export function exposureTriageScene(g: SceneCtx): void {
   // a mid-run BODY event (the report's stage-crossing) that re-anchors
   // the figure at the far cards. The crossing station is keyed to the
   // sentence clock; the walk-in runway (F-DIR-4) covers the transit pose.
-  sideHost(g, g.sentenceIndex >= 3 ? W * 0.90 : W * 0.875, {
+  // QC sweep fix (verified: the 0.90W late-sentence staging carried the
+  // feet band 18px past the right frame bound at the whip's worst phase):
+  // one stance at 0.845W keeps the whole band inside every camera state.
+  sideHost(g, W * 0.845, {
     gesture: 'think', seed: 36, rig: 1.40, faceDir: 'left', walk: g.sentenceIndex < 3, groundY: H * 0.63, // UP-D + U-G
     // U4: the four risk cards in narration order — the hand walks the
     // triage as the sentences name the exposures.
@@ -1435,11 +1460,22 @@ export function protectionLadderScene(g: SceneCtx): void {
     // the note — label floor, full ink (S3: was 32px inkSoft); placed BELOW
     // the (possibly multi-line) name with a guaranteed gap (review fix:
     // 2-line names + bottom-anchored notes collided on the short steps)
+    // L5 FIX (visual review — step 1's note ran out of its box's bottom):
+    // the note shrink-fits the box (floor 26), then bottom-anchors 16px
+    // above the border — the text can never leave the step again.
     ctx.fillStyle = rgba(PALETTE.ink, 0.88);
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
-    const nl = wrapText(ctx, L.note, sw - 32, LABEL_FLOOR, 600);
-    const nlY0 = Math.max(ly + 100 + stepLines.length * 40 + 30, ly + lh - 44 - (nl.length - 1) * 36);
-    nl.forEach((ln: string, li: number) => ctx.fillText(ln, lx + sw / 2, nlY0 + li * 36));
+    const nameBottom = ly + 100 + stepLines.length * 40 + 22;
+    let noteSize = LABEL_FLOOR;
+    let nl = wrapText(ctx, L.note, sw - 32, noteSize, 600);
+    const noteFits = (sz: number, rows: number) => ly + lh - 14 - sz * 0.6 - (rows - 1) * (sz + 4) >= nameBottom;
+    while (!noteFits(noteSize, nl.length) && noteSize > 26) {
+      noteSize -= 2;
+      nl = wrapText(ctx, L.note, sw - 32, noteSize, 600);
+    }
+    const notePitch = noteSize + 4;
+    ctx.font = `600 ${noteSize}px ${FONT_UI}`;
+    const nlY0 = ly + lh - 14 - noteSize * 0.6 - (nl.length - 1) * notePitch;
+    nl.forEach((ln: string, li: number) => ctx.fillText(ln, lx + sw / 2, nlY0 + li * notePitch));
     ctx.restore();
     registerRect(`ladder:${i}`, lx, ly, sw, lh);
   });
@@ -1609,7 +1645,8 @@ export function legitLineScene(g: SceneCtx): void {
   // the whole 36s scene. It now centers the TRUE gap (858) and DRAWS
   // downward like every other reveal (the old code started full-height and
   // then shortened — a line that un-draws itself).
-  const dp = clamp01((t - 1100) / 800);
+  // UPGRADE-5 (retention pacing): the divider is sentence 1's arrival.
+  const dp = g.sentenceIndex >= 1 ? clamp01(g.sentenceOnsetT / 800) : 0;
   if (dp > 0) {
     const vx = 864; // the true card-gap center (cards at 0.106W and 0.455W)
     ctx.save();
@@ -1655,9 +1692,13 @@ export function legitLineScene(g: SceneCtx): void {
   }
   // the ten-year look-back bar
   if (s.lookback) {
-    const lb = clamp01((t - 1600) / 900);
+    // UPGRADE-5: the ten-year look-back bar is sentence 2's arrival.
+    const lb = g.sentenceIndex >= 2 ? clamp01(g.sentenceOnsetT / 900) : 0;
     if (lb > 0) {
-      const by = H * 0.60, bx0 = W * 0.095, bx1 = W * 0.73; // B-w4: 0.64H → 0.60H — the band climbs with the cards; review fix kept: the YR-10 tick + marker stay clear of the host's leg corridor
+      // L2 FINAL GEOMETRY: the bar rises to 0.55H so label, tick row and the
+    // intent sentence each own a band (ticks ink 628-668, intent 690-720)
+    // with the 2-row pill's clearance band (732+) still clear below.
+    const by = H * 0.55, bx0 = W * 0.095, bx1 = W * 0.73;
       ctx.save();
       ctx.globalAlpha = lb;
       // the bracket — S2 fix: stops 6px short of the final tick (the
@@ -1683,7 +1724,10 @@ export function legitLineScene(g: SceneCtx): void {
       ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('A CLAIM ARISES', bx0 + 6, by - 34);
+      // L2 FIX (visual review — 'A CLAIM ARISES' and the look-back label were
+      // drawn on the SAME baseline and overwrote each other): the claim
+      // marker moves to its own line above the timeline.
+      ctx.fillText('A CLAIM ARISES', bx0 + 6, by - 78);
       // year ticks
       ctx.fillStyle = rgba(PALETTE.inkSoft, 0.95);
       ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
@@ -1776,7 +1820,13 @@ export function legitLineScene(g: SceneCtx): void {
         // stack lifts with it (by 0.64H → 0.60H) so the band keeps its air
         // under the shortened cards.
         const intentLines = wrapText(ctx, 'when the statutory conditions are met — including actual intent to hinder, delay or defraud a creditor', (bx1 - bx0), 30, 600).slice(0, 2);
-        intentLines.forEach((ln: string, li: number) => ctx.fillText(ln, (bx0 + bx1) / 2, by + 56 + li * 34));
+        // L2b FIX (visual review — the YR ticks and the intent sentence were
+        // drawn in the same band, garbling both): the sentence drops one full
+        // tick-height below the tick row and registers as reading text.
+        // iteration (the 2-row pill's clearance band starts at 732): the
+        // intent row sits at by+50 — ink ends ~706, the register ends 726.
+        intentLines.forEach((ln: string, li: number) => ctx.fillText(ln, (bx0 + bx1) / 2, by + 96 + li * 34));
+        registerText('ll:intent', bx0, by + 78, bx1 - bx0, intentLines.length * 34 + 14);
       }
       ctx.restore();
     }
@@ -1805,8 +1855,11 @@ export function legitLineScene(g: SceneCtx): void {
       // chip 2 at 0.72 with maxW 560 (46px inter-chip gap, 257px right
       // margin — camera-stack safe) — same qChip floor the law already
       // ships.
-      qChip(ctx, 'NOT AUTOMATICALLY INVALID', sides[0].x + 34, 500, { tone: 'up', maxW: cw - 68, land: { t0: 500, t } });
-      qChip(ctx, 'NOT AUTOMATICALLY SAFE AT YEAR TEN', sides[1].x + 34, 500, { tone: 'down', maxW: cw - 68, land: { t0: 700, t } });
+      // UPGRADE-5: the two verdict chips are sentences 3 and 4's arrivals.
+      const chip3On = g.sentenceIndex >= 3;
+      const chip4On = g.sentenceIndex >= 4;
+      if (chip3On) qChip(ctx, 'NOT AUTOMATICALLY INVALID', sides[0].x + 34, 500, { tone: 'up', maxW: cw - 68, land: { t0: g.sentenceIndex === 3 ? g.sentenceOnsetT : 0, t } });
+      if (chip4On) qChip(ctx, 'NOT AUTOMATICALLY SAFE AT YEAR TEN', sides[1].x + 34, 500, { tone: 'down', maxW: cw - 68, land: { t0: g.sentenceIndex === 4 ? g.sentenceOnsetT : 0, t } });
       ctx.restore();
     }
   }
@@ -1913,7 +1966,10 @@ export function caseFileScene(g: SceneCtx): void {
       rows = facts.map(([line]) => wrapText(ctx, String(line).toUpperCase(), fw - 180, fSize, 400));
     }
     rows.forEach((fl: string[], i: number) => {
-      const lp = clamp01((t - 900 - i * 420) / 560); // U8: 620 -> 420 stagger
+      // UPGRADE-5 (retention pacing — the case file held 32s after 2.5s):
+      // each fact lands on its own sentence (s0/s1 facts 1-2, s2/s3 3-4).
+      const sentGate = Math.min(3, i);
+      const lp = g.sentenceIndex >= sentGate ? clamp01((g.sentenceIndex === sentGate ? g.sentenceOnsetT : 400) / 560) : 0;
       if (lp <= 0) { factY += fl.length * fLead + fGap; return; }
       ctx.globalAlpha = fp * lp;
       // the fact marker
@@ -2006,10 +2062,15 @@ export function caseFileScene(g: SceneCtx): void {
     // (vy 688 — plate 644-732, below the fact ladder's cleared bound,
     // above the 64px caption-clearance band at 736) and centers ON the
     // file (vx 860) instead of straddling toward the host corridor.
-    const vx = 860, vy = 688;
+    // L18 FIX (visual review — the stamp's 807px plate ran 246px past the
+    // folder's right edge): the stamp centres on the folder's measured
+    // centre (595), so the plate sits inside the paper at every punch.
+    const vx = 596, vy = 688;
     ctx.translate(vx, vy);
     ctx.rotate(-0.05);
-    const strike = strikeScale(t, 2000);
+    // UPGRADE-5: the copper verdict stamp is the LAST sentence's arrival —
+    // the payoff lands when the voice reads it, not 2s into a 32s hold.
+    const strike = strikeScale(g.sentenceIndex >= 4 ? g.sentenceOnsetT : -1, 260);
     const k = (1 + (1 - easeOutBack(vp)) * 0.22) * (1 + strike.recoil * 1.4 + strike.impact * 1.2);
     ctx.scale(k, k);
     // B7 FIX (market review — the verdict stamp at 24px copper was 2.57:1
@@ -2129,9 +2190,18 @@ export function counselQuestionsScene(g: SceneCtx): void {
     // S5 fix ("ruled blank lines read as a broken card"): the letter's own
     // note rides ON the top rule as its one-line body — a SHORT letter,
     // not a blank form; two rules only, and the signature closes it.
+    // L7 FIX (visual review — 'OFTEN THE MORE VALUABLE ANSWER' ran 111px
+    // past the letter's right edge, under the host's hand): the note
+    // shrink-fits the letter's own width (floor 30) and registers.
     ctx.fillStyle = L.tone === 'gold' ? PALETTE.goldDeep : '#33415C';
-    ctx.font = `600 ${LABEL_FLOOR}px ${FONT_UI}`;
+    let noteSz = LABEL_FLOOR;
+    ctx.font = `600 ${noteSz}px ${FONT_UI}`;
+    while (ctx.measureText(String(L.note).toUpperCase()).width > L.w - 68 && noteSz > 30) {
+      noteSz -= 2;
+      ctx.font = `600 ${noteSz}px ${FONT_UI}`;
+    }
     ctx.fillText(String(L.note).toUpperCase(), lx + 34, ly + 238);
+    registerText('cq:note', lx + 34, ly + 216, Math.min(L.w - 68, ctx.measureText(String(L.note).toUpperCase()).width), 44);
     // F-30 (VFX review — "cards' bodies mostly empty, read as
     // placeholders"): the two blank ruled lines are gone — the letter's
     // typed body is the QUESTION ITSELF in the VO's own words (the request

@@ -620,7 +620,12 @@ export function qChip(
  *  register (F-04) for scenes whose kicker shears at the frame top under
  *  the camera push. */
 export function wrKicker(ctx: CanvasRenderingContext2D, text: string, t: number, y = 72): void {
-  const a = clamp01((t - 120) / 400);
+  let a = clamp01((t - 120) / 400);
+  // L18 (panel round — the kicker cropped at the frame top under the
+  // push's end state): the kicker YIELDS as the camera scale passes
+  // 1.10-1.14, exactly the chapter rail's law — the content owns the
+  // frame at the push's deepest, the chrome returns as it settles.
+  a *= 1 - clamp01((camState.scale - 1.10) / 0.04);
   if (a <= 0) return;
   ctx.save();
   ctx.globalAlpha = a;
@@ -789,6 +794,14 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
         ctx.fillStyle = PALETTE.goldDeep;
         ctx.font = `600 34px ${FONT_UI}`;
         ctx.textAlign = 'left';
+        // L15b (visual review — the caption ran 136px past the plate's right
+        // edge): it shrink-fits the plate's inner width (floor 26).
+        let flsz = 34;
+        ctx.font = `600 ${flsz}px ${FONT_UI}`;
+        while (ctx.measureText('FOUR LAYERS \u00b7 ONE SYSTEM').width > 322 && flsz > 26) {
+          flsz -= 2;
+          ctx.font = `600 ${flsz}px ${FONT_UI}`;
+        }
         ctx.fillText('FOUR LAYERS \u00b7 ONE SYSTEM', chipX + 58, 702);
         ctx.restore();
       }
@@ -989,8 +1002,16 @@ export function portfolioQuestionsScene(g: SceneCtx): void {
     ctx.stroke();
     ctx.setLineDash([]);
     const qw = qChip(ctx, qd.q, qx, qy, { tone: qd.tone, size: 36 });
+    // L15 FIX (visual review — the notes ran 84-149px past their chips):
+    // the note shrinks to the chip's own width (+30px of deliberate
+    // overhang) instead of drawing at the label floor unmeasured.
     ctx.fillStyle = PALETTE.inkSoft;
-    ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
+    let nsz = LABEL_FLOOR;
+    ctx.font = `400 ${nsz}px ${FONT_UI}`;
+    while (ctx.measureText(qd.note).width > qw - 74 && nsz > 28) {
+      nsz -= 2;
+      ctx.font = `400 ${nsz}px ${FONT_UI}`;
+    }
     ctx.textAlign = 'left';
     ctx.fillText(qd.note, qx + 66, qy + 82);
     ctx.restore();
@@ -1622,10 +1643,24 @@ export function currencyMatchScene(g: SceneCtx): void {
         ctx.fillStyle = PALETTE.inkSoft;
         ctx.font = `400 ${LABEL_FLOOR}px ${FONT_UI}`;
         ctx.textAlign = 'left';
-        const qLines = wrapText(ctx, 'will the assets still fund the liability when the rate moves?', 620, LABEL_FLOOR, 400);
+        // L12 FIX (visual review — the question's 3rd row ran past the panel's
+        // bottom): 34px in a 600px measure wraps to two rows that end inside
+        // INVESTOR B's plate at every wrap count; the block registers as text.
+        // iteration (the sweep's overflow pass: the rows at x 904.8 ran 54px
+        // past panel B's right edge): the block moves INSIDE the panel —
+        // left-aligned at the panel's own gutter, wrapped to its width.
+        ctx.font = `400 34px ${FONT_UI}`;
+        // iteration 2: the verdict paper owns the panel's right half down to
+        // y 713 — the question wraps in the LEFT column only (paper left minus
+        // the panel gutter).
+        // iteration 3: the verdict paper owns the right half down to y 713 —
+        // the question wraps in the LEFT column (712px) at two rows that
+        // end inside the panel's bottom padding.
+        const qLines = wrapText(ctx, 'will the assets still fund the liability when the rate moves?', pw - 478, 34, 400);
         qLines.forEach((ql: string, qi: number) => {
-          ctx.fillText(ql, 904.8, P2.y + 186 + qi * 42);
+          ctx.fillText(ql, px + 34, P2.y + 172 + qi * 38);
         });
+        registerText('cm:mismatchQ', px + 34, P2.y + 154, Math.ceil(Math.max(...qLines.map((ql: string) => ctx.measureText(ql).width))), qLines.length * 38 + 16);
       }
     }
     ctx.restore();

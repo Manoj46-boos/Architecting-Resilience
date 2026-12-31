@@ -630,7 +630,10 @@ export function deskRule(
   alpha = 1
 ): void {
   if (grow <= 0) return;
-  registerRect(`deskRule@${Math.round(x)},${Math.round(y)}`, x, y, Math.max(2, w * grow), 4);
+  // QC sweep fix: the stage line INTENTIONALLY bleeds past the frame
+  // edges (it is the floor the scenes stand on) — the edge pass is
+  // switched off for it, like the room rail.
+  registerRect(`deskRule@${Math.round(x)},${Math.round(y)}`, x, y, Math.max(2, w * grow), 4, 'content', { edge: false });
   // P0 follow-up: the desk rule IS the stage line — every host and axis
   // walker stands on/behind it by design (the film's staging grammar).
   // Declaring it here makes the figure-vs-deskline graze a declared

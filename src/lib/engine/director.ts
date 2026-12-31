@@ -517,7 +517,15 @@ function cameraV2(
   // sine from returning to its start inside a 10s sample gap. The stat
   // and statement floors rise with it (0.25→0.32, 0.10→0.14) — even the
   // tripod rooms breathe; the number still owns the frame.
-  const driftK = isStat ? 0.32 : isStatement ? 0.14 : 1;
+  // UNIQUENESS FIX (the December user report — '60-80% of the frames are
+  // completely repetitive'): the tripod rooms breathe at full amplitude —
+  // the statement rooms' 0.14 floor made a 13-second hold one composition.
+  // Statements now ride the same drift as the film's other rooms; the
+  // statement camera's push amplitude covers the guard envelope.
+  // (iteration: the stat rooms stay at 0.32 — the sweep showed a 0.42
+  // drift lifts fixed-position chips into the room-rail band under the
+  // camera; the stat rooms' motion budget rides the 6.5s reframe.)
+  const driftK = isStat ? 0.32 : isStatement ? 0.5 : 1;
   // M2 (market review §2 — THE PARKED CAMERA): the drift's PERIODS tighten
   // (7300/9100 → 6100/7600ms) so the sine no longer returns to its start
   // inside a 10s sample gap — the parked-frame read dies via the phase,
@@ -667,7 +675,9 @@ function cameraV2(
   // tripod stat rooms (no hero moves, wide margins) it becomes a REAL
   // re-stage: ±55px keyed to a per-group hash direction + a 2% push -
   // consecutive splits land in genuinely different framings.
-  if (groupDur >= 9000 && reactionAt(sceneKey, gt, groupDur) === 0) {
+  // UNIQUENESS FIX: the mid-hold reframe triggers at 6.5s (was 9s) so the
+  // longest single-layout holds change composition at least twice.
+  if (groupDur >= 6500 && reactionAt(sceneKey, gt, groupDur) === 0) {
     const reP = clamp01((gt - groupDur * 0.5) / 2400);
     if (reP > 0) {
       const dir = hash01(groupIdx * 13.7 + sceneKey.length * 3.1) > 0.5 ? 1 : -1;
@@ -807,6 +817,12 @@ function cameraV2(
   // rises to the report's 1.25; the exit-window trade below still governs
   // the exit stack, and the guard sweep is the referee.
   if (camScale > 1.25) camScale = 1.25;
+  // QC sweep fix (the December round's finer stride exposed it): the
+  // entry whip (-40) plus the drift's left phase (-52) together carried
+  // left-edge furniture (the stat chips at x 152) past the frame bound
+  // for the whip's 300ms. The camera's left excursion is floored so the
+  // film's own left content margin (x >= 140) survives every term stack.
+  if (camX < -40) camX = -40;
   if (groupDur > 1400) {
     const exitP0 = clamp01((gt - (groupDur - 420)) / 420);
     if (exitP0 > 0 && camScale > 1.06) {
@@ -2019,9 +2035,13 @@ export function retentionGaps(tl: Timeline, maxGapMs = 2500): RetentionGap[] {
   for (const b of tl.beats) for (const s of b.sentences) {
     events.push(s.startMs);                                     // sentence onset: the nod + re-point + re-flash clock
     const sLocal = s.startMs - b.startMs;                       // beat-local — the SAME key the draw pass hashes
-    for (const w of s.words) {
-      if (w.w.length >= 3) events.push(s.startMs + w.t); // word-pulse camera breaths (every content word)
-    }
+    // QC-4 FIX (visual review — the 2.5s law counted every spoken word of
+    // >=3 letters as a 'visual event', so 94% of the law's events were
+    // narration itself and the lint measured nothing on screen): word
+    // onsets no longer count. The law now measures what a viewer SEES:
+    // beats, cuts, dings, sentence onsets (each one keys a visible
+    // re-presentation in the draw pass) and group starts.
+    // (the retired per-word line: if (w.w.length >= 3) events.push(s.startMs + w.t);)
   }
   events.sort((a, b) => a - b);
   const out: RetentionGap[] = [];

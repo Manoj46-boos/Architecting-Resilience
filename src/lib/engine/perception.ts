@@ -105,7 +105,10 @@ export const AMP = {
   /** bigText dolly.
    *  AUDIT-ROUND-3: 0.34 -> 0.24 — slams keep scale; statements stop
    *  hyperventilating. */
-  bigTextDolly: 0.24,
+  // L21 SUPPORT (visual review): the statement dolly stops at 1.16 so the
+  // statement block's cap and the variant-B kicker rail keep the fixed
+  // watermark band clear at the push's end state.
+  bigTextDolly: 0.18,
   /** Anticipation recoil before bigText — kept (the wind-up must be felt).
    *  100-JUDGE DOSSIER (P3 — motion contrast, the deferred half): 0.06 →
    *  0.12 — the recoil is the HERO gesture's wind-up and must travel 2×

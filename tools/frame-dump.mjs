@@ -91,21 +91,18 @@ if (CUT === 'first') {
   SCRIPT_SOURCE = sd.FIRST_UPLOAD_CUT;
 }
 
-function estWords(text) {
-  const words = text.split(/\s+/).filter(Boolean);
-  const out = [];
-  let t = 0;
-  for (const w of words) {
-    const d = Math.min(650, 180 + w.length * 38);
-    out.push({ t: Math.round(t), d: Math.round(d), w });
-    t += d + 45;
-  }
-  return { words: out, durMs: Math.round(t) };
-}
+// P-6 FIX (visual review — the evidence tools ran a DIFFERENT word-estimate
+// (180 + 38·len, cap 650) than the shipping renderer (190 + 42·len, cap 820),
+// so every 'verified at t=…' timestamp landed ~9% off the film's clock):
+// the estimate model now comes from the ONE place the renderer and the gate
+// already use (tools/manifest-common.cjs). Empty sentences (the end screen)
+// take no slot, matching the renderer's P-2 law.
+const { estWords } = require(path.join(REPO, 'tools', 'manifest-common.cjs'));
 const manifest = { lines: {} };
 SCRIPT_SOURCE.forEach((chapter, ci) => {
   chapter.beats.forEach((beat, bi) => {
     splitSentences(beat.vo).forEach((text, si) => {
+      if (!text.trim()) return; // P-2 law: empty sentences take no slot
       const { words, durMs } = estWords(text);
       manifest.lines[`${keyCiFor(chapter, ci)}-${bi}-${si}`] = { key: `s-${ci}-${bi}-${si}`, durationMs: durMs, words }; // U7: stable VO namespace
     });
@@ -199,6 +196,7 @@ if (flag('sweep')) {
       }
     }
   }
+  fs.mkdirSync(outDir, { recursive: true });
   const uniq = [...new Set(all.map((v) => v.id))];
   console.log(`\nsweep done: ${all.length} violations across ${uniq.length} distinct elements`);
   if (all.length) {
