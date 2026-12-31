@@ -690,8 +690,8 @@ export function bigTextScene(g: SceneCtx): void {
     ctx.lineWidth = 9;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(W * 0.5, H * 0.30 + 60);
-    ctx.lineTo(W * 0.5, H * 0.30 + 60 + 240 * easeOutCubic(up2));
+    ctx.moveTo(btVariant === 'C' ? W * 0.58 - 560 : W * 0.5, H * 0.30 + 60);
+    ctx.lineTo(btVariant === 'C' ? W * 0.58 - 560 : W * 0.5, H * 0.30 + 60 + 240 * easeOutCubic(up2));
     ctx.stroke();
     ctx.restore();
   }
